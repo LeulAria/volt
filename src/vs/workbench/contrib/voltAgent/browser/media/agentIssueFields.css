@@ -4,8 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 /*
- * An issue's properties: a key column and a value column, 12px, as the ticket page drew them
- * read-only. Every row is 24px for one line of value, whether the value is text, a button or the
+ * An issue's properties: a key column and a value column, 12px.
+ * Every row is 24px for one line of value, whether the value is text, a button or the
  * date field, so nothing moves when a value becomes editable or is being edited.
  */
 .volt-issue-fields {

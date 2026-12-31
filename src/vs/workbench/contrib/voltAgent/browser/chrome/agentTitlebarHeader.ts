@@ -40,7 +40,6 @@ import { automationsTrail, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../voltAuto
 import { IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
 import { dateTimeFormat } from '../ui/dateTime/voltDateTime.js';
 import { skillsTrail } from '../../../voltSkills/common/voltSkills.js';
-import { ticketsTrail } from '../tickets/agentTicketPageInput.js';
 import { IAgentPageCrumb } from '../customize/agentMarketplaceView.js';
 import { AgentEditorInput, NEW_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
@@ -737,14 +736,13 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		this.laptop.hidden = usageOpen;
 		this.titleLabel.hidden = usageOpen;
 		const automations = automationsTrail(editor);
-		const tickets = ticketsTrail(editor);
-		const pageCrumbs = usageOpen ? undefined : skillsTrail(editor)?.crumbs ?? automations?.crumbs ?? tickets?.crumbs;
+		const pageCrumbs = usageOpen ? undefined : skillsTrail(editor)?.crumbs ?? automations?.crumbs;
 		// A chat an automation run started: Automations / its automation / when it ran.
 		const run = !usageOpen && !pageCrumbs && editor instanceof AgentEditorInput ? this.automationRunTrail(editor.sessionId) : undefined;
 		const crumbs = pageCrumbs ?? run?.crumbs ?? [];
 		this.renderCrumbs(crumbs);
-		// Automations links back to its list from a page past it; Tickets to Fleet's Tickets tab.
-		this.titleHome = (automations && crumbs.length ? automations.home : undefined) ?? (tickets && crumbs.length ? tickets.home : undefined) ?? run?.home;
+		// Automations links back to its list from a page past it.
+		this.titleHome = (automations && crumbs.length ? automations.home : undefined) ?? run?.home;
 		this.titleLabel.classList.toggle('link', !!this.titleHome);
 		if (this.titleHome) {
 			this.titleLabel.setAttribute('role', 'link');

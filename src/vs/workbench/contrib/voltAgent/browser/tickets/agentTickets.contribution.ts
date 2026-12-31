@@ -7,13 +7,9 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { CommandsRegistry } from '../../../../../platform/commands/common/commands.js';
 import { isTicketRef, IVoltTicketRef } from '../../../../../platform/voltTickets/common/voltTickets.js';
-import { SyncDescriptor } from '../../../../../platform/instantiation/common/descriptors.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
-import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../../browser/editor.js';
-import { EditorExtensions, IEditorFactoryRegistry } from '../../../../common/editor.js';
-import { IEditorService } from '../../../../services/editor/common/editorService.js';
-import { AgentTicketPage } from './agentTicketPage.js';
-import { AGENT_TICKET_PAGE_EDITOR_ID, AgentTicketPageInput, AgentTicketPageInputSerializer, IAgentTicketPageTarget, OPEN_CHAT_TICKET_PAGE_COMMAND_ID, OPEN_TICKET_PAGE_COMMAND_ID } from './agentTicketPageInput.js';
+import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
+import { IAgentTicketPageTarget, OPEN_CHAT_TICKET_PAGE_COMMAND_ID, OPEN_TICKET_PAGE_COMMAND_ID } from './agentTicketPageInput.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
 import { InstantiationType, registerSingleton } from '../../../../../platform/instantiation/common/extensions.js';
@@ -131,22 +127,10 @@ registerAction2(class extends Action2 {
 CommandsRegistry.registerCommand(START_TICKET_CHAT_COMMAND_ID, (accessor, target: { readonly root: URI; readonly projectName: string; readonly ref: IVoltTicketRef; readonly draft?: boolean; readonly background?: boolean; readonly summary?: { readonly label: string; readonly title: string } }) =>
 	accessor.get(IInstantiationService).invokeFunction(startChatOnTicket, URI.revive(target.root), target.projectName, target.ref, { draft: target.draft === true, background: target.background === true, summary: target.summary }));
 
-Registry.as<IEditorPaneRegistry>(EditorExtensions.EditorPane).registerEditorPane(
-	EditorPaneDescriptor.create(AgentTicketPage, AGENT_TICKET_PAGE_EDITOR_ID, localize('voltTicket.page.editorLabel', "Ticket")),
-	[new SyncDescriptor(AgentTicketPageInput)],
-);
-Registry.as<IEditorFactoryRegistry>(EditorExtensions.EditorFactory).registerEditorSerializer(AgentTicketPageInput.TypeID, AgentTicketPageInputSerializer);
-
-/** Opens the ticket page on a ticket (`{ ref, root?, projectName? }`); one page, so a second ticket replaces the first. */
-CommandsRegistry.registerCommand(OPEN_TICKET_PAGE_COMMAND_ID, async (accessor, target: { readonly ref: IVoltTicketRef; readonly root?: URI; readonly projectName?: string; readonly detailOnly?: boolean }) => {
-	const editorService = accessor.get(IEditorService);
-	// Without a ticket the page opens on its list of issues.
-	const page: IAgentTicketPageTarget | undefined = !isTicketRef(target?.ref) ? undefined : { ref: target.ref, ...(target.root ? { root: URI.revive(target.root) } : {}), ...(target.projectName ? { projectName: target.projectName } : {}), ...(target.detailOnly ? { detailOnly: true } : {}) };
-	const existing = editorService.editors.find((editor): editor is AgentTicketPageInput => editor instanceof AgentTicketPageInput);
-	if (existing) {
-		existing.setTarget(page);
-	}
-	await editorService.openEditor(existing ?? accessor.get(IInstantiationService).createInstance(AgentTicketPageInput, page), { pinned: true });
+/** Opens Fleet's Tracker tab on a ticket (`{ ref, root?, projectName? }`); without one, on the tab as it is. */
+CommandsRegistry.registerCommand(OPEN_TICKET_PAGE_COMMAND_ID, async (accessor, target?: Partial<IAgentTicketPageTarget>) => {
+	const issue: IAgentTicketPageTarget | undefined = !isTicketRef(target?.ref) ? undefined : { ref: target.ref, ...(target.root ? { root: URI.revive(target.root) } : {}), ...(target.projectName ? { projectName: target.projectName } : {}) };
+	await accessor.get(ICommandService).executeCommand(OPEN_FLEET_COMMAND_ID, { tab: 'tickets', issue });
 });
 
 registerAction2(class extends Action2 {
@@ -164,10 +148,8 @@ CommandsRegistry.registerCommand(OPEN_CHAT_TICKET_PAGE_COMMAND_ID, async (access
 		return;
 	}
 	const meta = accessor.get(IAgentHistoryService).get(sessionId);
-	// The ticket in place, beside the chat sidebar it was opened from: no Tickets list, no folding.
 	await accessor.get(ICommandService).executeCommand(OPEN_TICKET_PAGE_COMMAND_ID, {
 		ref: linked.ref,
-		detailOnly: true,
 		...(meta?.workspaceFolder ? { root: URI.file(meta.workspaceFolder), projectName: meta.workspaceLabel } : {}),
 	});
 });
@@ -176,7 +158,7 @@ export const GO_TO_TICKET_COMMAND_ID = 'volt.ticket.goTo';
 
 /**
  * Go to Ticket: every open ticket in a Quick Pick, the ones waiting on you first, then the ones being
- * worked on, each with whose turn it is and where it lives. Picking one opens its page.
+ * worked on, each with whose turn it is and where it lives. Picking one opens it in Fleet's Tracker tab.
  */
 registerAction2(class extends Action2 {
 	constructor() {

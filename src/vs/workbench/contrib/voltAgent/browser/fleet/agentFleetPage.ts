@@ -40,6 +40,7 @@ import { IVoltSessionContextService } from '../../../../services/voltRuntime/com
 import { createHomeChatsIcon, createHomeStatusIcon } from '../home/agentHomeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { AgentFleetIssues } from '../tickets/agentFleetIssues.js';
+import { IAgentTicketPageTarget } from '../tickets/agentTicketPageInput.js';
 import { IAgentTicketService } from '../tickets/agentTicketService.js';
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
@@ -892,6 +893,18 @@ export class AgentFleetPage extends EditorPane {
 	private defaultTab(): FleetTab {
 		const last = this.fleetStorage.get(FLEET_TAB_KEY, StorageScope.PROFILE);
 		return (last === 'machines' || last === 'tickets') && this.tabButtons.has(last) ? last : 'agents';
+	}
+
+	/** Shows the Tracker tab, on one issue when named. */
+	showIssues(issue?: IAgentTicketPageTarget): void {
+		if (!this.issues) {
+			return;
+		}
+		this.tabPicked = true;
+		this.showTab('tickets');
+		if (issue) {
+			void this.issues.openRef(issue);
+		}
 	}
 
 	private showTab(tab: FleetTab): void {

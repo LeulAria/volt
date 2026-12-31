@@ -2875,7 +2875,7 @@ html.volt-layout-agent-window body {
 	font-size: 14px;
 }
 
-/* A ticket's group: the open ticket's green circle, as on the ticket page. */
+/* A ticket's group: the open ticket's green circle. */
 .volt-agent-home-pane.chat-group > .pane-header .volt-agent-home-row.is-group > .group-mark.ticket-mark {
 	opacity: 1;
 }
@@ -4375,7 +4375,7 @@ html.volt-layout-agent-window body {
 /*
  * A ticket's group lists the ticket first: the issue mark (a circle with a dot, the ticket's open
  * green) where a chat's agent mark sits, its name in the row's normal weight, on the group's
- * indent guide like its other children. It opens the ticket page.
+ * indent guide like its other children. It opens the ticket in Fleet.
  */
 .volt-agent-home-row.is-ticket > .icon {
 	display: none;
