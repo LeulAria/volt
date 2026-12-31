@@ -134,11 +134,10 @@ import '../devices/agentDevices.contribution.js';
 import '../externalMcp/externalMcpWindow.contribution.js';
 // What a window does beside its chats, as on the desktop: what the user has open for the agents (the
 // <volt_workspace> block and workspace_status), importing cookies into the in-app browser, the saved Claude
-// accounts' switch notice and on/off, and the "Unsigned helpers" notice of a build from sources.
+// accounts' switch notice and on/off.
 import '../workspace/agentWorkspaceContext.js';
 import '../preview/browserCookieImport.js';
 import '../../../../services/voltRuntime/browser/voltAccountsWindow.contribution.js';
-import '../devices/voltUnsignedHelpersBadge.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {

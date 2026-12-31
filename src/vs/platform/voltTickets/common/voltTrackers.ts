@@ -335,6 +335,11 @@ export interface IVoltTrackerIssue extends IVoltTicketSummary {
 	readonly status: IVoltTrackerStatus;
 	readonly priority?: IVoltTrackerPriority;
 	readonly assigneeUsers: readonly IVoltTrackerUser[];
+	/** Who opened it: GitHub's and GitLab's author, Jira's reporter, Linear's and Merge's creator. Trello lists do not say. */
+	readonly creator?: IVoltTrackerUser;
+	/** Jira's components and fix versions, by name. */
+	readonly components?: readonly string[];
+	readonly fixVersions?: readonly string[];
 	readonly labelItems: readonly IVoltTrackerLabel[];
 	readonly container?: { readonly id: string; readonly name: string; readonly key?: string };
 	/** Its epic, sprint, cycle, milestone, project or list. */
@@ -436,6 +441,12 @@ export interface IVoltTrackerIssueDraft {
 	readonly labelIds?: readonly string[];
 	readonly priorityId?: string;
 	readonly grouping?: { readonly kind: VoltTrackerGroupingKind; readonly id: string };
+	/**
+	 * Makes it a sub-issue of this one (where {@link IVoltTrackerCapabilities.supportsParents}): a Linear
+	 * sub-issue, a GitHub sub-issue, a Jira sub-task, or a Jira issue in an epic when `epic` is set.
+	 * `id` is the parent's tracker id ({@link IVoltTrackerIssue.id}), `label` its key (`ENG-12`, `#45`).
+	 */
+	readonly parent?: { readonly id: string; readonly label: string; readonly epic?: boolean };
 }
 
 /** The choices an issue's fields are picked from in one container. */

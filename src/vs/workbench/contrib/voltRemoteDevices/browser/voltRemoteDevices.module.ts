@@ -22,8 +22,17 @@ class VoltRemoteDevicesModule implements IVoltFeatureModule, IVoltRemoteDevicesM
 		return new DevicesPage(instantiationService, host);
 	}
 
-	showAddDevice(instantiationService: IInstantiationService, container: HTMLElement, kind?: VoltConnectionKind): void {
-		showAddDeviceModal(container, instantiationService, { kind });
+	showAddDevice(instantiationService: IInstantiationService, container: HTMLElement, kind?: VoltConnectionKind, onPairedAndClosed?: () => void): void {
+		let paired = false;
+		showAddDeviceModal(container, instantiationService, {
+			kind,
+			onDidPair: () => { paired = true; },
+			onDidClose: () => {
+				if (paired) {
+					onPairedAndClosed?.();
+				}
+			},
+		});
 	}
 }
 

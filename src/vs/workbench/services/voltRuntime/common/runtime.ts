@@ -90,6 +90,11 @@ export interface IVoltSeedMessage {
 
 export interface IVoltSeedOptions {
 	readonly forkedFrom?: string;
+	/**
+	 * The chat was imported from another agent's history: the CLI session that holds all of
+	 * `messages`, which the chat's first prompt carries on from when it goes to that agent.
+	 */
+	readonly imported?: { readonly providerId: string; readonly sessionId: string } | true;
 	readonly continuedFrom?: {
 		readonly id: string;
 		readonly title: string;

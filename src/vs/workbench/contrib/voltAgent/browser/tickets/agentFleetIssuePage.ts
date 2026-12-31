@@ -36,6 +36,7 @@ import { AgentIssueFields } from './agentIssueFields.js';
 import { AgentFleetIssueActions, IFleetIssue, issueMeta, issuePlace } from './agentFleetIssueModel.js';
 import { appendIssueActions, appendIssueProgress } from './agentFleetIssueParts.js';
 import { AgentFleetIssueSidePanel, SidePanelTab } from './agentFleetIssueSidePanel.js';
+import { FleetIssueChildren } from './agentFleetIssueChildren.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 import { CREATE_TICKET_BRANCH_COMMAND_ID, IAgentTrackerService } from './agentTrackers.js';
@@ -95,6 +96,7 @@ export class AgentFleetIssuePage extends Disposable {
 	private panelWantedNarrow = false;
 	private panelShown = false;
 	private panelWidth: number;
+	private readonly children: FleetIssueChildren;
 	private readonly commentHost: HTMLElement;
 	private readonly commentBox: AgentIssueCommentBox;
 	private readonly barStore = this._register(new DisposableStore());
@@ -160,7 +162,10 @@ export class AgentFleetIssuePage extends Disposable {
 		this.columns = append(this.root, $('.volt-fleet-issue-page-columns'));
 		append(this.columns, this.scroll.getDomNode()).classList.add('volt-fleet-issue-page-content');
 		// Code blocks, images and markdown settle after they are drawn: the scroll range follows the content's real height.
-		const resize = new ResizeObserver(() => this.scroll.scanDomNode());
+		const resize = new ResizeObserver(() => {
+			this.children.layout();
+			this.scroll.scanDomNode();
+		});
 		resize.observe(this.inner);
 		this._register({ dispose: () => resize.disconnect() });
 
@@ -195,6 +200,7 @@ export class AgentFleetIssuePage extends Disposable {
 		// Made once and moved into each repaint, as the comment box is.
 		this.fieldsHost = $('.volt-fleet-issue-page-fields');
 		this.fields = this._register(this.instantiationService.createInstance(AgentIssueFields, this.fieldsHost));
+		this.children = this._register(this.instantiationService.createInstance(FleetIssueChildren, this.actions));
 
 		this.commentHost = $('.volt-fleet-issue-page-comment');
 		this.commentBox = this._register(this.instantiationService.createInstance(AgentIssueCommentBox, this.commentHost));
@@ -237,12 +243,18 @@ export class AgentFleetIssuePage extends Disposable {
 			case 'Escape': return run(() => this.host.back());
 			case 'j': return run(() => this.host.step(1));
 			case 'k': return run(() => this.host.step(-1));
-			case 's': return run(() => void this.actions.pickStatus([issue]));
-			case 'p': return run(() => void this.actions.pickPriority([issue]));
-			case 'a': return run(() => void this.actions.pickAssignee([issue]));
+			// Each picker drops down from its field on the page, as a click on it does.
+			case 's': return run(() => void this.actions.pickStatus([issue], this.fieldAnchor('status')));
+			case 'p': return run(() => void this.actions.pickPriority([issue], this.fieldAnchor('priority')));
+			case 'a': return run(() => void this.actions.pickAssignee([issue], this.fieldAnchor('assignee')));
 			case 'i': return run(() => this.actions.assignToMe([issue]));
-			case 'l': return run(() => void this.actions.pickLabels([issue]));
+			case 'l': return run(() => void this.actions.pickLabels([issue], this.fieldAnchor('labels')));
 		}
+	}
+
+	private fieldAnchor(field: string): HTMLElement | undefined {
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- a property button the field renderer drew
+		return this.root.querySelector<HTMLElement>(`.volt-fleet-issue-prop-button[data-prop="${field}"]`) ?? undefined;
 	}
 
 	//#region Showing
@@ -555,6 +567,9 @@ export class AgentFleetIssuePage extends Disposable {
 			}
 		}
 
+		this.inner.appendChild(this.children.element);
+		this.children.show(issue);
+		this.children.layout();
 		this.paintActivity(issue, tracker, ticket);
 		this.scroll.scanDomNode();
 	}

@@ -13,6 +13,7 @@ import type { IOrchState } from '../../../../services/voltRuntime/common/orchest
 import { canonicalProjectRoot, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { isUsageLimitText } from '../../../../services/voltRuntime/common/acpNotices.js';
 import { AGENT_INBOX_GROUPS, AgentInboxGroup, IAgentInboxEntry } from '../../common/agentInbox.js';
+import { agentSourceLabel } from '../../../../../platform/voltEditorImport/common/agentSessions.js';
 import { AgentHomeSessionShelf, sessionHomeShelf } from '../../common/agentSessionStatus.js';
 import { combineDayAndTime, MINUTES_PER_DAY } from '../ui/dateTime/voltDateTime.js';
 import dayjs from '../ui/vendor/dayjs.js';
@@ -1484,16 +1485,16 @@ export function agentHomeAddStart(element: AgentHomeElement):
 	}
 }
 
-export type AgentHomeStatusBadgeKind = 'input' | 'working' | 'woke' | 'done' | 'draft' | 'limited' | 'failed' | 'interrupted' | 'stopped';
+export type AgentHomeStatusBadgeKind = 'input' | 'working' | 'woke' | 'done' | 'draft' | 'limited' | 'failed' | 'interrupted' | 'stopped' | 'imported';
 
 export interface IAgentHomeStatusBadge {
 	readonly kind: AgentHomeStatusBadgeKind;
 	readonly label: string;
 }
 
-/** Active tabs carry a status badge after their age; Settled and Snoozed tabs do not. */
+/** Active tabs carry a status badge after their age; Settled and Snoozed tabs do not, until an imported one was opened once. */
 export function sessionShowsStatusBadge(session: IAgentSessionMeta, view: IAgentHomeViewState): boolean {
-	return view.show.has('status') && sessionHomeShelf(session) === 'active';
+	return view.show.has('status') && (sessionHomeShelf(session) === 'active' || !!session.importNew);
 }
 
 /**
@@ -1524,6 +1525,10 @@ export function sessionStatusBadge(session: IAgentSessionMeta, now: number, live
 	// Back from a timed snooze and not opened yet. A run that started since says Working instead.
 	if (session.wokeAt !== undefined && session.status !== 'running') {
 		return { kind: 'woke', label: localize('voltAgent.home.badge.woke', "Woke") };
+	}
+	// Imported and not opened yet: the app it came from, instead of a state it had there.
+	if (session.importNew && session.importedFrom && session.status !== 'running') {
+		return { kind: 'imported', label: agentSourceLabel(session.importedFrom.source) ?? localize('voltAgent.home.badge.imported', "Imported") };
 	}
 	switch (session.status) {
 		case 'running':

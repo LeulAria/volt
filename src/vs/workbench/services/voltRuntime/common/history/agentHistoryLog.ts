@@ -16,6 +16,7 @@ import {
 	IAgentHistoryIndex,
 	IAgentHistoryListOptions,
 	IAgentForkOrigin,
+	IAgentImportOrigin,
 	IAgentSessionHeader,
 	IAgentSessionMeta,
 	IAgentSessionSearchOptions,
@@ -145,6 +146,7 @@ export function foldTranscript(header: IAgentSessionHeader, entries: readonly Ag
 	let worktreePath: string | undefined;
 	let worktreeBranch: string | undefined;
 	let forkOf: IAgentForkOrigin | undefined;
+	let importedFrom: IAgentImportOrigin | undefined;
 	for (const entry of entries) {
 		switch (entry.type) {
 			case 'user': {
@@ -194,6 +196,9 @@ export function foldTranscript(header: IAgentSessionHeader, entries: readonly Ag
 				if (entry.forkOf) {
 					forkOf = entry.forkOf;
 				}
+				if (entry.importedFrom) {
+					importedFrom = entry.importedFrom;
+				}
 				break;
 		}
 	}
@@ -204,13 +209,13 @@ export function foldTranscript(header: IAgentSessionHeader, entries: readonly Ag
 			folded.push({ id, user: turn.user, assistant: turn.assistant });
 		}
 	}
-	return { header, turns: folded, title, ...(agentTitle ? { agentTitle } : {}), mode, model, worktreePath, worktreeBranch, ...(forkOf ? { forkOf } : {}) };
+	return { header, turns: folded, title, ...(agentTitle ? { agentTitle } : {}), mode, model, worktreePath, worktreeBranch, ...(forkOf ? { forkOf } : {}), ...(importedFrom ? { importedFrom } : {}) };
 }
 
 /** Records needed to reproduce a transcript without superseded entries. */
 export function compactRecords(transcript: IAgentSessionTranscript): AgentHistoryRecord[] {
 	const records: AgentHistoryRecord[] = [transcript.header];
-	if (transcript.title !== undefined || transcript.agentTitle || transcript.mode !== undefined || transcript.model !== undefined || transcript.worktreePath !== undefined || transcript.worktreeBranch || transcript.forkOf) {
+	if (transcript.title !== undefined || transcript.agentTitle || transcript.mode !== undefined || transcript.model !== undefined || transcript.worktreePath !== undefined || transcript.worktreeBranch || transcript.forkOf || transcript.importedFrom) {
 		records.push({
 			type: 'meta',
 			at: transcript.header.createdAt,
@@ -221,6 +226,7 @@ export function compactRecords(transcript: IAgentSessionTranscript): AgentHistor
 			...(transcript.worktreePath !== undefined ? { worktreePath: transcript.worktreePath } : {}),
 			...(transcript.worktreeBranch ? { worktreeBranch: transcript.worktreeBranch } : {}),
 			...(transcript.forkOf ? { forkOf: transcript.forkOf } : {}),
+			...(transcript.importedFrom ? { importedFrom: transcript.importedFrom } : {}),
 		});
 	}
 	for (const turn of transcript.turns) {
@@ -393,6 +399,8 @@ export function deriveMeta(transcript: IAgentSessionTranscript, previous?: Parti
 		worktreePath: transcript.worktreePath !== undefined ? transcript.worktreePath || undefined : previous?.worktreePath,
 		worktreeBranch: transcript.worktreePath === '' ? undefined : transcript.worktreeBranch || previous?.worktreeBranch,
 		forkOf: transcript.forkOf ?? previous?.forkOf,
+		importedFrom: transcript.importedFrom ?? previous?.importedFrom,
+		importNew: previous?.importNew,
 		parentId: transcript.header.parentId ?? previous?.parentId,
 		subagent: transcript.header.subagent || previous?.subagent || undefined,
 		machine: previous?.machine,

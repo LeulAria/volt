@@ -5,6 +5,7 @@
 
 import { $, addDisposableListener, append, clearNode, EventHelper, EventType } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { createHomeSearchIcon } from '../home/agentHomeIcons.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { IListRenderer } from '../../../../../base/browser/ui/list/list.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
@@ -449,8 +450,9 @@ export interface IFleetSearch {
 
 /** The bar's compact search. Escape clears it. */
 export function createFleetSearch(parent: HTMLElement, store: DisposableStore, contextViewService: IContextViewService, options: { readonly placeholder: string; readonly ariaLabel: string; readonly onChange: (query: string) => void }): IFleetSearch {
-	const host = append(parent, $('.volt-fleet-search'));
-	append(host, $('span.volt-fleet-search-icon')).appendChild(renderIcon(Codicon.search));
+	// The agent sidebar's Search, as on the Issues tab: its own glyph and a borderless field, the text centred.
+	const host = append(parent, $('.volt-fleet-search.volt-fleet-issues-search'));
+	append(host, $('span.lead')).appendChild(createHomeSearchIcon());
 	const box = store.add(new InputBox(host, contextViewService, {
 		placeholder: options.placeholder,
 		ariaLabel: options.ariaLabel,

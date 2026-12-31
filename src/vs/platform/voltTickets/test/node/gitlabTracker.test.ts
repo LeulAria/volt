@@ -197,6 +197,7 @@ suite('GitLab tracker', () => {
 			connectionId: 'gitlab:gitlab.com',
 			status: { id: 'opened', name: 'Open', category: 'open', position: 0 },
 			assigneeUsers: [{ id: '5', name: 'Octo Cat', login: 'octo', avatarUrl: 'https://a/o.png' }, { id: '6', name: 'Grace', login: 'grace' }],
+			creator: { id: '1', name: 'Ada', login: 'ada' },
 			labelItems: [{ id: 'bug', name: 'bug', color: '#d73a4a' }, { id: 'ui', name: 'ui' }],
 			container: { id: PATH, name: 'app', key: PATH },
 			groupings: [{ kind: 'milestone', id: '300', name: 'v1.0' }, { kind: 'iteration', id: '40', name: '2026-01-01 - 2026-01-14' }, { kind: 'epic', id: '500', name: 'Header work' }],

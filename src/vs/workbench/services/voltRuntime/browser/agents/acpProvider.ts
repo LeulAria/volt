@@ -677,7 +677,7 @@ export class AcpAgentProvider implements IAgentProvider {
 				throw err;
 			}
 			this.logService.info(`[ACP] ${this.id} could not resume ${req.resumeSessionId}; starting a new session: ${err instanceof Error ? err.message : String(err)}`);
-			return this.createSession({ ...req, resumeSessionId: undefined, resumeStateKey: undefined });
+			return this.createSession({ ...req, resumeSessionId: undefined, resumeStateKey: undefined, resumeImported: undefined });
 		}
 	}
 
@@ -1176,6 +1176,7 @@ export class AcpAgentProvider implements IAgentProvider {
 			// The chat's own copy of the CLI's config (B-05): what the agent changes there stays in this chat.
 			// A resumed session goes on in the copy that holds its transcript (a pooled spare's copy, then adopted by this chat).
 			stateKey: req.resumeStateKey ?? req.sessionId ?? 'default',
+			...(req.resumeImported && req.resumeSessionId ? { importSession: req.resumeSessionId } : {}),
 		};
 	}
 

@@ -38,7 +38,7 @@ import { formatElapsed } from '../../../../services/voltRuntime/common/orchestra
 import { INeedsYouItem, INeedsYouOption, NeedsYouKind, waitText } from '../../../../services/voltRuntime/common/audit/needsYou.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
-import { createHomeChatsIcon, createHomeStatusIcon } from '../home/agentHomeIcons.js';
+import { createHomeChatBubbleIcon, createHomeChatsIcon, createHomeStatusIcon } from '../home/agentHomeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource } from '../chrome/voltBreadcrumbs.js';
 import { agentPageChoices, agentPageCrumb } from '../chrome/voltPageCrumbs.js';
@@ -382,7 +382,18 @@ export class AgentFleetPage extends EditorPane implements IVoltCrumbSource {
 			this._register(this.issues.onDidChangeCounts(() => this.paintTabs()));
 			this._register(this.issues.onDidChangePlace(() => this._onDidChangeCrumbs.fire()));
 			this.issueCrumbs = this.instantiationService.createInstance(FleetIssueCrumbs, this.issues);
-			this.issues.attachSearch(this.search);
+			// The Tracker tab's filter row has its own search: what it holds is the page's query too.
+			this._register(this.issues.onDidChangeQuery(query => {
+				if (this.search.value.trim() !== query) {
+					this.search.value = query;
+				}
+			}));
+			// Which trackers the Issues tab shows, at the header's right end (that tab only).
+			// eslint-disable-next-line eslint-js/no-restricted-syntax -- the header is built by the page's template
+			const platforms = page.querySelector<HTMLElement>('.volt-fleet-platforms');
+			if (platforms) {
+				this.issues.attachPlatformPicker(platforms);
+			}
 		}
 
 		// The rows scroll; the details of the picked one stay beside them.
@@ -456,12 +467,15 @@ export class AgentFleetPage extends EditorPane implements IVoltCrumbSource {
 		this.askButton = append(top, $('button.volt-customize-icon-button.volt-fleet-ask-toggle')) as HTMLButtonElement;
 		this.askButton.type = 'button';
 		this.askButton.setAttribute('aria-label', localize('voltFleet.ask', "Ask about the Fleet"));
-		this.askButton.appendChild(renderIcon(Codicon.commentDiscussion));
+		this.askButton.appendChild(createHomeChatBubbleIcon());
 		setAgentTooltip(this.askButton, localize('voltFleet.ask', "Ask about the Fleet"));
 		this._register(addDisposableListener(this.askButton, EventType.CLICK, () => this.ask?.toggle()));
 
 		// Underlined tabs on the header's hairline. One bar slides under the shown tab.
 		const tabsRow = append(header, $('.volt-fleet-tabs'));
+		if (ticketsAvailable) {
+			append(header, $('.volt-fleet-platforms'));
+		}
 		tabsRow.setAttribute('role', 'tablist');
 		tabsRow.setAttribute('aria-label', localize('voltFleet.tabsAria', "Fleet"));
 		this.tabIndicator = append(tabsRow, $('.volt-fleet-tabs-indicator'));

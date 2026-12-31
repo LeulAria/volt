@@ -76,6 +76,8 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { threadStatus } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { limitBadgeLabel, limitParkedClock } from '../../../../services/voltRuntime/common/orchestration/limitRecovery.js';
 import { IAgentRuntimeService, VOLT_PROJECT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
+import { agentSourceLabel } from '../../../../../platform/voltEditorImport/common/agentSessions.js';
+import { createImportSourceIcon } from './agentImportSource.js';
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IRecentFolder, IRecentWorkspace, IWorkspacesService, isRecentFolder, isRecentWorkspace } from '../../../../../platform/workspaces/common/workspaces.js';
@@ -90,7 +92,7 @@ import { attachRailBadge } from './agentRailBadges.js';
 import { AgentIconColumn } from './agentIconColumn.js';
 import { IAgentInboxService } from './agentInboxService.js';
 import { IAgentInboxEntry, keepsInboxRow, nextNeedsYouChat } from '../../common/agentInbox.js';
-import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
+import { AgentFleetPageInput, OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
@@ -1152,10 +1154,12 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		// or a chat's icon when the model is not known: every row of the tree starts with one.
 		if (!twoLine && !renaming) {
 			const model = this.host.modelLabel(session);
-			const provider = model ? this.host.modelProvider(session, model) : undefined;
-			if (provider && model) {
+			const provider = model ? this.host.modelProvider(session, model) : session.importedFrom?.providerId;
+			if (session.importNew && session.importedFrom) {
+				this.renderImportMark(template, session.importedFrom.source);
+			} else if (provider) {
 				template.modelMark.appendChild(createBrandIcon(provider, 14));
-				template.modelMark.title = model;
+				template.modelMark.title = model ?? '';
 			} else {
 				// A draft or a new agent with no model yet: New Chat's paper plane, the mark for starting one.
 				template.modelMark.appendChild(createHomeNewChatIcon());
@@ -1442,7 +1446,11 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		// The model's brand icon, its name on hover; the name itself when the provider is unknown.
 		const model = line.model;
 		const provider = model ? this.host.modelProvider(session, model) : undefined;
-		if (model && provider) {
+		if (session.importNew && session.importedFrom) {
+			this.renderImportMark(template, session.importedFrom.source);
+			template.subModel.textContent = line.model ?? '';
+			template.subModel.removeAttribute('title');
+		} else if (model && provider) {
 			// The mark leads the title, so a column of tabs reads by model at a glance.
 			template.modelMark.appendChild(createBrandIcon(provider, 14));
 			template.modelMark.title = model;
@@ -1451,6 +1459,12 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 			template.subModel.textContent = line.model ?? '';
 			template.subModel.removeAttribute('title');
 		}
+	}
+
+	/** The app an imported chat came from leads its row until the chat is opened. */
+	private renderImportMark(template: IHomeTemplate, source: string): void {
+		template.modelMark.appendChild(createImportSourceIcon(source));
+		template.modelMark.title = localize('voltAgent.home.importedFrom', "Imported from {0}", agentSourceLabel(source) ?? source);
 	}
 
 	/** What waits behind the chat's turn: queued prompts and subagents at work, as quiet chips before the model. */
@@ -1555,6 +1569,7 @@ function statusBadgeIcon(kind: AgentHomeStatusBadgeKind): HTMLElement {
 		case 'interrupted': return renderIcon(Codicon.debugPause);
 		// The same square as the transcript's "Stopped" marker.
 		case 'stopped': return renderIcon(Codicon.debugStop);
+		case 'imported': return renderIcon(Codicon.cloudDownload);
 		default: {
 			const unexpected: never = kind;
 			return unexpected;
@@ -3609,7 +3624,16 @@ export class AgentHomePane extends Disposable {
 			}
 			case 'volt.pullRequestsPage': return this.sectionItem(footer('pullRequests'), 'pullRequests');
 			case 'volt.automations': return this.sectionItem(footer('automations'), 'automations');
-			case 'volt.fleet': return footer('fleet');
+			case 'volt.fleet': {
+				// Fleet is a page, not a place in the sidebar: its icon is lit while that page is on screen.
+				const item = footer('fleet');
+				return {
+					...item, wire: (button: HTMLButtonElement, store: DisposableStore) => {
+						item.wire(button, store);
+						this.followFleetPage(store, () => lightActivityButton(button, this.onFleetPage));
+					},
+				};
+			}
 			case 'volt.explorer': return filesView('explorer');
 			case 'volt.search': return filesView('search');
 			case 'volt.sourceControl': return filesView('scm');
@@ -3814,19 +3838,24 @@ export class AgentHomePane extends Disposable {
 		}
 	}
 
-	/** Lights an activity bar button while the sidebar shows its section. */
+	/**
+	 * Lights an activity bar button while the sidebar shows its section. Not while Fleet is on screen:
+	 * Fleet's icon is the one lit then (the sidebar folds away beside it).
+	 */
 	private syncSectionButton(button: HTMLButtonElement, store: DisposableStore, sections: AgentHomeSections, section: AgentHomeSection): void {
-		const sync = () => {
-			const active = sections.section === section;
-			button.classList.toggle('active', active);
-			// The place the sidebar is at, not a switch: aria-current alone, never with aria-pressed.
-			if (active) {
-				button.setAttribute('aria-current', 'page');
-			} else {
-				button.removeAttribute('aria-current');
-			}
-		};
+		const sync = () => lightActivityButton(button, sections.section === section && !this.onFleetPage);
 		store.add(sections.onDidChange(sync));
+		this.followFleetPage(store, sync);
+	}
+
+	/** Fleet's page (issues open inside it, on its Tracker tab) is the page on screen. */
+	private get onFleetPage(): boolean {
+		return this.editorService.activeEditor instanceof AgentFleetPageInput;
+	}
+
+	/** Runs `sync` now and whenever {@link onFleetPage} may change. */
+	private followFleetPage(store: DisposableStore, sync: () => void): void {
+		store.add(this.editorService.onDidActiveEditorChange(sync));
 		sync();
 	}
 
@@ -4192,7 +4221,9 @@ export class AgentHomePane extends Disposable {
 		const catalog = this.runtime.listCatalog();
 		const ref = this.orchestrator.getThread(session.id)?.modelRef;
 		return (ref ? catalog.find(item => item.ref === ref) : undefined)?.providerId
-			?? catalog.find(item => item.label === label)?.providerId;
+			?? catalog.find(item => item.label === label)?.providerId
+			// An imported chat names its model as its own app does.
+			?? session.importedFrom?.providerId;
 	}
 
 	/** The model a chat last ran on: its history, else its loaded orchestration. */
@@ -7051,6 +7082,16 @@ function focusedAgentRow(): { readonly pane: AgentHomePane; readonly session: IA
 
 /** In an agent list's rows, not typing in a field (a row's rename box, the search). */
 const agentRowShortcutWhen = ContextKeyExpr.and(AgentHomeListFocusContext, InputFocusedContext.negate());
+
+/** Lights an activity bar button for the place the window is at: aria-current alone, never with aria-pressed. */
+function lightActivityButton(button: HTMLButtonElement, active: boolean): void {
+	button.classList.toggle('active', active);
+	if (active) {
+		button.setAttribute('aria-current', 'page');
+	} else {
+		button.removeAttribute('aria-current');
+	}
+}
 
 /** Opens the agent list on one of its places (Inbox, Library). */
 async function showAgentPlace(accessor: ServicesAccessor, section: AgentHomeSection): Promise<void> {

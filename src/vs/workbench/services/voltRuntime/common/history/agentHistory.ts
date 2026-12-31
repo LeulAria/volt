@@ -99,6 +99,25 @@ export interface IAgentForkOrigin {
 }
 
 /** Session-level metadata changes. */
+/** The chat was brought in from another agent's own history (Claude Code, Codex, Grok, Synara). */
+export interface IAgentImportOrigin {
+	/** The app it was read from. */
+	readonly source: string;
+	/** Turns it was imported with: while the chat has no more, its CLI session has seen all of it. */
+	readonly turns: number;
+	/** The model that answered last there. */
+	readonly model?: string;
+	/** Volt's agent for the one that answered there: the chat opens on it. */
+	readonly providerId?: string;
+	/** The CLI session the chat's first prompt in Volt carries on from. */
+	readonly resume?: { readonly providerId: string; readonly sessionId: string };
+}
+
+export interface IAgentImportedChat {
+	readonly records: readonly AgentHistoryRecord[];
+	readonly lifecycle?: Pick<IAgentSessionLifecycle, 'pinned' | 'archived' | 'settled' | 'unsettledAt' | 'snoozed' | 'snoozedUntil'>;
+}
+
 export interface IAgentMetaEntry {
 	readonly type: 'meta';
 	readonly at: number;
@@ -111,6 +130,7 @@ export interface IAgentMetaEntry {
 	readonly worktreePath?: string;
 	readonly worktreeBranch?: string;
 	readonly forkOf?: IAgentForkOrigin;
+	readonly importedFrom?: IAgentImportOrigin;
 }
 
 export type AgentHistoryEntry = IAgentUserEntry | IAgentAssistantEntry | IAgentTruncateEntry | IAgentMetaEntry;
@@ -133,6 +153,7 @@ export interface IAgentSessionTranscript {
 	readonly worktreePath?: string;
 	readonly worktreeBranch?: string;
 	readonly forkOf?: IAgentForkOrigin;
+	readonly importedFrom?: IAgentImportOrigin;
 }
 
 /** Composer state kept beside the log so unsent work survives restarts. */
@@ -201,6 +222,9 @@ export interface IAgentSessionMeta {
 	readonly worktreePath?: string;
 	readonly worktreeBranch?: string;
 	readonly forkOf?: IAgentForkOrigin;
+	readonly importedFrom?: IAgentImportOrigin;
+	/** Imported and not opened in Volt yet: its row says where it came from. */
+	readonly importNew?: boolean;
 	/** Side chat: the chat whose tools it was opened in. Listed under that chat. */
 	readonly parentId?: string;
 	/** A subagent's chat: reached from its parent, never listed in the sidebar. */
@@ -324,6 +348,11 @@ export interface IAgentHistoryService {
 	prefetch(id: string): void;
 	/** A chat's transcript without opening a handle: an open chat's current state, else its log as stored. */
 	readTranscript(id: string): Promise<IAgentSessionTranscript | undefined>;
+	/**
+	 * Adds chats written elsewhere, each as its whole log (header first), keeping their own dates and
+	 * their place in the list. A chat already here is left as it is. Resolves the ids that were added.
+	 */
+	importChats(chats: readonly IAgentImportedChat[]): Promise<readonly string[]>;
 
 	/**
 	 * Workspace written into a session that has not been saved yet.
@@ -351,6 +380,7 @@ export interface IAgentHistoryService {
 	restoreLifecycle(id: string, lifecycle: IAgentSessionLifecycle): Promise<void>;
 	setUnread(id: string, unread: boolean): Promise<void>;
 	/** The user has seen a session that woke from its snooze; it drops the "Woke" mark. */
+	/** The chat was opened: it is no longer news that it woke, or was imported. */
 	clearWoke(id: string): Promise<void>;
 	markAllRead(): Promise<void>;
 	/**

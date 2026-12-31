@@ -288,7 +288,11 @@ const CHECK_NOISE = /\/(?:node_modules|\.git|coverage|\.nyc_output|dist|build|ou
  * The session to resume for a start of this provider, model and folder, from the chat's stopped agent,
  * with the sandbox config overlay that holds its transcript (a pooled spare's, when the chat's agent began as one).
  */
-export function resumeFields(released: { readonly providerId: string; readonly ref: string; readonly cwd: string | undefined; readonly providerSessionId: string; readonly stateKey?: string } | undefined, providerId: string, ref: string, cwd: string | undefined): Pick<IAgentStartRequest, 'resumeSessionId' | 'resumeStateKey'> {
+export function resumeFields(released: { readonly providerId: string; readonly ref: string; readonly cwd: string | undefined; readonly providerSessionId: string; readonly stateKey?: string; readonly imported?: boolean } | undefined, providerId: string, ref: string, cwd: string | undefined): Pick<IAgentStartRequest, 'resumeSessionId' | 'resumeStateKey' | 'resumeImported'> {
+	if (released?.imported && released.providerId === providerId) {
+		// A session from the CLI's own history: any of its models carries it on, in whichever folder the chat runs.
+		return { resumeSessionId: released.providerSessionId, resumeImported: true };
+	}
 	if (!released || released.providerId !== providerId || released.ref !== ref || released.cwd !== cwd) {
 		return {};
 	}
@@ -477,7 +481,9 @@ interface ISessionState extends IVoltSession {
 	 * same model and folder continues it (`IAgentStartRequest.resumeSessionId`), having seen `synced`
 	 * of the chat's messages, instead of a new session briefed with a recap.
 	 */
-	releasedAgent?: { readonly providerId: string; readonly ref: string; readonly cwd: string | undefined; readonly providerSessionId: string; readonly stateKey?: string; readonly synced: number };
+	releasedAgent?: { readonly providerId: string; readonly ref: string; readonly cwd: string | undefined; readonly providerSessionId: string; readonly stateKey?: string; readonly synced: number; readonly imported?: boolean };
+	/** Imported from another agent's history: its replies did not run in Volt. */
+	imported?: boolean;
 	/** Last time a native run ended (or its transcript was read back); idle transcripts go to disk oldest first. */
 	nativeUsedAt?: number;
 	/** One notice after a checkout is created or restored. */
@@ -1165,6 +1171,12 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 			...(message.activity ? { activity: message.activity } : {}),
 			...(message.compacted ? { compacted: true } : {}),
 		}));
+		if (options?.imported) {
+			session.imported = true;
+			if (options.imported !== true && !session.agentHandle) {
+				session.releasedAgent = { providerId: options.imported.providerId, ref: '', cwd: undefined, providerSessionId: options.imported.sessionId, synced: session.messages.length, imported: true };
+			}
+		}
 		// The saved native transcript carries tool calls and results the text history does not. It is
 		// read when this chat is about to run, not when it is opened: browsing chats keeps none in memory.
 		if (!session.deepseek) {
@@ -2677,13 +2689,13 @@ export class AgentRuntimeService extends Disposable implements IAgentRuntimeServ
 	}
 
 	/**
-	 * A chat with no sandbox of its own: a new one (no turns yet, or forked or continued from one)
+	 * A chat with no sandbox of its own: a new one (no turns yet, forked or continued from one, or imported)
 	 * gets the default for new chats; one that already ran before the sandbox was on by default
 	 * keeps running unsandboxed, as it always did, until the user changes it.
 	 */
 	private unpinnedSandbox(sessionId: string): IVoltSandboxSettings {
 		const session = this.sessions.get(sessionId) as ISessionState | undefined;
-		const ranBefore = !!session && !session.forkedFrom && !session.continuedFrom && session.messages.some(message => message.role === 'assistant');
+		const ranBefore = !!session && !session.forkedFrom && !session.continuedFrom && !session.imported && session.messages.some(message => message.role === 'assistant');
 		return ranBefore ? DEFAULT_SANDBOX_SETTINGS : this.sandboxDefaults;
 	}
 
