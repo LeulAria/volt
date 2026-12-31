@@ -32,13 +32,14 @@ function pages(): readonly IAgentPage[] {
 }
 
 /** Every page of the window, the open one marked: a page trail's first crumb lists them. */
-export function agentPageChoices(commands: ICommandService, current?: AgentPageId): IVoltCrumbChoice[] {
+export function agentPageChoices(commands: ICommandService, current?: AgentPageId, home?: () => void): IVoltCrumbChoice[] {
 	return pages().map(page => ({
 		id: `page:${page.id}`,
 		label: page.label,
 		icon: page.icon,
 		current: page.id === current,
-		run: () => void commands.executeCommand(page.command),
+		// The open page's own entry goes to its start (its list), which its command would not do when it is already open.
+		run: page.id === current && home ? home : () => void commands.executeCommand(page.command),
 	}));
 }
 
@@ -53,6 +54,6 @@ export function agentPageCrumb(commands: ICommandService, id: AgentPageId, home?
 		label: page.label,
 		icon: page.icon,
 		run: home ?? (() => void commands.executeCommand(page.command)),
-		choices: () => agentPageChoices(commands, id),
+		choices: () => agentPageChoices(commands, id, home),
 	};
 }

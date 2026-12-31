@@ -45,6 +45,7 @@ import { createVoltButton } from '../chrome/voltButton.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { FleetIssueCommand, FleetIssuesVisibleContext, setShownFleetIssues } from './agentFleetIssueCommands.js';
+import { IFleetIssueCrumbHost } from './agentFleetIssueCrumbs.js';
 import { AgentFleetIssuePage, IFleetIssuePageHost } from './agentFleetIssuePage.js';
 import { AgentFleetIssueActions, drawAvatars, drawGlyph, drawPriority, fleetIssueFor, IFleetIssue, fleetIssueSearchText, issueMeta, issueNow, issuePlace, rowDate, shortTime, stageName } from './agentFleetIssueModel.js';
 import type { IFleetSearch } from '../fleet/agentFleetRows.js';
@@ -512,10 +513,14 @@ const WORK_KIND_ICONS: Readonly<Record<TicketLogKind, ThemeIcon>> = {
 	handoff: Codicon.arrowSwap,
 };
 
-export class AgentFleetIssues extends Disposable {
+export class AgentFleetIssues extends Disposable implements IFleetIssueCrumbHost {
 
 	private readonly _onDidChangeCounts = this._register(new Emitter<void>());
 	readonly onDidChangeCounts = this._onDidChangeCounts.event;
+
+	private readonly _onDidChangePlace = this._register(new Emitter<void>());
+	/** An issue was opened, left or changed, or its work panel moved: the breadcrumbs follow. */
+	readonly onDidChangePlace = this._onDidChangePlace.event;
 
 	private readonly root: HTMLElement;
 	private readonly toolbarStore = this._register(new DisposableStore());
@@ -622,6 +627,36 @@ export class AgentFleetIssues extends Disposable {
 		return this.issues.filter(issue => issue.workflow.group === 'needsYou').length;
 	}
 
+	get openedIssue(): IFleetIssue | undefined {
+		return this.page.visible ? this.focusedIssue() : undefined;
+	}
+
+	get orderedIssues(): readonly IFleetIssue[] {
+		const byKey = new Map(this.issues.map(issue => [issue.key, issue]));
+		return this.order.map(key => byKey.get(key)).filter((issue): issue is IFleetIssue => !!issue);
+	}
+
+	get openedPanelTab(): SidePanelTab | undefined {
+		return this.page.visible ? this.page.panelTab : undefined;
+	}
+
+	showPanelTab(tab: SidePanelTab): void {
+		this.page.revealPanel(tab);
+	}
+
+	startAgent(issue: IFleetIssue): void {
+		void this.actions.start(issue);
+	}
+
+	/** Leaves the open issue's page for the list it came from. */
+	showList(): void {
+		// An issue still being read for its page no longer opens over the list.
+		this.askedSeq++;
+		if (this.page.visible) {
+			this.back();
+		}
+	}
+
 	constructor(
 		parent: HTMLElement,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
@@ -709,6 +744,7 @@ export class AgentFleetIssues extends Disposable {
 		this._register(this.detailSash.onDidEnd(() => this.storage.store(DETAIL_WIDTH_KEY, this.detailWidth, StorageScope.PROFILE, StorageTarget.USER)));
 		this.actions = this.instantiationService.createInstance(AgentFleetIssueActions, { openIssue: (issue: IFleetIssue) => this.open(issue) });
 		this.page = this._register(this.instantiationService.createInstance(AgentFleetIssuePage, this.body, this.pageHost(), this.actions));
+		this._register(this.page.onDidChangePlace(() => this._onDidChangePlace.fire()));
 
 		this.detailBody = this._register(this.instantiationService.createInstance(FleetIssueBody));
 		this.detailWork = this._register(this.instantiationService.createInstance(FleetIssueWork, this.actions, { pullRequests: true, started: false }));
@@ -2222,7 +2258,7 @@ export class AgentFleetIssues extends Disposable {
 	}
 
 	/** Opens the issue on its own page in the tab, as Linear does; Esc comes back. With `tab`, its work panel opens there. */
-	private open(issue: IFleetIssue, tab?: SidePanelTab): void {
+	open(issue: IFleetIssue, tab?: SidePanelTab): void {
 		this.askedSeq++;
 		// A menu anchored to the list's bar would float over the page once the bar hides.
 		this.filterMenu.clear();

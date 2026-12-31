@@ -40,8 +40,8 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({ id: OPEN_FLEET_COMMAND_ID, visibility: 'public', title: localize2('voltFleet.open', "Show Fleet"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.inbox });
 	}
-	/** A page in the main panel, like Usage and Pull Requests; `{ tab: 'tickets', issue? }` shows its Tracker tab, on that issue. */
-	override async run(accessor: ServicesAccessor, target?: { readonly tab?: 'tickets'; readonly issue?: IAgentTicketPageTarget }): Promise<void> {
+	/** A page in the main panel, like Usage and Pull Requests; `{ tab: 'tickets', issue? }` shows its Tracker tab, on that issue; `list` leaves an issue open there. */
+	override async run(accessor: ServicesAccessor, target?: { readonly tab?: 'tickets'; readonly issue?: IAgentTicketPageTarget; readonly list?: boolean }): Promise<void> {
 		const editorService = accessor.get(IEditorService);
 		const existing = editorService.editors.find((editor): editor is AgentFleetPageInput => editor instanceof AgentFleetPageInput);
 		const toTickets = target?.tab === 'tickets';
@@ -50,7 +50,7 @@ registerAction2(class extends Action2 {
 		}
 		const pane = await editorService.openEditor(existing ?? accessor.get(IInstantiationService).createInstance(AgentFleetPageInput), { pinned: true });
 		if (toTickets && pane instanceof AgentFleetPage) {
-			pane.showIssues(target.issue);
+			pane.showIssues(target.issue, target.list === true);
 		}
 	}
 });

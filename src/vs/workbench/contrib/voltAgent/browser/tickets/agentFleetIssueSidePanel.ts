@@ -327,6 +327,9 @@ export class AgentFleetIssueSidePanel extends Disposable {
 	/** The user asked for fresh data: the page reads the issue again. */
 	readonly onDidRequestRefresh = this._onDidRequestRefresh.event;
 
+	private readonly _onDidChangeTab = this._register(new Emitter<void>());
+	readonly onDidChangeTab = this._onDidChangeTab.event;
+
 	private readonly tabs = new Map<SidePanelTab, { readonly button: HTMLButtonElement; readonly count: HTMLElement; readonly body: HTMLElement }>();
 	private readonly tabsRow: HTMLElement;
 	private readonly indicator: HTMLElement;
@@ -589,6 +592,10 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		}
 	}
 
+	get shownTab(): SidePanelTab {
+		return this.tab;
+	}
+
 	showTab(tab: SidePanelTab): void {
 		if (tab === this.tab) {
 			return;
@@ -599,6 +606,7 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		this.applyTab();
 		this.paint();
 		this.layout();
+		this._onDidChangeTab.fire();
 	}
 
 	private applyTab(): void {

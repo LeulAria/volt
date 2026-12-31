@@ -200,3 +200,16 @@
 	width: 6px !important;
 	padding-left: 0 !important;
 }
+
+/* The filter field atop a long picker. */
+.monaco-workbench .volt-crumb-picker .volt-crumb-picker-input {
+	box-sizing: border-box;
+	height: 34px;
+	padding: 4px 6px;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-picker-input .monaco-inputbox {
+	height: 26px;
+	border-radius: 4px;
+	font-size: 12px;
+}

@@ -23,6 +23,7 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { TICKET_ACTIVITY_RANK, ticketActivity } from '../../common/agentTickets.js';
 import { ticketStateIcon } from './agentTicketActions.js';
+import { AgentTicketCrumbs } from './agentTicketCrumbs.js';
 import { AgentTicketLogService, IAgentTicketLogService } from './agentTicketLog.js';
 import { AgentTicketService, IAgentTicketService } from './agentTicketService.js';
 import { AgentTrackerAutomation } from './agentTrackerAutomation.js';
@@ -41,6 +42,7 @@ registerSingleton(IAgentTicketService, AgentTicketService, InstantiationType.Eag
 registerSingleton(IAgentTicketLogService, AgentTicketLogService, InstantiationType.Delayed);
 registerSingleton(IAgentTrackerService, AgentTrackerService, InstantiationType.Delayed);
 registerSingleton(IAgentTrackerTriggerService, AgentTrackerTriggerService, InstantiationType.Eager);
+registerWorkbenchContribution2(AgentTicketCrumbs.ID, AgentTicketCrumbs, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AgentTrackerAutomation.ID, AgentTrackerAutomation, WorkbenchPhase.AfterRestored);
 registerWorkbenchContribution2(AgentTrackerTriggerStarter.ID, AgentTrackerTriggerStarter, WorkbenchPhase.AfterRestored);
 

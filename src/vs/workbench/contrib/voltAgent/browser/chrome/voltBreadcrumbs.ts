@@ -12,10 +12,12 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { IIdentityProvider, IKeyboardNavigationLabelProvider, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { IListAccessibilityProvider } from '../../../../../base/browser/ui/list/listWidget.js';
 import { TreeFindMode } from '../../../../../base/browser/ui/tree/abstractTree.js';
-import { IObjectTreeElement, ITreeNode, ITreeRenderer } from '../../../../../base/browser/ui/tree/tree.js';
+import { IObjectTreeElement, ITreeFilter, ITreeNode, ITreeRenderer, TreeVisibility } from '../../../../../base/browser/ui/tree/tree.js';
+import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
+import { defaultInputBoxStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
-import { createMatches, FuzzyScore } from '../../../../../base/common/filters.js';
+import { createMatches, FuzzyScore, fuzzyScore } from '../../../../../base/common/filters.js';
 import { KeyCode } from '../../../../../base/common/keyCodes.js';
 import { combinedDisposable, Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ScrollbarVisibility } from '../../../../../base/common/scrollable.js';
@@ -481,6 +483,9 @@ export class VoltCrumbPicker extends Disposable {
 	private layoutInfo: { maxHeight: number; width: number; arrow: number } | undefined;
 	private arrowEl: HTMLElement | undefined;
 	private treeHost: HTMLElement | undefined;
+	private listHost: HTMLElement | undefined;
+	private input: InputBox | undefined;
+	private query = '';
 
 	private readonly _onDidPick = this._register(new Emitter<void>());
 	readonly onDidPick = this._onDidPick.event;
@@ -506,6 +511,16 @@ export class VoltCrumbPicker extends Disposable {
 		this.arrowEl.style.marginLeft = `${arrowOffset}px`;
 		this.arrowEl.style.top = `-${2 * arrow}px`;
 		this.treeHost = append(this.domNode, $('.volt-crumb-picker-tree'));
+		// A long list gets a field that narrows it as you type; a short one is read at a glance.
+		if (countPickable(choices) > FILTER_FROM) {
+			const inputRow = append(this.treeHost, $('.volt-crumb-picker-input'));
+			this.input = this._register(new InputBox(inputRow, undefined, {
+				placeholder: localize('voltCrumbs.filter', "Type to filter"),
+				ariaLabel: localize('voltCrumbs.filterAria', "Filter places"),
+				inputBoxStyles: defaultInputBoxStyles,
+			}));
+		}
+		this.listHost = append(this.treeHost, $('.volt-crumb-picker-list'));
 		// No groups: no room kept for a twistie.
 		this.domNode.classList.toggle('flat', !choices.some(choice => choice.children?.length));
 		this.layoutInfo = { maxHeight, width, arrow };
@@ -513,7 +528,7 @@ export class VoltCrumbPicker extends Disposable {
 		const tree = this.tree = this.instantiationService.createInstance(
 			WorkbenchObjectTree<IVoltCrumbChoice, FuzzyScore>,
 			'VoltCrumbPicker',
-			this.treeHost,
+			this.listHost,
 			new ChoiceDelegate(),
 			[new ChoiceRenderer()],
 			{
@@ -522,6 +537,7 @@ export class VoltCrumbPicker extends Disposable {
 				keyboardNavigationLabelProvider: new ChoiceNavigationLabel(),
 				accessibilityProvider: new ChoiceAccessibility(),
 				defaultFindMode: TreeFindMode.Filter,
+				filter: this.createFilter(),
 				showNotFoundMessage: false,
 				expandOnlyOnTwistieClick: (choice: IVoltCrumbChoice) => !!choice.run,
 				overrideStyles: { listBackground: breadcrumbsPickerBackground },
@@ -554,6 +570,52 @@ export class VoltCrumbPicker extends Disposable {
 			}
 		}));
 		this._register(tree.onDidChangeContentHeight(() => this.layout()));
+		const pickable = (node: ITreeNode<IVoltCrumbChoice | null, FuzzyScore>) => !!node.element?.run;
+		const input = this.input;
+		if (input) {
+			this._register(input.onDidChange(value => {
+				this.query = value.trim();
+				tree.refilter();
+				if (this.query) {
+					tree.focusFirst(undefined, pickable);
+					const [first] = tree.getFocus();
+					if (first) {
+						tree.reveal(first);
+					}
+				}
+			}));
+			this._register(addDisposableListener(input.inputElement, EventType.KEY_DOWN, e => {
+				if (e.key === 'ArrowDown') {
+					EventHelper.stop(e, true);
+					tree.domFocus();
+					if (!tree.getFocus().length) {
+						tree.focusFirst(undefined, pickable);
+					}
+				} else if (e.key === 'Enter') {
+					EventHelper.stop(e, true);
+					const [focused] = tree.getFocus();
+					if (focused?.run) {
+						this._onDidPick.fire();
+						focused.run();
+					}
+				} else if (e.key === 'Escape' && input.value) {
+					EventHelper.stop(e, true);
+					input.value = '';
+				}
+			}));
+			// Typing in the list goes to the field, as a quick pick would take it.
+			this._register(addDisposableListener(this.listHost!, EventType.KEY_DOWN, e => {
+				if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+					EventHelper.stop(e, true);
+					input.focus();
+					input.value = input.value + e.key;
+				} else if (e.key === 'Backspace' && input.value) {
+					EventHelper.stop(e, true);
+					input.focus();
+					input.value = input.value.slice(0, -1);
+				}
+			}));
+		}
 		this._register(addDisposableListener(this.domNode, EventType.KEY_DOWN, e => {
 			if (e.key === 'Escape') {
 				EventHelper.stop(e, true);
@@ -563,7 +625,11 @@ export class VoltCrumbPicker extends Disposable {
 
 		this.layout();
 		const current = findCurrent(choices);
-		tree.domFocus();
+		if (this.input) {
+			this.input.focus();
+		} else {
+			tree.domFocus();
+		}
 		if (current) {
 			tree.reveal(current);
 			tree.setFocus([current]);
@@ -572,17 +638,52 @@ export class VoltCrumbPicker extends Disposable {
 		}
 	}
 
+	/** Fuzzy over the label (its letters highlighted), plain words over the description; groups show what matches in them. */
+	private createFilter(): ITreeFilter<IVoltCrumbChoice, FuzzyScore> {
+		return {
+			filter: choice => {
+				const query = this.query;
+				if (!query) {
+					return TreeVisibility.Visible;
+				}
+				if (!choice.run && choice.children?.length) {
+					return TreeVisibility.Recurse;
+				}
+				const low = query.toLowerCase();
+				const score = fuzzyScore(query, low, 0, choice.label, choice.label.toLowerCase(), 0);
+				if (score) {
+					return { visibility: TreeVisibility.Visible, data: score };
+				}
+				return choice.description?.toLowerCase().includes(low) ? TreeVisibility.Visible : TreeVisibility.Hidden;
+			},
+		};
+	}
+
 	private layout(): void {
 		if (!this.tree || !this.layoutInfo || !this.treeHost) {
 			return;
 		}
 		const { maxHeight, width, arrow } = this.layoutInfo;
-		const height = Math.max(ROW_HEIGHT, Math.min(maxHeight - 2 * arrow, this.tree.contentHeight + 4));
+		const inputHeight = this.input ? INPUT_ROW_HEIGHT : 0;
+		const listHeight = Math.max(ROW_HEIGHT, Math.min(maxHeight - 2 * arrow - inputHeight, this.tree.contentHeight + 4));
+		const height = listHeight + inputHeight;
 		this.domNode.style.width = `${width}px`;
 		this.domNode.style.height = `${height + 2 * arrow}px`;
 		this.treeHost.style.height = `${height}px`;
-		this.tree.layout(height - 4, width - 2);
+		if (this.listHost) {
+			this.listHost.style.height = `${listHeight}px`;
+		}
+		this.tree.layout(listHeight - 4, width - 2);
+		this.input?.layout();
 	}
+}
+
+/** More than this many places to pick from, and the picker gets a filter field. */
+const FILTER_FROM = 7;
+const INPUT_ROW_HEIGHT = 34;
+
+function countPickable(choices: readonly IVoltCrumbChoice[]): number {
+	return choices.reduce((sum, choice) => sum + (choice.run ? 1 : 0) + countPickable(choice.children ?? []), 0);
 }
 
 function findCurrent(choices: readonly IVoltCrumbChoice[]): IVoltCrumbChoice | undefined {

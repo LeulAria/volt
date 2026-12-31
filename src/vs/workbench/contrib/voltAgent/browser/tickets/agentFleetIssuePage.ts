@@ -8,6 +8,7 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { Orientation, Sash, SashState } from '../../../../../base/browser/ui/sash/sash.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { isMacintosh } from '../../../../../base/common/platform.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
@@ -72,6 +73,11 @@ const PANEL_NARROW_WIDTH = 900;
  */
 export class AgentFleetIssuePage extends Disposable {
 
+	private readonly _onDidChangePlace = this._register(new Emitter<void>());
+	/** Another issue, another tab of the work panel, or the page or panel shown or hidden: what the breadcrumbs say. */
+	readonly onDidChangePlace = this._onDidChangePlace.event;
+	private place = '';
+
 	private readonly root: HTMLElement;
 	private readonly bar: HTMLElement;
 	private readonly scrollHost: HTMLElement;
@@ -109,6 +115,21 @@ export class AgentFleetIssuePage extends Disposable {
 
 	get visible(): boolean {
 		return !this.root.hidden;
+	}
+
+	/** The work panel's tab, while the panel shows. */
+	get panelTab(): SidePanelTab | undefined {
+		return this.panelShown ? this.panel.shownTab : undefined;
+	}
+
+	/** Tells the breadcrumbs when what they say of this page changed, and only then. */
+	private notePlace(): void {
+		const issue = this.visible ? this.current() : undefined;
+		const place = issue ? JSON.stringify([issue.key, issue.label, issue.title, issue.chats.length, this.panelTab]) : '';
+		if (place !== this.place) {
+			this.place = place;
+			this._onDidChangePlace.fire();
+		}
 	}
 
 	constructor(
@@ -149,6 +170,7 @@ export class AgentFleetIssuePage extends Disposable {
 		this.panel = this._register(this.instantiationService.createInstance(AgentFleetIssueSidePanel, this.actions));
 		this.panel.element.hidden = true;
 		this.columns.appendChild(this.panel.element);
+		this._register(this.panel.onDidChangeTab(() => this.notePlace()));
 		this._register(this.panel.onDidRequestRefresh(() => this.load(this.key, true)));
 		this.sash = this._register(new Sash(this.columns, { getVerticalSashLeft: () => this.columns.clientWidth - this.shownPanelWidth() }, { orientation: Orientation.VERTICAL }));
 		this.sash.state = SashState.Disabled;
@@ -250,6 +272,7 @@ export class AgentFleetIssuePage extends Disposable {
 	hide(): void {
 		this.root.hidden = true;
 		this.editing.clear();
+		this.notePlace();
 	}
 
 	focus(): void {
@@ -289,6 +312,7 @@ export class AgentFleetIssuePage extends Disposable {
 		this.sash.state = this.panelShown ? SashState.Enabled : SashState.Disabled;
 		this.sash.layout();
 		this.paintPanelToggle();
+		this.notePlace();
 	}
 
 	/** Shows the work panel (if hidden) on one of its tabs: what the list's View Context and Artifacts buttons open. */
@@ -361,6 +385,7 @@ export class AgentFleetIssuePage extends Disposable {
 		if (!issue || this.root.hidden) {
 			return;
 		}
+		this.notePlace();
 		const { tracker, ticket } = this.detail(issue);
 		this.panel.show(issue);
 		const signature = JSON.stringify([issue, this.actions.offeredStatus(issue)?.id, issueMeta(issue, 0), this.cut(issue), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);

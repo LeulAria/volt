@@ -845,7 +845,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 				className: 'title',
 				tooltip: full && full !== short ? full : undefined,
 				run: this.titleHome,
-				choices: editor instanceof AgentEditorInput && !run ? () => this.chatChoices(editor.sessionId) : undefined,
+				choices: editor instanceof AgentEditorInput && !run ? () => this.chatChoices(editor.sessionId, short) : undefined,
 			} : undefined;
 			const base = [projectCrumb, titleCrumb, ...crumbs.map((crumb, i): IVoltCrumb => ({ id: `page:${i}:${crumb.label}`, label: crumb.label, run: crumb.run }))]
 				.filter((crumb): crumb is IVoltCrumb => !!crumb);
@@ -899,7 +899,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 	}
 
 	/** The chat crumb's picker: the project's chats, newest first, the running and waiting ones marked. */
-	private chatChoices(sessionId: string): readonly IVoltCrumbChoice[] {
+	private chatChoices(sessionId: string, title: string): readonly IVoltCrumbChoice[] {
 		const current = this.history.get(sessionId);
 		const workspaceId = current?.workspaceId;
 		const chats = this.history.list({ includeArchived: false, inWindow: true })
@@ -907,7 +907,10 @@ class AgentTitlebarHeaderContribution extends Disposable {
 			.sort((a, b) => b.updatedAt - a.updatedAt)
 			.slice(0, 60);
 		const fresh = localize('voltAgent.header.newChat', "New Agent");
+		// A draft is not in the history until its first message: it is still where the user is.
+		const here: IVoltCrumbChoice[] = chats.some(meta => meta.id === sessionId) ? [] : [{ id: sessionId, label: title || fresh, icon: Codicon.commentDiscussion, current: true, run: () => undefined }];
 		return [
+			...here,
 			...chats.map((meta): IVoltCrumbChoice => ({
 				id: meta.id,
 				label: meta.title || fresh,

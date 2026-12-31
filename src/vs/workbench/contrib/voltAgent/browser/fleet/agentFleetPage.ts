@@ -10,6 +10,7 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { fromNow } from '../../../../../base/common/date.js';
 import { DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -39,6 +40,9 @@ import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/ru
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { createHomeChatsIcon, createHomeStatusIcon } from '../home/agentHomeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource } from '../chrome/voltBreadcrumbs.js';
+import { agentPageChoices, agentPageCrumb } from '../chrome/voltPageCrumbs.js';
+import { FleetIssueCrumbs } from '../tickets/agentFleetIssueCrumbs.js';
 import { AgentFleetIssues } from '../tickets/agentFleetIssues.js';
 import { IAgentTicketPageTarget } from '../tickets/agentTicketPageInput.js';
 import { IAgentTicketService } from '../tickets/agentTicketService.js';
@@ -243,9 +247,12 @@ function queueStateLabel(entry: IFleetQueueRow): string {
  * a finished one staying until looked at). A group with nothing in it is left out. Opened from the
  * sidebar footer.
  */
-export class AgentFleetPage extends EditorPane {
+export class AgentFleetPage extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = AGENT_FLEET_PAGE_EDITOR_ID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private rootEl!: HTMLElement;
 	private bodyEl!: HTMLElement;
@@ -276,6 +283,7 @@ export class AgentFleetPage extends EditorPane {
 	private readonly folded: Set<FleetAgentsGroup>;
 
 	private issues: AgentFleetIssues | undefined;
+	private issueCrumbs: FleetIssueCrumbs | undefined;
 	/** The Machines tab; undefined where there are no cloud machines (the browser workbench). */
 	private machines: AgentFleetMachines | undefined;
 	private ask: FleetAskPanel | undefined;
@@ -372,6 +380,8 @@ export class AgentFleetPage extends EditorPane {
 			const issuesHost = append(page, $('.volt-fleet-issues-host'));
 			this.issues = this._register(this.instantiationService.createInstance(AgentFleetIssues, issuesHost));
 			this._register(this.issues.onDidChangeCounts(() => this.paintTabs()));
+			this._register(this.issues.onDidChangePlace(() => this._onDidChangeCrumbs.fire()));
+			this.issueCrumbs = this.instantiationService.createInstance(FleetIssueCrumbs, this.issues);
 			this.issues.attachSearch(this.search);
 		}
 
@@ -903,7 +913,7 @@ export class AgentFleetPage extends EditorPane {
 	}
 
 	/** Shows the Tracker tab, on one issue when named. */
-	showIssues(issue?: IAgentTicketPageTarget): void {
+	showIssues(issue?: IAgentTicketPageTarget, list = false): void {
 		if (!this.issues) {
 			return;
 		}
@@ -911,6 +921,8 @@ export class AgentFleetPage extends EditorPane {
 		this.showTab('tickets');
 		if (issue) {
 			void this.issues.openRef(issue);
+		} else if (list) {
+			this.issues.showList();
 		}
 	}
 
@@ -940,6 +952,7 @@ export class AgentFleetPage extends EditorPane {
 			chip.setAttribute('aria-selected', String(id === this.tab));
 		}
 		this.placeTabIndicator();
+		this._onDidChangeCrumbs.fire();
 	}
 
 	/** Slides the bar under the shown tab; the first time it appears in place. */
@@ -972,13 +985,69 @@ export class AgentFleetPage extends EditorPane {
 			set('agents', this.agentsMatchCount);
 			set('machines', this.machines?.matchCount ?? 0);
 		} else {
-			set('tickets', this.issues?.openCount ?? 0, this.issues?.needsYouCount ?? 0);
-			set('agents', this.board.rows().length, this.board.needsYou().length);
-			set('machines', this.machines?.liveCount ?? 0);
+			for (const id of this.tabButtons.keys()) {
+				const { count, needs } = this.tabTotals(id);
+				set(id, count, needs);
+			}
 		}
 		if (!this.tabPicked && this.tab !== this.defaultTab()) {
 			this.showTab(this.defaultTab());
 		}
+	}
+
+	/** How much a tab holds, and how much of it waits on the user. */
+	private tabTotals(tab: FleetTab): { readonly count: number; readonly needs: number } {
+		switch (tab) {
+			case 'tickets': return { count: this.issues?.openCount ?? 0, needs: this.issues?.needsYouCount ?? 0 };
+			case 'agents': return { count: this.board.rows().length, needs: this.board.needsYou().length };
+			case 'machines': return { count: this.machines?.liveCount ?? 0, needs: 0 };
+		}
+	}
+
+	//#endregion
+
+	//#region Breadcrumbs
+
+	/** Fleet, its tab, then the issue open in the Tracker. No project: the page is about all of them. */
+	voltCrumbs(): readonly IVoltCrumb[] {
+		const home = () => this.issues?.showList();
+		const { label, icon } = this.tabFace(this.tab);
+		return [
+			{
+				...agentPageCrumb(this.commands, 'fleet', home),
+				// Fleet is open already, so its command would do nothing: picking it leaves the open issue.
+				choices: () => agentPageChoices(this.commands, 'fleet').map(choice => choice.current ? { ...choice, run: home } : choice),
+			},
+			{ id: `tab:${this.tab}`, label, icon, choices: () => this.tabChoices() },
+			...(this.tab === 'tickets' ? this.issueCrumbs?.trail() ?? [] : []),
+		];
+	}
+
+	private tabFace(tab: FleetTab): { readonly label: string; readonly icon: ThemeIcon } {
+		switch (tab) {
+			case 'tickets': return { label: localize('voltFleet.tab.tracker', "Tracker"), icon: Codicon.issues };
+			case 'agents': return { label: localize('voltFleet.tab.agents', "Agents"), icon: Codicon.commentDiscussion };
+			case 'machines': return { label: localize('voltFleet.tab.machines', "Machines"), icon: Codicon.vm };
+		}
+	}
+
+	private tabChoices(): IVoltCrumbChoice[] {
+		return [...this.tabButtons.keys()].map(tab => {
+			const { count, needs } = this.tabTotals(tab);
+			return {
+				id: `tab:${tab}`,
+				...this.tabFace(tab),
+				description: [count ? String(count) : '', needs ? localize('voltFleet.crumb.needsYou', "{0} waiting on you", needs) : ''].filter(Boolean).join(' \u00b7 '),
+				current: tab === this.tab,
+				run: () => {
+					this.tabPicked = true;
+					this.showTab(tab);
+					if (tab === 'tickets') {
+						this.issues?.showList();
+					}
+				},
+			};
+		});
 	}
 
 	//#endregion
