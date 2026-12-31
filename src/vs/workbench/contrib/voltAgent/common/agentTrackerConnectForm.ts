@@ -338,7 +338,8 @@ export function trackerConnectForm(provider: VoltTicketProvider, method: Tracker
 	return {
 		provider,
 		title: localize('voltTrackers.connectTitle', "Connect {0}", name),
-		subtitle: chosen === 'token' ? trackerSignInHint(provider) : methods.find(item => item.id === chosen)?.description ?? '',
+		// One way in: what it takes. Several: which one this is (the menu below says what each means).
+		subtitle: methods.length > 1 ? methods.find(item => item.id === chosen)?.label ?? '' : trackerSignInHint(provider),
 		...(site ? { site } : {}),
 		methods,
 		method: chosen,

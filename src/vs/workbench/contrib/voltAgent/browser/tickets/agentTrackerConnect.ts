@@ -9,13 +9,12 @@ import Severity from '../../../../../base/common/severity.js';
 import { localize } from '../../../../../nls.js';
 import { IDialogService } from '../../../../../platform/dialogs/common/dialogs.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
-import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IQuickInputService, IQuickPickItem, IQuickPickSeparator } from '../../../../../platform/quickinput/common/quickInput.js';
 import { VOLT_TICKET_PROVIDER_LABELS, VOLT_TICKET_PROVIDERS, voltTicketErrorMessage, VoltTicketProvider } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerConnection, IVoltTrackerContainer, VOLT_TRACKER_SHAPES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { trackerAccountLabel, trackerContainersLabel } from '../../common/agentTrackerConnectForm.js';
-import { TrackerConnectDialog } from './agentTrackerConnectDialog.js';
+import { TrackerConnectPalette } from './agentTrackerConnectPalette.js';
 import { IAgentTrackerService, ITrackerPinnedContainer } from './agentTrackers.js';
 
 export { trackerAccountLabel, trackerConnectionLabel, trackerContainersLabel, trackerSignInHint } from '../../common/agentTrackerConnectForm.js';
@@ -23,17 +22,17 @@ export { trackerAccountLabel, trackerConnectionLabel, trackerContainersLabel, tr
 //#region Connect
 
 /**
- * Connects a tracker in a dialog of its own: the list of trackers when none is named, then that
- * tracker's form (see {@link TrackerConnectDialog}). Resolves when the dialog closes, with the
+ * Connects a tracker from the Command Palette's window: the list of trackers when none is named,
+ * then that tracker's form (see {@link TrackerConnectPalette}). Resolves when it closes, with the
  * connection made or undefined.
  */
 export function connectTracker(accessor: ServicesAccessor, provider?: VoltTicketProvider): Promise<IVoltTrackerConnection | undefined> {
 	const instantiationService = accessor.get(IInstantiationService);
-	const layoutService = accessor.get(ILayoutService);
 	const named = provider && VOLT_TICKET_PROVIDERS.includes(provider) ? provider : undefined;
 	return new Promise<IVoltTrackerConnection | undefined>(resolve => {
-		const dialog = instantiationService.createInstance(TrackerConnectDialog, layoutService.activeContainer, named);
-		Event.once(dialog.onDidClose)(resolve);
+		const palette = instantiationService.createInstance(TrackerConnectPalette, named);
+		Event.once(palette.onDidClose)(resolve);
+		palette.open();
 	});
 }
 

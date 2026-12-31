@@ -1,0 +1,344 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Connecting a tracker, inside the quick input's window (agentTrackerConnectPalette.ts): a top line, a hairline, rows edge to edge. */
+.volt-tracker-palette {
+	color: var(--vscode-quickInput-foreground, var(--vscode-foreground));
+	font-size: 13px;
+}
+
+.volt-tracker-palette .hidden {
+	display: none;
+}
+
+/* The top line: the search over the trackers, or whose form this is. */
+.volt-tracker-palette-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 38px;
+	padding: 0 8px 0 12px;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 18%, transparent);
+}
+
+.volt-tracker-palette-search-icon {
+	display: inline-flex;
+	flex: none;
+	opacity: 0.75;
+}
+
+.monaco-workbench .volt-tracker-palette .volt-tracker-palette-search-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.monaco-workbench .volt-tracker-palette input {
+	min-width: 0;
+	padding: 0;
+	border: none;
+	outline: none !important;
+	background: transparent;
+	color: inherit;
+	font-family: inherit;
+	font-size: 13px;
+}
+
+.monaco-workbench .volt-tracker-palette input::placeholder {
+	color: var(--vscode-input-placeholderForeground);
+}
+
+.monaco-workbench .volt-tracker-palette input.volt-tracker-palette-search {
+	flex: 1;
+	height: 100%;
+}
+
+.volt-tracker-palette-icon-button {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+}
+
+.volt-tracker-palette-icon-button:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-tracker-palette-icon-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.monaco-workbench .volt-tracker-palette .volt-tracker-palette-icon-button .codicon[class*='codicon-'] {
+	font-size: 14px;
+}
+
+.volt-tracker-palette-head > .volt-tracker-palette-icon-button:first-child {
+	margin-left: -5px;
+}
+
+.volt-tracker-palette-logo {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-tracker-palette-logo > .volt-tracker-logo {
+	position: relative;
+}
+
+/* Connected: a small check on the logo's corner. */
+.volt-tracker-palette-check {
+	position: absolute;
+	right: -4px;
+	bottom: -4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 10px;
+	height: 10px;
+	border: 1.5px solid var(--vscode-sideBar-background);
+	border-radius: 50%;
+	background: var(--vscode-testing-iconPassed);
+	color: #ffffff;
+}
+
+.monaco-workbench .volt-tracker-palette .volt-tracker-palette-check .codicon[class*='codicon-'] {
+	font-size: 8px;
+}
+
+.volt-tracker-palette-title {
+	flex: none;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.volt-tracker-palette-subtitle {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A page to open in the browser: its address, so it is plain where the click goes. */
+.volt-tracker-palette-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	border-radius: 3px;
+	color: var(--vscode-textLink-foreground);
+	font-size: 12.5px;
+	line-height: 1.5;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.volt-tracker-palette-link > span:not(.codicon) {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-tracker-palette-link:hover > span:not(.codicon) {
+	text-decoration: underline;
+}
+
+.volt-tracker-palette-link:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+}
+
+.monaco-workbench .volt-tracker-palette .volt-tracker-palette-link .codicon[class*='codicon-'] {
+	flex: none;
+	font-size: 12px;
+}
+
+.volt-tracker-palette-site {
+	flex: none;
+	max-width: 44%;
+	margin-right: 2px;
+}
+
+/* Which tracker: 30px rows, edge to edge, as the Command Palette draws its own. */
+.volt-tracker-palette-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-tracker-palette-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 100%;
+	padding: 0 12px;
+	box-sizing: border-box;
+	min-width: 0;
+	cursor: pointer;
+}
+
+.volt-tracker-palette-row-logo {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-tracker-palette-row-name {
+	flex: none;
+	white-space: nowrap;
+}
+
+.volt-tracker-palette-row-detail {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-tracker-palette-row.connected .volt-tracker-palette-row-detail {
+	color: var(--vscode-testing-iconPassed);
+	text-align: right;
+}
+
+.volt-tracker-palette-empty {
+	padding: 9px 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* The form: one row per thing to enter, its name on the left and its box, help and link on the right. */
+.volt-tracker-palette-field {
+	display: grid;
+	grid-template-columns: 172px minmax(0, 1fr);
+	column-gap: 12px;
+	align-items: start;
+	padding: 6px 12px;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	cursor: text;
+}
+
+/* The row being typed in reads as the palette's focused row. */
+.volt-tracker-palette-field:focus-within {
+	background: var(--vscode-quickInputList-focusBackground);
+}
+
+.volt-tracker-palette-label {
+	display: block;
+	padding: 0;
+	color: var(--vscode-descriptionForeground);
+	line-height: 24px;
+	cursor: inherit;
+}
+
+.volt-tracker-palette-field:focus-within > .volt-tracker-palette-label {
+	color: inherit;
+}
+
+.volt-tracker-palette-value {
+	min-width: 0;
+}
+
+.volt-tracker-palette-value > .volt-dropdown {
+	margin: 1px 0 1px -8px;
+}
+
+.volt-tracker-palette-input {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	height: 24px;
+}
+
+.monaco-workbench .volt-tracker-palette .volt-tracker-palette-input > input {
+	flex: 1 1 auto;
+	height: 24px;
+}
+
+.monaco-workbench .volt-tracker-palette.busy .volt-tracker-palette-input > input {
+	opacity: 0.6;
+}
+
+.volt-tracker-palette-reveal {
+	display: none;
+}
+
+.volt-tracker-palette-field.secret .volt-tracker-palette-reveal {
+	display: inline-flex;
+}
+
+.volt-tracker-palette-hint {
+	padding-bottom: 1px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+.volt-tracker-palette-problem {
+	color: var(--vscode-errorForeground);
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+
+.volt-tracker-palette-problem:empty,
+.volt-tracker-palette-error:empty {
+	display: none;
+}
+
+.volt-tracker-palette-note,
+.volt-tracker-palette-error {
+	padding: 9px 12px;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	line-height: 1.5;
+}
+
+.volt-tracker-palette-error {
+	color: var(--vscode-errorForeground);
+}
+
+/* The bottom line: where a secret goes, and the way on. */
+.volt-tracker-palette-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 6px 8px 6px 12px;
+}
+
+.volt-tracker-palette-foot:empty {
+	display: none;
+}
+
+.volt-tracker-palette-keychain {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.monaco-workbench .volt-tracker-palette .volt-tracker-palette-keychain .codicon[class*='codicon-'] {
+	flex: none;
+	font-size: 13px;
+}
+
+.volt-tracker-palette-buttons {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	margin-left: auto;
+}
