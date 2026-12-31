@@ -474,6 +474,7 @@ Connect issue trackers, start agents on their issues and keep tickets in step. S
 | `volt.tickets.automation.mergeMovesToDone` | `false` | When that pull request merges, move the ticket to the first done status. |
 | `volt.tickets.automation.commentOnFailure` | `false` | When a run fails, leave the ticket open and comment that it failed. |
 | `volt.tickets.agentWrites` | `ask` | Whether agents may change tickets: `ask`, `allow` or `never`. |
+| `volt.tickets.triggers` | `{}` | One [trigger](/docs/tools/tickets#triggers-start-agents-by-themselves) per tracker: poll it and start agents on the issues that match. User settings only. |
 | `volt.tickets.branchTemplate` | `{type}/{id}-{title}` | Names a branch made from a ticket. |
 | `volt.tickets.oauthClients` | `{}` | Client ids of OAuth apps for browser sign-in, by tracker (`linear`, `gitlab`, `jira`). |
 

@@ -109,11 +109,7 @@ export function readTrackerTrigger(value: unknown): ITrackerTrigger {
 /** Every tracker's trigger from the setting's value. A tracker the setting does not name has the default, which is off. */
 export function readTrackerTriggers(value: unknown): Record<VoltTicketProvider, ITrackerTrigger> {
 	const raw = isRecord(value) ? value : {};
-	const out = {} as Record<VoltTicketProvider, ITrackerTrigger>;
-	for (const provider of VOLT_TICKET_PROVIDERS) {
-		out[provider] = readTrackerTrigger(raw[provider]);
-	}
-	return out;
+	return Object.fromEntries(VOLT_TICKET_PROVIDERS.map(provider => [provider, readTrackerTrigger(raw[provider])])) as Record<VoltTicketProvider, ITrackerTrigger>;
 }
 
 /**

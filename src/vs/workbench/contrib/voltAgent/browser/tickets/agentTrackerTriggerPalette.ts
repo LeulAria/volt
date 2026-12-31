@@ -64,6 +64,7 @@ export class TrackerTriggerPalette extends Disposable {
 	private subtitle: HTMLElement | undefined;
 	private status: HTMLElement | undefined;
 	private first: HTMLElement | undefined;
+	private saveProblem: string | undefined;
 
 	constructor(
 		private readonly provider: VoltTicketProvider,
@@ -260,7 +261,8 @@ export class TrackerTriggerPalette extends Disposable {
 		const buttons = append(this.foot, $('.volt-tracker-palette-buttons'));
 		this.button(buttons, 'ghost', localize('voltTriggers.form.json', "Edit in settings.json"), () => {
 			this.widget.hide();
-			void this.preferencesService.openUserSettings({ jsonEditor: true, revealSetting: { key: TRACKER_TRIGGERS_SETTING, edit: true } });
+			// Shown, not edited: placing the cursor for an edit adds a line, and a file with unsaved changes cannot be written by the form.
+			void this.preferencesService.openUserSettings({ jsonEditor: true, revealSetting: { key: TRACKER_TRIGGERS_SETTING } });
 		});
 		if (this.enabled) {
 			this.button(buttons, 'secondary', localize('voltTriggers.form.off', "Turn Off"), () => void this.save(false));
@@ -284,19 +286,27 @@ export class TrackerTriggerPalette extends Disposable {
 			return;
 		}
 		const status = this.triggers.status(this.provider);
-		const text = !this.enabled ? localize('voltTriggers.form.statusOff', "Off: nothing is asked or started")
-			: status.problem ? status.problem
-				: status.polling ? localize('voltTriggers.form.statusPolling', "Asking {0} now", trackerName(this.provider))
-					: status.polledAt ? localize('voltTriggers.form.statusPolled', "Asked {0}: {1} match, {2} running, {3} waiting", fromNow(status.polledAt, true), status.matched, status.running, status.waiting)
-						: localize('voltTriggers.form.statusOn', "On: not asked yet");
+		const text = this.saveProblem ? localize('voltTriggers.form.notSaved', "Not saved: {0}", this.saveProblem)
+			: !this.enabled ? localize('voltTriggers.form.statusOff', "Off: nothing is asked or started")
+				: status.problem ? status.problem
+					: status.polling ? localize('voltTriggers.form.statusPolling', "Asking {0} now", trackerName(this.provider))
+						: status.polledAt ? localize('voltTriggers.form.statusPolled', "Asked {0}: {1} match, {2} running, {3} waiting", fromNow(status.polledAt, true), status.matched, status.running, status.waiting)
+							: localize('voltTriggers.form.statusOn', "On: not asked yet");
 		clearNode(this.status);
-		this.status.appendChild(renderIcon(!this.enabled ? Codicon.circleSlash : status.problem ? Codicon.warning : Codicon.pulse));
+		this.status.appendChild(renderIcon(this.saveProblem ? Codicon.error : !this.enabled ? Codicon.circleSlash : status.problem ? Codicon.warning : Codicon.pulse));
 		append(this.status, $('span')).textContent = text;
 		setAgentTooltip(this.status, text);
 	}
 
 	private async save(enabled: boolean): Promise<void> {
-		await this.triggers.update(this.provider, this.trigger(enabled));
+		try {
+			await this.triggers.update(this.provider, this.trigger(enabled));
+		} catch (err) {
+			// Settings that cannot be written (settings.json has unsaved changes, or is not valid) say why.
+			this.saveProblem = err instanceof Error ? err.message : String(err);
+			this.paintStatus();
+			return;
+		}
 		if (!this._store.isDisposed) {
 			this.widget.hide();
 		}
