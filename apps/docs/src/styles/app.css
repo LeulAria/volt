@@ -1152,6 +1152,14 @@ html:has(body[data-scroll-locked]) {
   font-weight: 500;
 }
 
+/* Code in a cell (a command, a key): on one line, a lighter chip than in running text. */
+.docs-body :where(td :not(pre) > code):not(:where(.not-prose, .not-prose *)) {
+  white-space: nowrap;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+  font-size: 0.8125rem;
+}
+
 /* A term that links to its page: the link colour is enough, the underline comes on hover. */
 .docs-body :where(tbody td:first-child a):not(:where(.not-prose, .not-prose *)) {
   text-decoration-color: transparent;

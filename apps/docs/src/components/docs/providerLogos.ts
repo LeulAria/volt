@@ -116,9 +116,10 @@ export const PROVIDERS: readonly ProviderLogo[] = [
     name: "fx",
     via: "fx CLI",
     group: "agents",
+    // The fx wordmark, the same path as the app's (providerBrands.ts).
     ...svg(
-      "0 0 24 24",
-      '<rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="12" y="16.4" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="11" font-weight="700" fill="currentColor">fx</text>',
+      "166.241 0 155.861 156",
+      '<path fill="currentColor" d="fx"/>',
     ),
   },
   {
