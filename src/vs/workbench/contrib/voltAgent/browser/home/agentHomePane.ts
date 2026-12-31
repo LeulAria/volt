@@ -76,6 +76,8 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { threadStatus } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
 import { limitBadgeLabel, limitParkedClock } from '../../../../services/voltRuntime/common/orchestration/limitRecovery.js';
 import { IAgentRuntimeService, VOLT_PROJECT_SETTINGS_COMMAND_ID } from '../../../../services/voltRuntime/common/runtime.js';
+import { agentSourceLabel } from '../../../../../platform/voltEditorImport/common/agentSessions.js';
+import { createImportSourceIcon } from './agentImportSource.js';
 import { createBrandIcon, providerFamilyLabel } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { canonicalProjectRoot, IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IRecentFolder, IRecentWorkspace, IWorkspacesService, isRecentFolder, isRecentWorkspace } from '../../../../../platform/workspaces/common/workspaces.js';
@@ -1152,10 +1154,12 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		// or a chat's icon when the model is not known: every row of the tree starts with one.
 		if (!twoLine && !renaming) {
 			const model = this.host.modelLabel(session);
-			const provider = model ? this.host.modelProvider(session, model) : undefined;
-			if (provider && model) {
+			const provider = model ? this.host.modelProvider(session, model) : session.importedFrom?.providerId;
+			if (session.importNew && session.importedFrom) {
+				this.renderImportMark(template, session.importedFrom.source);
+			} else if (provider) {
 				template.modelMark.appendChild(createBrandIcon(provider, 14));
-				template.modelMark.title = model;
+				template.modelMark.title = model ?? '';
 			} else {
 				// A draft or a new agent with no model yet: New Chat's paper plane, the mark for starting one.
 				template.modelMark.appendChild(createHomeNewChatIcon());
@@ -1442,7 +1446,11 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 		// The model's brand icon, its name on hover; the name itself when the provider is unknown.
 		const model = line.model;
 		const provider = model ? this.host.modelProvider(session, model) : undefined;
-		if (model && provider) {
+		if (session.importNew && session.importedFrom) {
+			this.renderImportMark(template, session.importedFrom.source);
+			template.subModel.textContent = line.model ?? '';
+			template.subModel.removeAttribute('title');
+		} else if (model && provider) {
 			// The mark leads the title, so a column of tabs reads by model at a glance.
 			template.modelMark.appendChild(createBrandIcon(provider, 14));
 			template.modelMark.title = model;
@@ -1451,6 +1459,12 @@ class AgentHomeRenderer implements ITreeRenderer<AgentHomeElement, void, IHomeTe
 			template.subModel.textContent = line.model ?? '';
 			template.subModel.removeAttribute('title');
 		}
+	}
+
+	/** The app an imported chat came from leads its row until the chat is opened. */
+	private renderImportMark(template: IHomeTemplate, source: string): void {
+		template.modelMark.appendChild(createImportSourceIcon(source));
+		template.modelMark.title = localize('voltAgent.home.importedFrom', "Imported from {0}", agentSourceLabel(source) ?? source);
 	}
 
 	/** What waits behind the chat's turn: queued prompts and subagents at work, as quiet chips before the model. */
@@ -1555,6 +1569,7 @@ function statusBadgeIcon(kind: AgentHomeStatusBadgeKind): HTMLElement {
 		case 'interrupted': return renderIcon(Codicon.debugPause);
 		// The same square as the transcript's "Stopped" marker.
 		case 'stopped': return renderIcon(Codicon.debugStop);
+		case 'imported': return renderIcon(Codicon.cloudDownload);
 		default: {
 			const unexpected: never = kind;
 			return unexpected;
@@ -4213,7 +4228,9 @@ export class AgentHomePane extends Disposable {
 		const catalog = this.runtime.listCatalog();
 		const ref = this.orchestrator.getThread(session.id)?.modelRef;
 		return (ref ? catalog.find(item => item.ref === ref) : undefined)?.providerId
-			?? catalog.find(item => item.label === label)?.providerId;
+			?? catalog.find(item => item.label === label)?.providerId
+			// An imported chat names its model as its own app does.
+			?? session.importedFrom?.providerId;
 	}
 
 	/** The model a chat last ran on: its history, else its loaded orchestration. */

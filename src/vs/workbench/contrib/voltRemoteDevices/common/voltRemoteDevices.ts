@@ -42,6 +42,6 @@ export interface IDevicesPage {
 /** What the loaded module gives core (`IVoltFeatureModuleService.activate('remoteDevices')`). */
 export interface IVoltRemoteDevicesModule {
 	createDevicesPage(instantiationService: IInstantiationService, host: IDevicesPageHost): IDevicesPage;
-	/** Add Device on its own, over whatever the window shows. */
-	showAddDevice(instantiationService: IInstantiationService, container: HTMLElement, kind?: VoltConnectionKind): void;
+	/** Add Device over the current surface. Only complete setup when closed after a successful pairing. */
+	showAddDevice(instantiationService: IInstantiationService, container: HTMLElement, kind?: VoltConnectionKind, onPairedAndClosed?: () => void): void;
 }

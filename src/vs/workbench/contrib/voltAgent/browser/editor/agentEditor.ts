@@ -744,6 +744,8 @@ export interface IAgentAssistantMessage {
 	/** The agent's running session cost after this turn; the next turn's cost is the growth past it. */
 	sessionCostUsd?: number;
 	cancelled?: boolean;
+	/** Written in another app and imported: Volt saw none of its work, so it has nothing to check it against. */
+	imported?: boolean;
 	activity?: IAgentActivity;
 	/** The runtime run that produced this reply; Cursor's error tray calls it the request id. */
 	runId?: string;
@@ -7058,7 +7060,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	 * shows it too. Nothing is drawn for a turn with none of the three.
 	 */
 	private renderTurnAudit(turn: HTMLElement, message: IAgentAssistantMessage): void {
-		if (this.configurationService.getValue<boolean>(AGENT_TURN_AUDIT_SETTING) === false || message.outcome === 'stopped' || message.cancelled) {
+		if (this.configurationService.getValue<boolean>(AGENT_TURN_AUDIT_SETTING) === false || message.outcome === 'stopped' || message.cancelled || message.imported) {
 			return;
 		}
 		const rules = this.pins.rules(this.sessionKey);
@@ -9641,15 +9643,29 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	 * not the app's default. Follows the stored model when it changes; a pick not yet sent stays put.
 	 */
 	private followThreadModel(): void {
-		const ref = this.orchestrator.getThread(this.sessionKey)?.modelRef;
+		const stored = this.orchestrator.getThread(this.sessionKey)?.modelRef;
+		const refs = stored ? [stored] : this.importedChatModels();
+		const ref = refs.at(0);
 		const followed = `${this.sessionKey}\n${ref}`;
 		if (!ref || followed === this.followedThreadModel) {
 			return;
 		}
 		this.followedThreadModel = followed;
-		if (this.modelPicker.showRef(ref)) {
+		// The picker shows some agents' models as one entry with variants: not every ref is one it lists.
+		if (refs.some(candidate => this.modelPicker.showRef(candidate))) {
 			this.updateModelButton();
 		}
+	}
+
+	/** An imported chat that has not gone on in Volt opens on the agent it came from, which can carry on its session. */
+	private importedChatModels(): string[] {
+		const origin = this.history.get(this.sessionKey)?.importedFrom;
+		const providerId = origin?.providerId ?? origin?.resume?.providerId;
+		if (!providerId) {
+			return [];
+		}
+		const models = this.runtime.listCatalog().filter(item => item.kind === 'agent' && item.providerId === providerId && item.enabled);
+		return [...models.filter(item => item.id === origin?.model), ...models].map(item => item.ref);
 	}
 
 	/** An agent handed this chat to another model: the composer follows, so the next prompt goes there too. */

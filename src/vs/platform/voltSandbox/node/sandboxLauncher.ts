@@ -376,6 +376,9 @@ export class VoltSandboxLauncher extends Disposable {
 			const statePlan = request.stateKey !== undefined ? agentStatePlan(request.providerId, request.stateKey, { platform: host.platform, home: host.home, root: this.stateRoot(host.home), hostEnv: options.hostEnv }, AGENT_CONFIG_NAMES) : undefined;
 			const overlayOptions = { warn: (message: string) => this.logger.warn(message) };
 			const overlay = !statePlan ? undefined : options.joinState ? AgentStateOverlay.attach(statePlan, overlayOptions) : await AgentStateOverlay.prepare(statePlan, overlayOptions);
+			if (overlay && request.importSession) {
+				await overlay.importSession(request.importSession);
+			}
 			const agentHost: IAgentSandboxHost = { ...host, cacheDir, ...(sshAuthSock ? { sshAuthSock } : {}), ...(statePlan ? { statePlan } : {}) };
 			const { policy, ignored, contained } = this.policyFor(principal.subject, mode, decision, this.compileInput(principal.subject, epoch, request, agentHost, files), files);
 			// The overlay's variables win over the user's own (`CLAUDE_CONFIG_DIR` set in their shell).

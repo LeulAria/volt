@@ -17,8 +17,8 @@ suite('Volt intro', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('seven steps, the welcome first and the end last', () => {
-		assert.deepStrictEqual(INTRO_STEPS, ['welcome', 'agents', 'projects', 'parallel', 'phone', 'pair', 'done']);
+	test('four steps ending with optional device pairing', () => {
+		assert.deepStrictEqual(INTRO_STEPS, ['welcome', 'agents', 'projects', 'pair']);
 	});
 
 	test('the welcome reel shows each Volt screen once', () => {

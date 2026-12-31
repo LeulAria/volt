@@ -214,8 +214,10 @@ class AgentPanelsContribution extends Disposable {
 		if (shownAgentChat() === active.sessionId) {
 			this.followChat(active.sessionId);
 		}
-		// Opening a chat that woke from its snooze is seeing it; the sidebar drops "Woke".
-		if (this.history.get(active.sessionId)?.wokeAt !== undefined) {
+		// Opening a chat that woke from its snooze, or was just imported, is seeing it; the sidebar drops
+		// "Woke", or the app the chat came from.
+		const shown = this.history.get(active.sessionId);
+		if (shown?.wokeAt !== undefined || shown?.importNew) {
 			void this.history.clearWoke(active.sessionId);
 		}
 		for (const group of this.editorGroupsService.mainPart.groups) {

@@ -35,7 +35,7 @@ import { OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../services/voltRuntime/com
 import { NullVoltEditorImportService, NullVoltStorageService } from './nullServices.js';
 import { ProjectSettingsDialog } from './projectSettingsDialog.js';
 import { IVoltProjectSettingsService, ProjectDefaultModelContribution, VoltProjectSettingsService } from './projectSettingsService.js';
-import { VOLT_MANAGE_STORAGE_COMMAND_ID, VOLT_PROJECT_SETTINGS_COMMAND_ID, VOLT_SETUP_COMMAND_ID, VOLT_SHOW_INTRO_COMMAND_ID } from './settingsSections.js';
+import { VOLT_IMPORT_CHATS_COMMAND_ID, VOLT_MANAGE_STORAGE_COMMAND_ID, VOLT_PROJECT_SETTINGS_COMMAND_ID, VOLT_SETUP_COMMAND_ID, VOLT_SHOW_INTRO_COMMAND_ID } from './settingsSections.js';
 import { SetupStep, VoltSetupWizard } from './setupWizard.js';
 import { INTRO_STEPS, IntroStep, VoltIntro } from './voltIntro.js';
 import { VoltWorktreeCleanupContribution } from './worktreeCleanup.js';
@@ -69,6 +69,16 @@ registerAction2(class extends Action2 {
 
 	override run(accessor: ServicesAccessor, step?: IntroStep): void {
 		accessor.get(IInstantiationService).createInstance(VoltIntro).show(step && INTRO_STEPS.includes(step) ? step : 'welcome');
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: VOLT_IMPORT_CHATS_COMMAND_ID, visibility: 'public', title: localize2('voltImport.command', "Import Projects and Chats..."), category, f1: true });
+	}
+
+	override run(accessor: ServicesAccessor): void {
+		accessor.get(IInstantiationService).createInstance(VoltIntro).show('projects', true);
 	}
 });
 

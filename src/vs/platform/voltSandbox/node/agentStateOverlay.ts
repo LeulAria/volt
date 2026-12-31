@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { promises as fs } from 'fs';
+import { constants, promises as fs } from 'fs';
 import { basename, dirname, join } from '../../../base/common/path.js';
 import { fetchOauthAccount } from '../../voltAccounts/node/claudeLogin.js';
 import { credentialFreshness, IAgentStateCredential, IAgentStatePlan, IAgentStateSeed, mergeAgentState, sameCredentialIdentity } from '../common/agentState.js';
@@ -152,6 +152,29 @@ export class AgentStateOverlay {
 			await overlay.seedCredential(credential);
 		}
 		return overlay;
+	}
+
+	/**
+	 * Copies one session of the user's own CLI history into the overlay, where a sandboxed CLI looks
+	 * for it. The original stays as it is; a copy the chat already went on with is kept.
+	 */
+	async importSession(id: string): Promise<void> {
+		const folder = this.plan.transcripts;
+		if (!folder || !/^[0-9a-f-]{36}$/i.test(id)) {
+			return;
+		}
+		const files = await fs.readdir(folder.from, { recursive: true }).catch(() => [] as string[]);
+		const file = files.find(name => name === `${id}.jsonl` || name.endsWith(`/${id}.jsonl`) || name.endsWith(`-${id}.jsonl`));
+		if (!file) {
+			return;
+		}
+		const target = join(folder.to, file);
+		await fs.mkdir(dirname(target), { recursive: true, mode: 0o700 });
+		await fs.copyFile(join(folder.from, file), target, constants.COPYFILE_EXCL).then(() => fs.chmod(target, 0o600)).catch(err => {
+			if (err?.code !== 'EEXIST') {
+				this.options.warn?.(`[volt-sandbox] could not copy session ${id} for its chat: ${err}`);
+			}
+		});
 	}
 
 	/** Removes overlays of chats that have not run for a month. */

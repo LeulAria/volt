@@ -443,7 +443,10 @@ export class AgentEditorInput extends EditorInput {
 				modelTranscript = appendModelTurn(modelTranscript, turn, assistant, transcript.worktreePath);
 			}
 			this.messages = messages;
-			this.runtime.seedSession(this.sessionId, modelTranscript);
+			const origin = transcript.importedFrom;
+			// Once the chat went on in Volt, the session it came from no longer has all of it.
+			const imported = origin && (origin.resume && origin.turns === transcript.turns.length ? origin.resume : true);
+			this.runtime.seedSession(this.sessionId, modelTranscript, imported ? { imported } : undefined);
 		}
 		this.runtime.rememberWorktree(this.sessionId, transcript.worktreePath, transcript.worktreeBranch);
 		this.restoredMode = transcript.mode;

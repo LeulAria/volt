@@ -98,6 +98,9 @@ export const AGENT_QUIET_KEYS: Readonly<Record<string, Readonly<Record<string, r
 	'claude-code': { '.claude.json': CLAUDE_QUIET },
 };
 
+/** Where a CLI keeps its sessions in its config folder. Core's own table, like `AGENT_QUIET_KEYS`. */
+const AGENT_TRANSCRIPTS: Readonly<Record<string, string>> = { 'claude-code': 'projects', codex: 'sessions' };
+
 export const AGENT_OVERLAYS: Readonly<Record<string, IAgentOverlaySpec>> = {
 	'claude-code': {
 		env: 'CLAUDE_CONFIG_DIR',
@@ -181,6 +184,8 @@ export interface IAgentStatePlan {
 	readonly links: readonly IAgentStateLink[];
 	readonly seeds: readonly IAgentStateSeed[];
 	readonly credentials: readonly IAgentStateCredential[];
+	/** The user's own sessions, and where the overlay keeps this chat's. Not readable from the sandbox. */
+	readonly transcripts?: { readonly from: string; readonly to: string };
 	/** Readable in the sandbox: the link targets. */
 	readonly read: readonly string[];
 	/** Writable in the sandbox: the overlay and its login folder. */
@@ -235,6 +240,7 @@ export function agentStatePlan(providerId: string, stateKey: string | undefined,
 		freshness: credential.freshness,
 		identity: credential.identity,
 	}));
+	const transcripts = Object.prototype.hasOwnProperty.call(AGENT_TRANSCRIPTS, providerId) ? AGENT_TRANSCRIPTS[providerId] : undefined;
 	const write = [configDir];
 	const writeFiles: string[] = [];
 	let secureDir: string | undefined;
@@ -271,6 +277,7 @@ export function agentStatePlan(providerId: string, stateKey: string | undefined,
 		links,
 		seeds,
 		credentials,
+		...(transcripts ? { transcripts: { from: joinPath(realConfig, transcripts), to: joinPath(configDir, transcripts) } } : {}),
 		read: links.map(link => link.target),
 		write,
 		writeFiles,

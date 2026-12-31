@@ -19,4 +19,6 @@ export class NullVoltStorageService implements IVoltStorageService {
 export class NullVoltEditorImportService implements IVoltEditorImportService {
 	declare readonly _serviceBrand: undefined;
 	async recentFolders(): Promise<readonly IVoltImportedEditor[]> { return []; }
+	async agentSessions(): Promise<[]> { return []; }
+	async agentTranscript(): Promise<undefined> { return undefined; }
 }

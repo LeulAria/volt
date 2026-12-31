@@ -72,6 +72,8 @@ export interface IVoltSandboxRequest {
 	 * Without it the CLI's config folder stays read-only and nothing is overlaid.
 	 */
 	readonly stateKey?: string;
+	/** A session of the user's own CLI history this agent carries on: its transcript is copied into the overlay. */
+	readonly importSession?: string;
 }
 
 /** Machine facts the plan needs; the main process fills them. */

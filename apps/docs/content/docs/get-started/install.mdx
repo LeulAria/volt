@@ -114,30 +114,71 @@ open -a Volt
 
 ## First launch
 
-The first time Volt opens on a computer, it shows a short intro over the whole window. It finds the agents you already
-have, brings in the projects you already work on, and ends on opening one. Every step can be skipped: click **Skip
-intro** or press <kbd>Esc</kbd>.
+The four-step intro lets you choose agents, add projects and optionally connect a phone. Press <kbd>Esc</kbd> to leave early.
 
-<Screenshot src="/docs/shots/get-started/install-2.webp" alt="The Volt intro: a blue card showing the Subagents list from a Volt chat, under it the title Meet Volt, every agent in one workspace, and a white Get started button" caption="The intro's first page. Volt's screens flash by, then it lands on the Volt icon." />
+<Screenshot src="/docs/shots/get-started/install-2.webp" alt="The Volt icon above a white Get started button with a lightning bolt" caption="Click Get started to choose your agents, or click the large Volt icon to replay the intro." />
 
 | Step | What it does |
 | --- | --- |
-| **Meet Volt** | A quick run of Volt's screens (composer, subagents, queue, artifacts, commits and more), each on its own card, ending on the Volt icon. Click it to play it again. |
-| **Bring your agents** | Every agent CLI Volt supports, checked on this computer: **Connected**, **Needs sign-in** or **Not installed**. **Sign in** and **Set up** run the command in a terminal; the intro steps aside to a card in the corner and comes back when the check passes. **Re-detect** checks again. |
-| **Bring your work** | Recent folders from VS Code, Cursor, Windsurf and VSCodium. The most recent are ticked; **Choose which** shows them all. **Import** adds them as projects (the folders stay where they are). **This Mac**, **Git URL** and **GitHub** add one more. |
-| **Run them all at once** | Three cards: run groups, review and commit, and checking the page in Volt's browser. **Learn more** opens each one's docs page. |
-| **Your Mac, in your pocket** | How the phone follows a chat and answers approvals. |
-| **Pair to go remote** (optional) | **Add Device** opens the pairing window from Settings > Devices. Skip it with **Not now**. |
-| **You're all set** | What is ready (agents, projects, phone). **Open a project** picks a folder and starts a chat in it; **Explore first** closes the intro. |
+| **Get started** | A quick reel of portrait and landscape cards plays, then the Volt icon and **Get started** appear. Click the reel to skip the animation or the icon to replay it. With reduced motion on, you see the button right away. |
+| **Choose your agents** | Each row shows an agent’s status and its switch or setup action. Connected agents start on. Switch one off to hide its models from the picker without signing out. **Set up** and **Sign in** open a terminal. The intro returns when the check passes. **Re-detect** checks again without resetting your choices. |
+| **Bring your projects and chats** | Lists your recent folders and the chats you had there in other agents. Check what you want and click **Import**. You can also use **Add folder**, **Git URL** or **GitHub**. Choose **Not now** to skip, or **Back** at the bottom left to return to your agents. See [Import chats from other agents](#import-chats-from-other-agents). |
+| **Connect your phone** | Choose **Skip** to finish without pairing. **Connect Volt** opens the pairing dialog over the intro. Choose a connection, scan the code with your phone and click **Done** to finish. Closing the dialog before pairing returns you to this step. |
 
-<kbd>Enter</kbd> presses the white button, and <kbd>←</kbd> <kbd>→</kbd> move between steps.
+<kbd>Enter</kbd> runs the main action when no control has focus. <kbd>←</kbd> and <kbd>→</kbd> move between steps.
 
-<Screenshot src="/docs/shots/get-started/install-3.webp" alt="The intro's fourth page, Run them all at once: three cards with Volt screens, Run groups, Review and commit, and Check the page, each with Learn more" caption="Run them all at once: every task gets its own worktree." />
+<Screenshot src="/docs/shots/get-started/install-4.webp" alt="Choose your agents with Back below the left column and Continue below the right" caption="Turn on the agents you want and click Continue. To replay the welcome screen, click Back at the bottom left." />
+
+<Screenshot src="/docs/shots/get-started/install-5.webp" alt="Projects with checkboxes and chat counts below a filter field and two menus, the first project open on its chats from several apps" caption="Open a project to choose its chats one by one, or switch to Chats by app to import everything from one app." />
+
+<Screenshot src="/docs/shots/get-started/install-3.webp" alt="Connect your phone with Skip and Connect Volt below the laptop and phone illustration" caption="Connect a phone without leaving the intro, or finish setup and pair later." />
 
 The intro opens once per computer, and only when there are no chats yet. To see it again, run **Volt: Show Intro** from
 the Command Palette. To set up agents and projects in a small window instead, run **Volt: Set Up Agents and Projects**.
 
-To do the same by hand:
+### Import chats from other agents
+
+Bring your older chats into Volt and carry on with them. The intro offers this on its projects step. Later, run
+**Volt: Import Projects and Chats** from the Command Palette.
+
+| App | What is imported |
+| --- | --- |
+| Claude Code, Codex | Sessions from the terminal, the desktop apps and the editor extensions |
+| Cursor | Agent chats from the editor and the CLI |
+| T3 Code, Synara | Threads, without the ones their subagents ran |
+| Grok Build, Gemini CLI, Pi | Sessions from the terminal |
+| Antigravity | Conversations in its newer format. Older ones are encrypted by the app and can't be read. |
+
+Filter the list by typing, or with the two menus:
+
+- **Projects** lists folders, each with its chats. **Chats by app** lists chats under the app they come from. Check an app to import
+  everything from it.
+- **All apps** narrows the list to one app.
+
+What to expect after importing:
+
+- An imported chat keeps its title, its dates, the messages and one line per tool call. Pasted images show as `[Image]`.
+- Settled, archived, pinned and snoozed chats from T3 Code and Synara stay that way in Volt's sidebar. Archived and pinned
+  Codex threads and archived Cursor chats do too. Any other chat goes to **Settled** once it is older than
+  `volt.agent.home.autoSettleDays`. The import list shows where each chat will go.
+- Until you open it, a chat's row shows the app it came from.
+- The chat opens on the agent it came from. For Claude Code, Codex and Grok, your first message continues the original
+  session when Volt can, so the agent still knows everything it did there. Otherwise Volt hands over the conversation.
+- Importing only reads the other app's files. If the chat runs in Volt's sandbox, Claude Code and Codex continue on a private
+  copy. With the sandbox off, they add the new messages to the original session, as in a terminal. Grok does so either way.
+- Chats already in Volt are not listed again. Chats from your home folder, temporary folders and folders that no longer exist are left out.
+
+#### Example: finish a Claude Code session in Volt
+
+You started a fix with `claude` in a terminal and want to review the changes in Volt.
+
+1. Run **Volt: Import Projects and Chats**.
+2. Open the project, leave only that chat checked and click **Import**.
+3. Open the chat from the sidebar and send `Run the tests and show me what is left.`
+
+Claude continues with the context it had in the terminal.
+
+To set up by hand:
 
 1. **Connect an agent.** Open **Volt Settings** with <kbd>⌘</kbd><kbd>,</kbd> (<kbd>Ctrl</kbd><kbd>,</kbd>) and choose
    **Providers & Models**. Use an agent CLI you are signed in to, an API key, or a local model through Ollama or LM
@@ -200,12 +241,12 @@ You have a new Mac, a Claude plan and a repository on GitHub.
    open -a Volt
    ```
 
-2. The intro opens. Press <kbd>Enter</kbd> for **Get started**. On **Bring your agents**, **Claude** reads **Not
+2. When the Volt icon appears, click **Get started**. On **Choose your agents**, **Claude** reads **Not
    installed**: click **Set up**. The install runs in a terminal while the intro waits in the corner, then comes back
    with Claude marked **Needs sign-in**. Click **Sign in** and finish the login in the same way.
-3. Press <kbd>Enter</kbd> to continue. On **Bring your work**, click **GitHub** and pick your repository. The chat list
-   shows **Cloning** until it is ready.
-4. Continue to **You're all set** and click **Explore first**. Press <kbd>⌘</kbd><kbd>N</kbd>, set the mode to **Ask**
+3. Leave **Claude** on and click **Continue**. On the projects step, click **GitHub** and pick your repository.
+   Choose **Not now** if you don't want to import any checked folders, or **Continue** if none are checked.
+4. On **Connect your phone**, click **Skip**. Open the repository from the sidebar, press <kbd>⌘</kbd><kbd>N</kbd>, set the mode to **Ask**
    and send a question that changes nothing:
 
    ```text
