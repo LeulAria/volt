@@ -10,7 +10,7 @@ keywords: [agents overview, running agents, dashboard, approvals inbox, backgrou
 Fleet shows all your agents on one page: which issues they work on, what each is doing, what waits on you, the
 background processes they started, and the machines they run on.
 
-<Screenshot src="/docs/shots/tools/fleet.webp" alt="Fleet's Issues tab: the numbers across the top, quick filters, issues grouped by Needs you and Backlog, and one issue open on the right with its steps and properties" caption="The Issues tab, with one issue open beside the list." />
+<Screenshot src="/docs/shots/tools/fleet.webp" alt="Fleet's Tracker tab (the capture predates its rename from Issues): the numbers across the top, quick filters, issues grouped by Needs you and Backlog, and one issue open on the right with its steps and properties" caption="The Issues tab, with one issue open beside the list." />
 
 ## Open Fleet
 
@@ -23,7 +23,7 @@ under **Needs you** on the **Agents** tab. To list only those in the sidebar ins
 
 ## The page
 
-The three tabs, **Issues**, **Agents** and **Machines**, sit in one row at the top with a count beside each. Every
+The three tabs, **Tracker**, **Agents** and **Machines**, sit in one row at the top with a count beside each. Every
 tab is laid out the same way, top to bottom:
 
 | Part | What it does |
@@ -128,13 +128,13 @@ Click a process for its details: **Chat**, **Kind**, **Running for**, **Started*
 | **Stop Background** | Stops every background process, after you confirm with **Stop All**. Timers keep going. |
 | **Clear Finished** | Removes the ended ones from the list. |
 
-## Issues
+## Tracker
 
 <Callout type="info" title="New">
-  Issues, Machines and Ask are new in Volt 0.0.8.
+  Tracker, Machines and Ask are new in Volt 0.0.8.
 </Callout>
 
-The **Issues** tab lists the issues of your connected trackers (assigned to you, your projects' open issues, and every
+The **Tracker** tab lists the issues of your connected trackers (assigned to you, your projects' open issues, and every
 issue a chat is linked to) and shows where each stands with its agent. Connect trackers in **Settings >
 Integrations**; see [Tickets and issues](/docs/tools/tickets).
 
@@ -180,7 +180,7 @@ week**. Each row has, from left to right:
 On a backlog row, **Start agent** shows when you point at it. It opens a new chat with the issue drafted in the
 composer; nothing is sent until you send it.
 
-<Screenshot src="/docs/shots/tools/fleet-2.webp" alt="The Issues tab as a board: columns Backlog, Agent, Agent test, Review and Pull request, with issue cards showing their key, team, labels, assignee and age" caption="The board: one column per step. Drop a backlog card on Agent to start one." />
+<Screenshot src="/docs/shots/tools/fleet-2.webp" alt="The Tracker tab as a board (the capture predates its rename from Issues): columns Backlog, Agent, Agent test, Review and Pull request, with issue cards showing their key, team, labels, assignee and age" caption="The board: one column per step. Drop a backlog card on Agent to start one." />
 
 ### The issue beside the list
 
@@ -244,7 +244,7 @@ issues (Linear, Jira, GitLab, Trello) and no agent was started. GitHub cannot de
 Your trackers hold a dozen issues across a GitHub repository and a Linear team, and you want agents on the bugs
 nobody has started.
 
-1. Open Fleet's **Issues** tab. **Open** says 10, **Needs you** says 3.
+1. Open Fleet's **Tracker** tab. **Open** says 10, **Needs you** says 3.
 2. Click **Bugs**, then **No agent yet**. The count reads "2 of 12 issues".
 3. Click the first one. The steps say **Backlog**, and the button says **Start Agent**. Press it, read the drafted
    request, and send:
@@ -279,7 +279,7 @@ Set them up in [Cloud machines](/docs/remote/cloud-machines) and [Remote devices
 
 **Ask** opens a panel where you ask about the fleet in plain words.
 
-| On the Agents tab | On the Issues tab |
+| On the Agents tab | On the Tracker tab |
 | --- | --- |
 | What needs me? | Which issues need me? |
 | List active chats | Summarize the backlog |

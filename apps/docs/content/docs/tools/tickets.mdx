@@ -1,31 +1,103 @@
 ---
 title: Tickets and issues
 description: >-
-  Connect Linear, Jira, GitHub, GitLab or Trello to Volt, browse issues, start an agent on an issue, link a ticket to a
-  chat, and split one ticket between several agents.
+  Connect Linear, Jira, GitHub, GitLab, Sentry, Asana, ClickUp, Shortcut, Trello or YouTrack to Volt, browse issues,
+  start an agent on an issue, link a ticket to a chat, and split one ticket between several agents.
 icon: Ticket
-keywords: [linear, jira, github issues, gitlab, trello, issue tracker, start agent on issue, spin off chat]
+keywords:
+  [
+    linear,
+    jira,
+    github issues,
+    gitlab,
+    sentry,
+    asana,
+    clickup,
+    shortcut,
+    youtrack,
+    trello,
+    issue tracker,
+    connect tracker,
+    api token,
+    start agent on issue,
+    spin off chat,
+  ]
 ---
 
-Connect your issue tracker and start agents on tickets. The chat knows the ticket, and the ticket's page shows its
+Connect your tracker and start agents on tickets. The chat knows the ticket, and the ticket's page shows its
 chats, branches and pull requests.
 
 <Callout type="info" title="New">
   New in Volt 0.0.8.
 </Callout>
 
-## Connect an issue tracker
+## Connect a tracker
 
-Run **Volt: Connect Issue Tracker** from the command palette, or choose **Connect an issue tracker** on the Issues tab.
+Run **Volt: Connect Issue Tracker** from the command palette, or pick a tracker under **Connect a tracker** on
+[Fleet](/docs/tools/fleet#tracker)'s **Tracker** tab. It opens where the command palette opens: a search line over the
+trackers, each with its logo. Type to narrow the list, then press <kbd>Enter</kbd>. The gear at the right of the line
+opens **Settings > Integrations**.
 
-| Tracker | How you sign in |
-| --- | --- |
-| Linear | **Sign in with browser** (Linear asks you to approve Volt), or a personal **API key** from Linear Settings > Security & access > Personal API keys. |
-| Jira | Your site's address, your Atlassian account's email and an API token from id.atlassian.com > Security > API tokens. On a Jira server, a personal access token from your Jira profile. |
-| GitHub | **Use GitHub CLI login** (the account `gh` is signed in to on this computer; Volt keeps no token), or a personal **Access token**, also for GitHub Enterprise Server. |
-| GitLab | An access token, or the GitLab CLI. |
-| Trello | An API key and token. |
-| Merge | A Merge API key and a linked account's token. |
+<Screenshot src="/docs/shots/tools/tickets.webp" alt="The Connect a tracker list in the command palette's place: a search line, then Linear, Jira, GitHub Issues, GitLab Issues, Sentry, Asana, ClickUp, Shortcut, Trello, YouTrack and Merge, each with its logo and what it signs in with" caption="Every tracker, with its logo and what it signs in with." />
+
+Picking one shows its form in the same place. The top line has the tracker's logo and name, and the tracker's own
+address at the right: click it to sign in there first. Each thing to enter is a row, with what to enter under its box
+and the page where that value is made as a link. Links open in your browser, and the form stays open while you are
+there. Press <kbd>Enter</kbd> or **Connect** when the rows are filled, <kbd>Esc</kbd> to leave.
+
+<Screenshot src="/docs/shots/tools/tickets-2.webp" alt="The Connect Jira form: the Jira logo and the site's address at the top, rows for Jira site, Atlassian account email and API token, a link to id.atlassian.com/manage-profile/security/api-tokens under the token, and Connect at the bottom" caption="A form: one row per value, with a link to the page that makes it." />
+
+| Tracker | What you enter | Where you make it |
+| --- | --- | --- |
+| Linear | A personal **API key**. With a Volt app registered for Linear, **Sign in with browser** as well. | [linear.app/settings/account/security](https://linear.app/settings/account/security) |
+| Jira | Your **Jira site**, your **Atlassian account email** and an **API token**. A Jira server of your own takes a **Personal access token** alone. | [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| GitHub Issues | **GitHub CLI login** (the account `gh` is signed in to on this computer; Volt keeps no token), or an **Access token** with the `repo` scope, also for GitHub Enterprise Server. | [github.com/settings/tokens](https://github.com/settings/tokens) |
+| GitLab Issues | The **GitLab server** and a **Personal access token** with the `api` scope, or **GitLab CLI login**. | Your GitLab's **Preferences > Access tokens** |
+| Sentry | The **Sentry server** (keep `sentry.io` unless you host it) and a **Personal token** with the scopes `org:read`, `project:read`, `member:read`, `event:read` and `event:write` (`event:admin` to delete issues from Volt). | [sentry.io/settings/account/api/auth-tokens](https://sentry.io/settings/account/api/auth-tokens/) |
+| Asana | A **Personal access token**. | [app.asana.com/0/my-apps](https://app.asana.com/0/my-apps) |
+| ClickUp | A **Personal API token**. | [app.clickup.com/settings/apps](https://app.clickup.com/settings/apps) |
+| Shortcut | An **API token**. It belongs to one workspace. | [app.shortcut.com/settings/account/api-tokens](https://app.shortcut.com/settings/account/api-tokens) |
+| Trello | An **API key**, then a **Token** made for that key. The token's link appears once the key is in. | [trello.com/power-ups/admin](https://trello.com/power-ups/admin) |
+| YouTrack | Your **YouTrack site** and a **Permanent token** with the YouTrack scope. | Your YouTrack profile, under **Account Security** |
+| Merge | The **Merge API server**, your **Merge API key** and a **Linked account token**. Each linked account (Zendesk, Azure DevOps and more) is its own connection. | [app.merge.dev/keys](https://app.merge.dev/keys) |
+
+What you enter goes to Volt's background process, which keeps it in the system keychain. The window only ever sees who
+is connected. A value the tracker refuses is cleared from its box, and the reason shows under the rows.
+
+When the tracker accepts it, the top line reads "Jira connected" with the account's name. **Choose Projects** (or
+Teams, Repositories, Boards, Lists: the name follows the tracker) picks what Volt lists; **Done** leaves that for later.
+
+<Callout type="warn" title="Preview">
+  Sentry, Asana, ClickUp, Shortcut and YouTrack are new. They are built from each tracker's API reference and checked
+  against recorded answers, not yet against live accounts.
+</Callout>
+
+### What each tracker brings
+
+| Tracker | Issues live in | Besides reading and commenting |
+| --- | --- | --- |
+| Linear | Teams | Status, assignee, labels, priority, due date, sub-issues, relations, create, delete. |
+| Jira | Projects | Status by workflow, assignee, labels, priority, due date, epics and sprints, relations, create, delete. |
+| GitHub Issues | Repositories | Open and closed, assignees, labels, milestones, sub-issues, create. No delete: it closes as not planned. |
+| GitLab Issues | Projects | Open and closed, assignees, labels, milestones, due date, relations, create, delete. |
+| Sentry | Projects | **Unresolved**, **Resolved** or **Archived**; one assignee; priority; delete. An issue is an error Sentry grouped, so none is created by hand. Its description is the error, where it was raised, how often, and the top stack frames. |
+| Asana | Projects | A task's section is its status; assignee, tags, due date, subtasks, dependencies, create, delete. No priority. |
+| ClickUp | Lists | The list's statuses, several assignees, tags, priority, due date, subtasks, dependencies and links, create, delete. |
+| Shortcut | Teams | Workflow states, several owners, labels, deadline, epics and iterations, story links, create, delete. A pull request is added as an external link. No priority. |
+| Trello | Boards | A card's list is its status; members, labels, due date, create, delete. |
+| YouTrack | Projects | State, Priority and Assignee from the project's own fields; tags, subtasks, relations, create, delete. |
+| Merge | Collections | Status, assignees, priority, due date, create. Tags are read only. |
+
+#### Example: let an agent fix a Sentry error
+
+Your shop's checkout throws a `TypeError` in production and Sentry has grouped it as `SHOPFRONT-3F`.
+
+1. Run **Volt: Connect Issue Tracker** and type `sen`. Press <kbd>Enter</kbd> on **Sentry**.
+2. Click the link under **Personal token**, create a token with the scopes the row lists, and paste it. Press
+   <kbd>Enter</kbd>.
+3. Click **Choose Projects** and tick `shopfront`.
+4. On Fleet's **Tracker** tab, open `SHOPFRONT-3F` and click **Start Agent**. The chat starts with the error, where it
+   was raised and its top stack frames.
 
 ### Manage connections
 
@@ -33,7 +105,7 @@ Run **Volt: Connect Issue Tracker** from the command palette, or choose **Connec
 | --- | --- |
 | **Volt: Connect Issue Tracker** | Adds a connection. |
 | **Volt: Issue Tracker Integrations** | Lists your connections. |
-| **Volt: Choose Projects to Show in Issues** | Picks which projects, teams or boards of a tracker show in Issues. |
+| **Volt: Choose Projects to Show in Issues** | Picks which projects, teams or boards of a tracker Volt lists. |
 | **Volt: Refresh Issues** | Reads the trackers again. |
 | **Volt: Disconnect Issue Tracker** | Removes a connection. |
 
@@ -49,16 +121,15 @@ Account** on the right.
 Your company moved part of its work to a new Jira site.
 
 1. Open **Settings > Integrations**. Jira shows **Connected** with your first site under it.
-2. Click **Add Site**, enter the new site's address, your email and an API token.
-3. A second account appears under Jira. Click its **Choose Projects** to pick which of its projects show in Issues.
+2. Click **Add Site**. The Jira form opens: enter the new site's address, your email and an API token.
+3. A second account appears under Jira. Click its **Choose Projects** to pick which of its projects Volt lists.
 
 A connection is **Connected**, **Sign-in expired**, **Rate limited** (with until when), **Unreachable**, **Not working**
-or **Not checked yet**. The **Issue Trackers** status entry shows each account, its last sync and the last change Volt
-made on the tracker.
+or **Not checked yet**.
 
 ## Browse issues
 
-[Fleet](/docs/tools/fleet#issues)'s **Issues** tab lists the issues of every connected tracker and where each stands
+[Fleet](/docs/tools/fleet#tracker)'s **Tracker** tab lists the issues of every connected tracker and where each stands
 with its agent, as a [table](/docs/tools/fleet#the-table) you can sort, a list or a board. Its
 [**New Issue**](/docs/tools/fleet#new-issue) box reads `p1`-`p4`, `#label` and `@person` from the title line; Fleet
 describes its filters, board and keys. For one project, team or board, run **Volt: Open Issues**
@@ -204,7 +275,7 @@ Each chat shows the other with its state. The ticket's page lists both branches 
 
 ## Example: from a bug report to a pull request
 
-1. On the **Issues** tab, set **Filters** to **Assigned to Me** and **Sort by** to **Priority**.
+1. On the **Tracker** tab, set **Filters** to **Assigned to Me** and **Sort by** to **Priority**.
 2. Open the top issue, "Dates are one day off for users in Sydney", and choose **Start Agent**.
 3. The chat knows the ticket, so say how to work, not what the bug is:
 
@@ -219,7 +290,7 @@ mistake exists elsewhere, list the places, but don't change them.
 ## Next steps
 
 <Cards>
-  <Card title="Fleet" href="/docs/tools/fleet" description="See every agent, and the Issues tab." />
+  <Card title="Fleet" href="/docs/tools/fleet" description="See every agent, and the Tracker tab." />
   <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Turn a chat's work into a pull request." />
   <Card title="Worktrees and run groups" href="/docs/agents/worktrees-and-run-groups" description="Give each chat on a ticket its own branch." />
   <Card title="Credentials" href="/docs/security/credentials" description="How Volt keeps tokens and keys." />
