@@ -177,12 +177,16 @@ itself when the page is narrower than 900 pixels.
 | --- | --- |
 | **Agents** | The chats on this ticket, each with its model, when it last moved and what it has spent. The heading has their sum. For a ticket with sub-issues, each sub-issue that has agents, then **Total with sub-issues**. Click a chat to open it. |
 | **Context** | One history of the work, compiled from every chat on the ticket and grouped by day. Agents' own lines come first: decisions, findings, blockers, steps and hand-offs they record (see [What agents record](#what-agents-record)). Between them, in a quieter colour, is what Volt saw: an agent started, finished or failed, a pull request opened or merged, a file was produced. Click a line to open its reason and files. |
-| **Artifacts** | What the work produced, in groups: **Pull requests** (with their lines added and removed), **Files** (documents and the files agents named) and **Media** (images, video and audio). Click one to open it. |
+| **Artifacts** | What the work produced, grouped by kind: **Pull requests** (with their lines added and removed), **Code changes**, **Documents**, **Images**, **Video**, **Audio** and **Other files**. Click one to open it. |
 
 The line above the Context list sums it up, for example "3 agents · 2 pull requests · 14 decisions · 6 files".
 Type in **Filter context** to find words, or use **Filter** in the panel's bar to narrow it by chat, by time (**Last 24
 hours**, **Last 7 days**, **Last 30 days**) or by kind. The list then says how many lines show, such as "3 of 17", and
 **Clear** shows them all again.
+
+On **Artifacts**, click a kind such as **Code changes** or **Images** to show only that kind (click more than one to
+combine them), and type in **Filter artifacts** to find a file or pull request by name. Only kinds the work has show
+as buttons, and the line beside them says how many show, such as "1 of 8".
 
 #### Example: catch up on an issue three agents worked on
 

@@ -17,7 +17,7 @@ import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
 import { Emitter } from '../../../../../base/common/event.js';
-import { Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { isAbsolute, posix } from '../../../../../base/common/path.js';
 import { language } from '../../../../../base/common/platform.js';
 import { joinPath } from '../../../../../base/common/resources.js';
@@ -39,6 +39,7 @@ import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/vo
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IAgentPrLink } from '../../common/agentPullRequests.js';
 import { compileTicketContext, filterTicketContext, ITicketContextItem, TicketContextKind } from '../../common/agentTicketContext.js';
+import { createFleetChipBar, IFleetChipBar } from '../fleet/fleetKit.js';
 import { IAgentArtifactActions } from '../artifacts/agentArtifactActions.js';
 import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
 import { createVoltButton } from '../chrome/voltButton.js';
@@ -66,7 +67,7 @@ type PanelRow =
 	| { readonly type: 'group'; readonly id: string; readonly label: string; readonly count: number }
 	| { readonly type: 'entry'; readonly id: string; readonly item: ITicketContextItem; readonly note: string; readonly open?: () => void }
 	| { readonly type: 'text'; readonly id: string; readonly text: string }
-	| { readonly type: 'file'; readonly id: string; readonly name: string; readonly description?: string; readonly resource: URI; readonly open: () => void }
+	| { readonly type: 'file'; readonly id: string; readonly name: string; readonly description?: string; readonly resource: URI; readonly category: ArtifactCategory; readonly open: () => void }
 	| { readonly type: 'pr'; readonly id: string; readonly link: IAgentPrLink; readonly open: () => void };
 
 type Row<T extends PanelRow['type']> = Extract<PanelRow, { readonly type: T }>;
@@ -103,6 +104,32 @@ function kindLabel(kind: TicketContextKind): string {
 
 function isMedia(kind: string | undefined): boolean {
 	return kind === 'image' || kind === 'video' || kind === 'audio';
+}
+
+/** What the Artifacts tab sorts the work's output into, in this order. */
+type ArtifactCategory = 'pullRequests' | 'code' | 'documents' | 'images' | 'video' | 'audio' | 'other';
+
+const ARTIFACT_CATEGORIES: readonly { readonly id: ArtifactCategory; readonly label: string; readonly icon: ThemeIcon; readonly tooltip: string }[] = [
+	{ id: 'pullRequests', label: localize('voltIssuePanel.cat.prs', "Pull requests"), icon: Codicon.gitPullRequest, tooltip: localize('voltIssuePanel.cat.prsTip', "Pull requests of this issue's chats") },
+	{ id: 'code', label: localize('voltIssuePanel.cat.code', "Code changes"), icon: Codicon.code, tooltip: localize('voltIssuePanel.cat.codeTip', "Source and text files the agents changed or named") },
+	{ id: 'documents', label: localize('voltIssuePanel.cat.documents', "Documents"), icon: Codicon.book, tooltip: localize('voltIssuePanel.cat.documentsTip', "Documents, spreadsheets and presentations") },
+	{ id: 'images', label: localize('voltIssuePanel.cat.images', "Images"), icon: Codicon.fileMedia, tooltip: localize('voltIssuePanel.cat.imagesTip', "Pictures, screenshots and diagrams") },
+	{ id: 'video', label: localize('voltIssuePanel.cat.video', "Video"), icon: Codicon.deviceCameraVideo, tooltip: localize('voltIssuePanel.cat.videoTip', "Videos and screen recordings") },
+	{ id: 'audio', label: localize('voltIssuePanel.cat.audio', "Audio"), icon: Codicon.unmute, tooltip: localize('voltIssuePanel.cat.audioTip', "Sound and voice files") },
+	{ id: 'other', label: localize('voltIssuePanel.cat.other', "Other files"), icon: Codicon.fileBinary, tooltip: localize('voltIssuePanel.cat.otherTip', "Everything else the work left") },
+];
+
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kts?|swift|c|cc|cpp|cxx|h|hh|hpp|cs|php|scala|sh|bash|zsh|fish|ps1|sql|css|scss|sass|less|html?|vue|svelte|astro|json[c5]?|ya?ml|toml|xml|md|mdx|graphql|gql|proto|lua|dart|exs?|erl|hs|ml|r|m|mm|gradle|tf|ini|cfg|conf|env|lock|txt|csv|ipynb|prisma|sol|zig|nim|clj|elm)$/i;
+const CODE_NAME = /^(?:Dockerfile|Makefile|Rakefile|Gemfile|Procfile|Justfile|Containerfile)$/;
+
+function artifactCategory(kind: string | undefined, name: string): ArtifactCategory {
+	switch (kind) {
+		case 'document': case 'spreadsheet': case 'presentation': return 'documents';
+		case 'image': return 'images';
+		case 'video': return 'video';
+		case 'audio': return 'audio';
+	}
+	return CODE_FILE.test(name) || CODE_NAME.test(name) ? 'code' : 'other';
 }
 
 function entryIcon(item: ITicketContextItem): ThemeIcon {
@@ -283,9 +310,9 @@ function toggle<T>(set: Set<T>, value: T): void {
 interface IPanelData {
 	readonly chats: readonly IAgentSessionMeta[];
 	readonly items: readonly ITicketContextItem[];
-	readonly pullRequests: readonly PanelRow[];
-	readonly files: readonly PanelRow[];
-	readonly media: readonly PanelRow[];
+	readonly pullRequests: readonly Row<'pr'>[];
+	/** Every file the work left, each with its kind. */
+	readonly files: readonly Row<'file'>[];
 }
 
 /**
@@ -327,6 +354,10 @@ export class AgentFleetIssueSidePanel extends Disposable {
 	private readonly artifactsHost: HTMLElement;
 	private readonly artifactsTree: WorkbenchObjectTree<PanelRow>;
 	private readonly artifactsEmpty: HTMLElement;
+	private readonly artifactsFilterBox: HTMLElement;
+	private readonly artifactsInput: InputBox;
+	private readonly artifactsChips: IFleetChipBar<ArtifactCategory>;
+	private readonly artifactKinds = new Set<ArtifactCategory>();
 
 	private readonly filterMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private readonly filterChats = new Set<string>();
@@ -428,7 +459,41 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		this.contextTree = this.createTree(this.contextHost, labels, localize('voltIssuePanel.contextAria', "Context of this issue"));
 		this.contextEmpty = append(contextBody, $('p.volt-issue-panel-empty'));
 
-		// Artifacts
+		// Artifacts: one-click kinds (code changes, images, video...) and a text filter over the names.
+		this.artifactsFilterBox = append(artifactsBody, $('.volt-issue-panel-filter'));
+		this.artifactsInput = this._register(new InputBox(this.artifactsFilterBox, this.contextViewService, {
+			placeholder: localize('voltIssuePanel.filterArtifacts', "Filter artifacts"),
+			ariaLabel: localize('voltIssuePanel.filterArtifacts', "Filter artifacts"),
+			inputBoxStyles: defaultInputBoxStyles,
+		}));
+		this._register(this.artifactsInput.onDidChange(() => this.repaintArtifacts()));
+		this._register(addDisposableListener(this.artifactsInput.inputElement, EventType.KEY_DOWN, e => {
+			if (e.key === 'Escape' && this.artifactsInput.value) {
+				EventHelper.stop(e, true);
+				this.artifactsInput.value = '';
+			} else if (e.key === 'ArrowDown') {
+				EventHelper.stop(e, true);
+				this.artifactsTree.domFocus();
+				if (!this.artifactsTree.getFocus().length) {
+					this.artifactsTree.focusFirst();
+				}
+			}
+		}));
+		const chipStore = this._register(new DisposableStore());
+		this.artifactsChips = createFleetChipBar<ArtifactCategory>(artifactsBody, chipStore, {
+			ariaLabel: localize('voltIssuePanel.artifactKindsAria', "Show only"),
+			chips: ARTIFACT_CATEGORIES.map(category => ({ id: category.id, label: category.label, icon: category.icon, tooltip: category.tooltip })),
+			onToggle: id => {
+				toggle(this.artifactKinds, id);
+				this.repaintArtifacts();
+			},
+			onClear: () => {
+				this.artifactKinds.clear();
+				this.artifactsInput.value = '';
+				this.repaintArtifacts();
+			},
+		});
+		this.artifactsChips.element.classList.add('volt-issue-panel-chips');
 		this.artifactsHost = append(artifactsBody, $('.volt-issue-panel-tree.show-file-icons'));
 		this.artifactsTree = this.createTree(this.artifactsHost, labels, localize('voltIssuePanel.artifactsAria', "Artifacts of this issue"));
 		this.artifactsEmpty = append(artifactsBody, $('p.volt-issue-panel-empty'));
@@ -613,8 +678,7 @@ export class AgentFleetIssueSidePanel extends Disposable {
 			artifacts: artifacts.map(artifact => ({ id: artifact.id, name: artifact.name, kind: artifact.kind, path: artifact.originalPath, createdAt: artifact.createdAt, chatId: chatOfArtifact(artifact) })),
 		});
 
-		const files: PanelRow[] = [];
-		const media: PanelRow[] = [];
+		const files: Row<'file'>[] = [];
 		const listed = new Set<string>();
 		for (const artifact of artifacts) {
 			const resource = this.artifacts.fileResource(artifact);
@@ -623,8 +687,9 @@ export class AgentFleetIssueSidePanel extends Disposable {
 			if (relative) {
 				listed.add(relative);
 			}
-			(isMedia(artifact.kind) ? media : files).push({
+			files.push({
 				type: 'file', id: `${issue.key}/artifact/${artifact.id}`, name: artifact.name, description: folderOf(relative), resource,
+				category: artifactCategory(artifact.kind, artifact.name),
 				open: () => void this.artifactActions.open(artifact, {}, chatOfArtifact(artifact), true),
 			});
 		}
@@ -636,12 +701,12 @@ export class AgentFleetIssueSidePanel extends Disposable {
 				if (!listed.has(name) && !listed.has(row.resource.fsPath)) {
 					listed.add(name);
 					listed.add(row.resource.fsPath);
-					(isMedia(artifactKind(path)) ? media : files).push(row);
+					files.push(row);
 				}
 			}
 		}
-		const pullRequests = issue.pullRequests.map((link): PanelRow => ({ type: 'pr', id: `${issue.key}/pr/${link.key}`, link, open: () => this.openPullRequest(link.url, this.pullRequests.sessionsFor(link.key).find(id => known.has(id))) }));
-		return { chats, items, pullRequests, files, media };
+		const pullRequests = issue.pullRequests.map((link): Row<'pr'> => ({ type: 'pr', id: `${issue.key}/pr/${link.key}`, link, open: () => this.openPullRequest(link.url, this.pullRequests.sessionsFor(link.key).find(id => known.has(id))) }));
+		return { chats, items, pullRequests, files };
 	}
 
 	private fileRow(id: string, path: string, chatId: string, issue: IFleetIssue): Row<'file'> {
@@ -649,6 +714,7 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		const normal = posix.normalize(path.replace(/\\/g, '/'));
 		return {
 			type: 'file', id, name: posix.basename(normal), description: folderOf(normal),
+			category: artifactCategory(artifactKind(normal), posix.basename(normal)),
 			resource: isAbsolute(path) ? URI.file(path) : root ? joinPath(root, normal) : URI.file(`/${normal}`),
 			open: () => void this.openFile(path, chatId, issue),
 		};
@@ -689,7 +755,7 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		const count = (tab: SidePanelTab, value: number) => this.tabs.get(tab)!.count.textContent = value ? String(value) : '';
 		count('agents', issue.chats.length);
 		count('context', data.items.length);
-		count('artifacts', data.pullRequests.length + data.files.length + data.media.length);
+		count('artifacts', data.pullRequests.length + data.files.length);
 		switch (this.tab) {
 			case 'agents': this.work.show(issue); break;
 			case 'context': this.paintContext(data); break;
@@ -801,7 +867,7 @@ export class AgentFleetIssueSidePanel extends Disposable {
 
 	private summaryText(data: IPanelData): string {
 		const decisions = data.items.filter(item => item.kind === 'decision').length;
-		const files = data.files.length + data.media.length;
+		const files = data.files.length;
 		const agents = data.chats.length;
 		const prs = data.pullRequests.length;
 		return [
@@ -812,19 +878,55 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		].filter(Boolean).join(SEPARATOR);
 	}
 
-	private paintArtifacts(issue: IFleetIssue, { pullRequests, files, media }: IPanelData): void {
-		const signature = JSON.stringify([issue.key, issue.pullRequests, files, media]);
+	private repaintArtifacts(): void {
+		const issue = this.issue;
+		if (issue && this.visible && this.tab === 'artifacts') {
+			this.paintArtifacts(issue, this.readData(issue));
+		}
+	}
+
+	private paintArtifacts(issue: IFleetIssue, { pullRequests, files }: IPanelData): void {
+		const all: { readonly row: Row<'pr'> | Row<'file'>; readonly category: ArtifactCategory }[] = [
+			...pullRequests.map(row => ({ row, category: 'pullRequests' as const })),
+			...files.map(row => ({ row, category: row.category })),
+		];
+		const present = new Set(all.map(entry => entry.category));
+		// A kind picked for another issue, or gone since, filters nothing out.
+		for (const kind of [...this.artifactKinds]) {
+			if (!present.has(kind)) {
+				this.artifactKinds.delete(kind);
+			}
+		}
+		const words = this.artifactsInput.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+		const text = (row: Row<'pr'> | Row<'file'>) => (row.type === 'pr'
+			? `${pullRequestTitle(row.link)} #${row.link.number} ${row.link.snapshot?.headRefName ?? ''}`
+			: `${row.name} ${row.description ?? ''}`).toLowerCase();
+		const shown = all.filter(entry => (!this.artifactKinds.size || this.artifactKinds.has(entry.category)) && words.every(word => text(entry.row).includes(word)));
+		const filtering = this.artifactKinds.size > 0 || words.length > 0;
+
+		const signature = JSON.stringify([issue.key, issue.pullRequests, files, [...this.artifactKinds], words, shown.map(entry => entry.row.id)]);
 		if (signature === this.shownArtifacts) {
 			return;
 		}
 		this.shownArtifacts = signature;
-		const groups = [
-			{ id: 'prs', label: localize('voltIssuePanel.group.prs', "Pull requests"), rows: pullRequests },
-			{ id: 'files', label: localize('voltIssuePanel.group.files', "Files"), rows: files },
-			{ id: 'media', label: localize('voltIssuePanel.group.media', "Media"), rows: media },
-		].filter(group => group.rows.length);
+
+		for (const category of ARTIFACT_CATEGORIES) {
+			this.artifactsChips.setChipHidden(category.id, !present.has(category.id));
+		}
+		this.artifactsChips.setPressed(this.artifactKinds);
+		this.artifactsChips.setCount(filtering ? localize('voltIssuePanel.nOfM', "{0} of {1}", shown.length, all.length) : '');
+		// Nothing to sort with one kind, or nothing at all.
+		this.artifactsChips.element.hidden = present.size < 2 && !filtering;
+		this.artifactsFilterBox.hidden = all.length === 0;
+
+		const groups = ARTIFACT_CATEGORIES
+			.map(category => ({ id: category.id, label: category.label, rows: shown.filter(entry => entry.category === category.id).map(entry => entry.row) }))
+			.filter(group => group.rows.length);
 		this.artifactsHost.hidden = !groups.length;
 		this.artifactsEmpty.hidden = groups.length > 0;
+		this.artifactsEmpty.textContent = all.length
+			? localize('voltIssuePanel.noArtifactMatch', "No artifact matches these filters.")
+			: localize('voltIssuePanel.noArtifacts', "No pull requests, files or media yet.");
 		this.artifactsTree.setChildren(null, groups.map((group): IObjectTreeElement<PanelRow> => ({
 			element: { type: 'group', id: `${issue.key}/group/${group.id}`, label: group.label, count: group.rows.length },
 			collapsible: true,
@@ -839,6 +941,8 @@ export class AgentFleetIssueSidePanel extends Disposable {
 	//#region Filtering
 
 	private resetFilters(): void {
+		this.artifactKinds.clear();
+		this.artifactsInput.value = '';
 		this.filterChats.clear();
 		this.filterKinds.clear();
 		this.filterTime = 'any';
