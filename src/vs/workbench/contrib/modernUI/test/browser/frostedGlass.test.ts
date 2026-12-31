@@ -432,10 +432,10 @@ suite('Frosted glass styles', () => {
 				sharesBorderBox: Math.abs(paintWidth - bounds.width) < 0.01 && Math.abs(paintHeight - bounds.height) < 0.01,
 			};
 		};
-		// Volt's notifications are rounded by 5px, and its notification center has no border
-		const radii = ['8px', '8px', '5px', '8px', '8px', '8px', '5px', '5px'];
+		// Volt's toasts and notification center are borderless 8px cards (voltAlerts.css)
+		const radii = ['8px', '8px', '5px', '8px', '8px', '8px', '8px', '8px'];
 		// The comment card's material paints its frame, so the blur never samples the host border.
-		const expected = (borderedHosts: boolean) => overlays.geometrySurfaces.map(({ name }, index) => ({ name, index, bordered: borderedHosts && name !== 'notification center' })).map(({ name, index, bordered }) => ({
+		const expected = (borderedHosts: boolean) => overlays.geometrySurfaces.map(({ name }, index) => ({ name, index, bordered: borderedHosts && name !== 'notification center' && name !== 'notification toast' })).map(({ name, index, bordered }) => ({
 			name,
 			hostRadius: radii[index],
 			hostBorder: bordered || name === 'spotlight callout' ? 'solid 1px' : 'none 0px',

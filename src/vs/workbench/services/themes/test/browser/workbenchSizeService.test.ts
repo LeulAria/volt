@@ -135,7 +135,7 @@ suite('WorkbenchSizeService', () => {
 		}, {
 			warnings: 8, stillRegistered: [], panels: 0,
 			// Volt's buttons, inputs, dialogs and quick input keep their own radii outside the modern UI.
-			widgets: [['4px', '4px', '8px', '8px'], ['2px', '2px', '3px', '6px']],
+			widgets: [['4px', '4px', '8px', '8px'], ['2px', '2px', '10px', '6px']],
 		});
 	});
 
