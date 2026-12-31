@@ -24,6 +24,8 @@ import {
 	TRACKER_AUTOMATION_PR_LINK_SETTING, TRACKER_AUTOMATION_START_SETTING, TRACKER_BRANCH_TEMPLATE_SETTING,
 } from '../../voltAgent/browser/tickets/agentTrackers.js';
 import { DEFAULT_TICKET_BRANCH_TEMPLATE, ticketBranchFromTemplate } from '../../voltAgent/common/agentTrackerRules.js';
+import { trackerTriggerSummary } from '../../voltAgent/common/agentTrackerTriggers.js';
+import { CONFIGURE_TRACKER_TRIGGER_COMMAND_ID, IAgentTrackerTriggerService } from '../../voltAgent/browser/tickets/agentTrackerTriggers.js';
 import { IGitPageKit } from './gitPage.js';
 
 /** Trackers that can be connected more than once: one connection per server or site. */
@@ -58,6 +60,7 @@ export class IntegrationsPage {
 	constructor(
 		private readonly kit: IGitPageKit,
 		@IAgentTrackerService private readonly trackers: IAgentTrackerService,
+		@IAgentTrackerTriggerService private readonly triggers: IAgentTrackerTriggerService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ICommandService private readonly commandService: ICommandService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
@@ -85,6 +88,16 @@ export class IntegrationsPage {
 		kit.store.add(this.trackers.onDidChangeSyncing(() => !this.trackers.syncing && paint.schedule()));
 		this.paintTrackers(list);
 		void this.trackers.whenReady.then(() => paint.schedule());
+
+		kit.sectionLabel(localize('voltIntegrations.triggers', "Triggers"));
+		kit.sectionHint(localize('voltIntegrations.triggersHint', "Start agents by themselves. While Volt is open it asks a tracker on a timer, and starts an agent on each open issue that newly matches the trigger's filter. Every issue is started once. Off until you turn one on."));
+		const triggerRows = kit.settingsGroup();
+		const paintTriggers = new RunOnceScheduler(() => kit.isCurrent() && this.paintTriggers(triggerRows), 60);
+		kit.store.add(paintTriggers);
+		kit.store.add(this.triggers.onDidChange(() => paintTriggers.schedule()));
+		kit.store.add(this.trackers.onDidChangeConnections(() => paintTriggers.schedule()));
+		this.paintTriggers(triggerRows);
+		void this.trackers.whenReady.then(() => paintTriggers.schedule());
 
 		kit.sectionLabel(localize('voltIntegrations.automation', "Automation"));
 		kit.sectionHint(localize('voltIntegrations.automationHint', "What Volt changes on a ticket by itself. Each change follows the tracker's own workflow, shows as a notification, and is listed under Recent Changes."));
@@ -201,6 +214,32 @@ export class IntegrationsPage {
 			if (MANY_SERVERS.has(provider)) {
 				button(actions, provider === 'jira' ? localize('voltIntegrations.addSite', "Add Site") : provider === 'merge' ? localize('voltIntegrations.addAccount', "Add Linked Account") : localize('voltIntegrations.addServer', "Add Server"), Codicon.add, () => this.instantiationService.invokeFunction(connectTracker, provider));
 			}
+		}
+	}
+
+	/** One row per connected tracker: its trigger in a line, a switch, and the form behind Configure. */
+	private paintTriggers(host: HTMLElement): void {
+		clearNode(host);
+		const kit = this.kit;
+		const connected = VOLT_TICKET_PROVIDERS.filter(provider => this.trackers.connections.some(connection => connection.provider === provider));
+		if (!connected.length) {
+			append(host, $('.volt-integrations-recent-empty')).textContent = localize('voltIntegrations.triggersNone', "Connect a tracker above to give it a trigger.");
+			return;
+		}
+		for (const provider of connected) {
+			const trigger = this.triggers.triggers[provider];
+			const status = this.triggers.status(provider);
+			const name = VOLT_TICKET_PROVIDER_LABELS[provider].replace(/ \(.+\)$/, '');
+			const state = !trigger.enabled ? localize('voltIntegrations.triggerOff', "Off")
+				: status.problem ? status.problem
+					: status.polledAt ? localize('voltIntegrations.triggerAsked', "asked {0}: {1} match, {2} running, {3} waiting", fromNow(status.polledAt, true), status.matched, status.running, status.waiting)
+						: localize('voltIntegrations.triggerOn', "on, not asked yet");
+			kit.settingRow(host, name, `${trackerTriggerSummary(trigger)} \u00b7 ${state}`, control => {
+				const configure = kit.store.add(createVoltButton(control, 'outline', { supportIcons: true }));
+				configure.label = `$(${Codicon.settingsGear.id}) ${localize('voltIntegrations.triggerConfigure', "Configure")}`;
+				kit.store.add(configure.onDidClick(() => void this.commandService.executeCommand(CONFIGURE_TRACKER_TRIGGER_COMMAND_ID, provider)));
+				kit.toggle(control, trigger.enabled, localize('voltIntegrations.triggerToggle', "{0} trigger", name), () => void this.triggers.update(provider, { ...trigger, enabled: !trigger.enabled }));
+			});
 		}
 	}
 

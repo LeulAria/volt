@@ -195,6 +195,82 @@ You want to fix "Crud for category" yourself before you give the rest to an agen
 3. Press <kbd>Enter</kbd>. Volt checks out the new branch in the repository of the issue and says
    "Checked out volt/feature/12-crud-for-category for #12."
 
+## Triggers: start agents by themselves
+
+A trigger asks a tracker on a timer and starts an agent on each open issue that newly matches a filter. Label an
+issue `agent` in Linear, and a chat is working on it a few minutes later. Every trigger is off until you turn it on.
+
+Open **Settings > Integrations > Triggers**. Each connected tracker has a row with its trigger in a line, a switch,
+and **Configure**. **Volt: Configure Tracker Trigger** opens the same form from the command palette.
+
+| Row | What it sets |
+| --- | --- |
+| **Ask ... every** | How often Volt asks the tracker, from 1 minute to 1 hour. Volt asks only while it is open. |
+| **Take issues** | **Assigned to me**, **Assigned to nobody**, or **Whoever they are assigned to**. |
+| **With the labels** | Labels the issue must all have. |
+| **With the priority** | Only these priorities, by their name in the tracker. Empty takes any. |
+| **Of the type** | Only these issue types, such as Bug. |
+| **Title has** | Words that must all be in the title. |
+| **When one matches** | **Start the agent**, or **Draft the chat** (the task waits in the composer until you send it). |
+| **At the same time** | How many agents the trigger may have working. More matches wait for the next poll. |
+| **Issues that match now** | **Leave them** (only issues that come to match later are started), or **Start on them too**. |
+| **Work in** | **The issue's own project**, or one project for everything this tracker sends. |
+
+What a trigger does and does not do:
+
+- Only open issues match: one already in progress, done or canceled is left alone.
+- An issue is started once, even after a restart, and never when a chat is already linked to it.
+- It watches the same places the **Tracker** tab lists: the projects, teams or boards you chose for the tracker, or
+  what is assigned to you when you chose none.
+- An issue whose project Volt cannot tell waits, and the row says which one. Start it once by hand, or set **Work in**.
+- The chat runs like any other new chat, with your default model and access. An agent that has to ask for a permission
+  waits for you in the Inbox.
+- **Volt: Poll Tracker Triggers Now** asks at once instead of at the next tick.
+
+### In settings.json
+
+Triggers are one setting, `volt.tickets.triggers`, with an entry per tracker. **Edit in settings.json** in the form
+opens it; the editor completes and checks every field. It is a user setting: a workspace's settings cannot turn a
+trigger on.
+
+```json
+"volt.tickets.triggers": {
+  "linear": {
+    "enabled": true,
+    "pollInterval": 120,
+    "filter": { "assignee": "me", "labels": ["agent"], "priorities": ["Urgent", "High"] },
+    "maxRunning": 2
+  },
+  "sentry": {
+    "enabled": true,
+    "filter": { "assignee": "anyone", "text": "TypeError" },
+    "start": "draft"
+  }
+}
+```
+
+| Field | Values | Default |
+| --- | --- | --- |
+| `enabled` | `true`, `false` | `false` |
+| `pollInterval` | Seconds between polls, 60 to 86400 | `300` |
+| `filter.assignee` | `me`, `anyone`, `unassigned` | `me` |
+| `filter.labels`, `filter.priorities`, `filter.types` | Lists of names | empty |
+| `filter.text` | Words in the title | empty |
+| `start` | `run`, `draft` | `run` |
+| `maxRunning` | 1 to 10 | `2` |
+| `startExisting` | `true`, `false` | `false` |
+| `project` | A project's folder | the issue's own project |
+
+### Example: let the label hand issues to agents
+
+You triage Linear every morning and want the small bugs fixed without opening each one.
+
+1. Open **Settings > Integrations**. On Linear's row under **Triggers**, click **Configure**.
+2. Set **With the labels** to `agent` and **At the same time** to **2 agents**. Click **Turn On**.
+3. In Linear, label three bugs `agent`.
+4. Within five minutes Volt says "Started an agent on ENG-41 from the Linear trigger" twice. The third bug starts when
+   one of the first two finishes.
+
 ## Link a ticket to a chat
 
 1. Run **Volt: Link Ticket to Chat**, or click **Link a ticket** in the chat.

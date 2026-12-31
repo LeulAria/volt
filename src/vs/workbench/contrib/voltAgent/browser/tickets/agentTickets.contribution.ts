@@ -28,6 +28,7 @@ import { AgentTrackerAutomation } from './agentTrackerAutomation.js';
 import { AgentTrackerService } from './agentTrackerService.js';
 import { IAgentTrackerService, OPEN_ISSUE_EXPLORER_COMMAND_ID, TRACKER_AGENT_WRITES_SETTING, TRACKER_AUTOMATION_FAILURE_SETTING, TRACKER_AUTOMATION_MERGE_SETTING, TRACKER_AUTOMATION_PR_LINK_SETTING, TRACKER_AUTOMATION_START_SETTING, TRACKER_BRANCH_TEMPLATE_SETTING, TRACKER_OAUTH_CLIENTS_SETTING } from './agentTrackers.js';
 import './agentTrackers.contribution.js';
+import './agentTrackerTriggerPalette.js';
 import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 

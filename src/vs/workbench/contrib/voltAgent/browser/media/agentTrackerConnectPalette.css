@@ -342,3 +342,19 @@
 	gap: 6px;
 	margin-left: auto;
 }
+
+/* A tracker's trigger (agentTrackerTriggerPalette.ts): more rows than a window may hold, and a bottom line that says how it is doing. */
+.volt-tracker-palette.trigger .volt-tracker-palette-body {
+	max-height: min(60vh, 520px);
+	overflow-y: auto;
+}
+
+.volt-tracker-palette.trigger .volt-tracker-palette-keychain {
+	flex: 1 1 auto;
+	overflow: hidden;
+}
+
+.volt-tracker-palette.trigger .volt-tracker-palette-keychain > span:not(.codicon) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
