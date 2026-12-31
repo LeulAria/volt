@@ -9,6 +9,7 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { fromNow } from '../../../../../base/common/date.js';
 import { Emitter } from '../../../../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { isMacintosh } from '../../../../../base/common/platform.js';
@@ -310,6 +311,31 @@ function checksNote(link: IAgentPrLink): Pick<IWorkRow, 'note' | 'noteTone'> {
 	}
 }
 
+export function pullRequestIcon(link: IAgentPrLink): ThemeIcon {
+	switch (link.snapshot?.state) {
+		case 'merged': return Codicon.gitMerge;
+		case 'closed': return Codicon.gitPullRequestClosed;
+		case 'draft': return Codicon.gitPullRequestDraft;
+		default: return Codicon.gitPullRequest;
+	}
+}
+
+export function pullRequestTone(link: IAgentPrLink): 'good' | 'bad' | 'merged' | 'quiet' {
+	switch (link.snapshot?.state) {
+		case 'merged': return 'merged';
+		case 'closed': return 'bad';
+		case 'draft': return 'quiet';
+		default: return 'good';
+	}
+}
+
+export interface IFleetIssueWorkOptions {
+	/** Whether pull requests are listed too; off where they have a list of their own. */
+	readonly pullRequests: boolean;
+	/** An agent's row says when it started, not when it last did something. */
+	readonly started: boolean;
+}
+
 /**
  * An issue's agents and pull requests, two short lists that open what they show, and for an issue
  * with sub-issues a third: what the agents of each sub-issue spent, and the total with them. Made
@@ -331,6 +357,7 @@ export class FleetIssueWork extends Disposable {
 
 	constructor(
 		private readonly actions: AgentFleetIssueActions,
+		private readonly options: IFleetIssueWorkOptions,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@ICommandService private readonly commands: ICommandService,
 		@IAgentProjectUsageService private readonly usage: IAgentProjectUsageService,
@@ -402,7 +429,7 @@ export class FleetIssueWork extends Disposable {
 			icon: chatStateIcon(chat),
 			tone: chat.attention ? 'needs' : chat.status === 'running' ? 'active' : chat.status === 'done' ? 'good' : chat.status === 'error' || chat.status === 'cancelled' || chat.status === 'interrupted' ? 'bad' : 'quiet',
 			title: chat.title || localize('voltFleetIssues.untitled', "Untitled chat"),
-			note: [modelName(chat.model), shortTime(now - chat.updatedAt)].filter(Boolean).join(' · '),
+			note: [modelName(chat.model), this.options.started ? fromNow(chat.createdAt, true) : shortTime(now - chat.updatedAt)].filter(Boolean).join(' \u00b7 '),
 			cost: money(this.chatCost(chat.id)?.costUsd ?? 0, this.chatCost(chat.id)?.unpriced),
 			open: () => this.actions.openChat(chat.id),
 		}));
@@ -427,10 +454,10 @@ export class FleetIssueWork extends Disposable {
 				open: () => void this.commands.executeCommand(OPEN_TICKET_PAGE_COMMAND, { ref }),
 			} : undefined;
 		}).filter((row): row is IWorkRow => !!row);
-		const prs = issue.pullRequests.map((link): IWorkRow => ({
+		const prs = (this.options.pullRequests ? issue.pullRequests : []).map((link): IWorkRow => ({
 			id: link.key,
-			icon: link.snapshot?.state === 'merged' ? Codicon.gitMerge : link.snapshot?.state === 'closed' ? Codicon.gitPullRequestClosed : link.snapshot?.state === 'draft' ? Codicon.gitPullRequestDraft : Codicon.gitPullRequest,
-			tone: link.snapshot?.state === 'merged' ? 'merged' : link.snapshot?.state === 'closed' ? 'bad' : link.snapshot?.state === 'draft' ? 'quiet' : 'good',
+			icon: pullRequestIcon(link),
+			tone: pullRequestTone(link),
 			title: `${prLabel(link)} ${link.snapshot?.title ?? ''}`.trim(),
 			...checksNote(link),
 			open: () => void this.commands.executeCommand(OPEN_PULL_REQUEST_COMMAND_ID, link.url, issue.chats[0]?.id),

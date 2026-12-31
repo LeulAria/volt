@@ -85,6 +85,10 @@
 				"class": "safe"
 			},
 			{
+				"name": "log_ticket",
+				"class": "safe"
+			},
+			{
 				"name": "list_tickets",
 				"class": "safe"
 			},

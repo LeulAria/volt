@@ -164,6 +164,8 @@ export const HOST_TOOL_SANDBOX_CLASSES: Readonly<Record<string, HostToolSandboxC
 	link_ticket: 'safe',
 	unlink_ticket: 'safe',
 	read_ticket: 'safe',
+	// Volt's own log of the ticket; the tracker is not touched.
+	log_ticket: 'safe',
 	list_tickets: 'safe',
 	// These change a ticket in its tracker, with the user's login: Volt asks the user first (volt.tickets.agentWrites).
 	update_ticket: 'network',

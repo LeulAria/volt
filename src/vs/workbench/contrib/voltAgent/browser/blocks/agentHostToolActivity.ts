@@ -182,6 +182,9 @@ export function describeHostToolActivity(name: string | undefined, title: string
 		}
 	}
 	if ((TICKET_TOOL_NAMES as readonly string[]).includes(tool)) {
+		if (tool === 'log_ticket') {
+			return { tool, label: 'Logged to ticket', detail: text(args.title, 80) };
+		}
 		const ticket = text(args.ticket, 80);
 		return { tool, label: tool === 'link_ticket' ? 'Linked ticket' : tool === 'unlink_ticket' ? 'Unlinked ticket' : 'Read ticket', detail: ticket };
 	}

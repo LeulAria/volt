@@ -155,9 +155,6 @@ Click an issue on the **Tracker** tab to open it, then use one of these:
 | --- | --- |
 | Description and comments | The ticket's text, who opened it, and its comments. Earlier comments stay on the tracker. |
 | **Details** | **Status**, **Assignees**, **Priority**, **Labels**, **Due date**, **Type**, **Part of** and **Sub-issues**, with how many are done. |
-| **Agents** | The chats on this ticket, each with its model, when it last moved and what it has spent. The heading has their sum. Without one it says "No agent has worked on this yet". |
-| **Sub-issues** | For a ticket with sub-issues: each sub-issue that has agents, with how many and what they spent, then **Total with sub-issues**. |
-| **Pull Requests** | Pull requests of this ticket's chats. |
 | **Branches** | Branches of this ticket's chats, with **Copy branch name** and **Create Branch**. |
 
 Click a field to change it: status, assignee (**Assign to me**), priority, labels or due date (`YYYY-MM-DD`; empty
@@ -168,10 +165,39 @@ Under the title, the steps **Backlog**, **Agent**, **Test**, **Review**, **Pull 
 Click a step to read what it means for this issue; click it again to go back to the current one. Beside **Start Agent**,
 the **More Actions** button (**⋯**) has the rest of the issue's actions.
 
+### The work panel
+
+The right side of the page shows the work done on the issue, by every agent that worked on it. Hide or show it with
+**Toggle Work Panel** in the page's bar, and drag its edge to resize it. Volt remembers both, and hides the panel by
+itself when the page is narrower than 900 pixels.
+
+<Screenshot src="/docs/shots/tools/tickets-4.webp" alt="The issue page's work panel on its Context tab: the line 3 agents, 3 decisions, 5 files, a Filter context field, then entries under Today and Yesterday, such as the decision Soft-delete units that items still use opened to show why and the file it changed" caption="The Context tab: what every agent on the issue decided and did, newest first." />
+
+| Tab | What it shows |
+| --- | --- |
+| **Agents** | The chats on this ticket, each with its model, when it last moved and what it has spent. The heading has their sum. For a ticket with sub-issues, each sub-issue that has agents, then **Total with sub-issues**. Click a chat to open it. |
+| **Context** | One history of the work, compiled from every chat on the ticket and grouped by day. Agents' own lines come first: decisions, findings, blockers, steps and hand-offs they record (see [What agents record](#what-agents-record)). Between them, in a quieter colour, is what Volt saw: an agent started, finished or failed, a pull request opened or merged, a file was produced. Click a line to open its reason and files. |
+| **Artifacts** | What the work produced, in groups: **Pull requests** (with their lines added and removed), **Files** (documents and the files agents named) and **Media** (images, video and audio). Click one to open it. |
+
+The line above the Context list sums it up, for example "3 agents · 2 pull requests · 14 decisions · 6 files".
+Type in **Filter context** to find words, or use **Filter** in the panel's bar to narrow it by chat, by time (**Last 24
+hours**, **Last 7 days**, **Last 30 days**) or by kind. The list then says how many lines show, such as "3 of 17", and
+**Clear** shows them all again.
+
+#### Example: catch up on an issue three agents worked on
+
+"Crud for unit" had one agent add the model, a second write the API and a third start the admin form.
+
+1. Open the issue as a page. The panel opens on **Context**.
+2. Choose **Filter > Kinds > Decisions**. Three lines are left: store units in their own table, soft-delete units that
+   items still use, and reuse the category form.
+3. Click "Soft-delete units that items still use" to read why and see that it changed `src/routes/units.ts`.
+4. Open **Artifacts** to see every file the work touched.
+
 ### What a ticket cost
 
-Each agent's row ends with what that chat has spent, in dollars, from the same figures as the
-[Usage](/docs/agents/usage) page. The **Agents** heading shows the sum for the ticket.
+On the work panel's **Agents** tab, each agent's row ends with what that chat has spent, in dollars, from the same
+figures as the [Usage](/docs/agents/usage) page. The **Agents** heading shows the sum for the ticket.
 
 A ticket with sub-issues adds them up: **Sub-issues** lists every sub-issue that has agents, with its own total
 (including anything under it), and **Total with sub-issues** is the whole of it. A chat linked to both a ticket and its
@@ -183,7 +209,7 @@ The sum covers the chats linked to the ticket now. A chat you delete or unlink l
 
 `WEB-12` "Export orders as CSV" was split into three sub-issues, each worked by its own agents.
 
-1. Open `WEB-12` on the **Tracker** tab.
+1. Open `WEB-12` on the **Tracker** tab, then the **Agents** tab of its work panel.
 2. **Agents** reads "2 · $3.10": the two chats that planned and reviewed the split.
 3. **Sub-issues** lists `WEB-13` with "3 agents $6.10" and `WEB-14` with "1 agent $3.20".
 4. **Total with sub-issues** reads "6 agents $12.40".
@@ -312,6 +338,33 @@ The ticket shows on the chat, and the agent can read it with the `read_ticket` t
 
 Related commands: **Volt: Unlink Ticket from Chat**, **Volt: Open Chat's Ticket in Tracker** and **Volt: Go to
 Ticket...**.
+
+## What agents record
+
+Agents keep a short history of the work on a ticket with the `log_ticket` tool. Volt tells every agent on a ticket to
+record what matters when it happens, one line each, and to skip small steps.
+
+| Kind | What it says |
+| --- | --- |
+| `decision` | What was chosen, and why. This is the default. |
+| `finding` | Something learned about the code or the problem. |
+| `blocker` | What stops the work. |
+| `step` | A finished part of the work. |
+| `handoff` | What the next agent should pick up. |
+
+A line can carry a few sentences of detail and the files it is about. For example, an agent on `ENG-42` records:
+
+```text
+decision: Stream the CSV export instead of building it in memory
+Large accounts have over 200,000 orders, and building the file first ran out of memory.
+Files: src/api/orders/export.ts
+```
+
+You see these lines in the **Context** tab of the issue's page, from every chat on the ticket. When another agent calls
+`read_ticket`, it gets the latest 12 with the ticket, so it starts from what was already decided.
+
+The log is kept by Volt on your computer. `log_ticket` never writes to the tracker, so Volt doesn't ask you first. An
+agent whose chat has no ticket has to link one, or name the ticket, before it can record anything.
 
 ## Split a ticket between chats
 

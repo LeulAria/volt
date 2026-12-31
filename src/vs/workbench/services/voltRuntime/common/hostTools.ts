@@ -963,10 +963,10 @@ export const PULL_REQUEST_TOOL_NAMES = ['link_pull_request', 'unlink_pull_reques
 
 /**
  * Ticket tools (registered by the ticket services). The first three read a tracker and change Volt's own
- * links; `list_tickets` reads; the rest change the ticket in its tracker, after the user's approval
+ * links; `log_ticket` writes Volt's own log of the ticket; `list_tickets` reads; the rest change the ticket in its tracker, after the user's approval
  * unless they chose otherwise (`volt.tickets.agentWrites`).
  */
-export const TICKET_TOOL_NAMES = ['link_ticket', 'unlink_ticket', 'read_ticket', 'list_tickets', 'update_ticket', 'comment_ticket', 'link_ticket_pull_request', 'create_ticket', 'delete_ticket', 'link_tickets'] as const;
+export const TICKET_TOOL_NAMES = ['link_ticket', 'unlink_ticket', 'read_ticket', 'log_ticket', 'list_tickets', 'update_ticket', 'comment_ticket', 'link_ticket_pull_request', 'create_ticket', 'delete_ticket', 'link_tickets'] as const;
 
 /**
  * Commit review tools (registered by the commit plan service): the user reviews proposed commits

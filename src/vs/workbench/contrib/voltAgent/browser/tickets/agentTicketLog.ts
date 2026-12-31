@@ -7,7 +7,7 @@ import { Queue } from '../../../../../base/common/async.js';
 import { VSBuffer } from '../../../../../base/common/buffer.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
 import { Disposable } from '../../../../../base/common/lifecycle.js';
-import { joinPath } from '../../../../../base/common/resources.js';
+import { dirname, joinPath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { generateUuid } from '../../../../../base/common/uuid.js';
 import { IEnvironmentService } from '../../../../../platform/environment/common/environment.js';
@@ -24,7 +24,7 @@ export interface IAgentTicketLogService {
 	/** Fires with the ticket keys whose log changed. */
 	readonly onDidChange: Event<readonly string[]>;
 	readonly whenReady: Promise<void>;
-	/** Every entry about the ticket, or recorded by one of these chats (a chat linked later still counts). */
+	/** Every entry recorded about the ticket. `chatIds` narrows it to those chats. */
 	entries(ticketKey: string, chatIds?: readonly string[]): readonly ITicketLogEntry[];
 	record(entry: Omit<ITicketLogEntry, 'id' | 'at'> & { readonly at?: number }): Promise<ITicketLogEntry>;
 }
@@ -51,6 +51,13 @@ export class AgentTicketLogService extends Disposable implements IAgentTicketLog
 		super();
 		this.file = joinPath(environmentService.userRoamingDataHome, 'voltTickets', 'log.jsonl');
 		this.whenReady = this.load();
+		// Another window recorded an entry: read the file again (this window's own writes add no new entry).
+		this._register(this.fileService.watch(dirname(this.file)));
+		this._register(this.fileService.onDidFilesChange(e => {
+			if (e.contains(this.file)) {
+				void this.reload();
+			}
+		}));
 	}
 
 	private async load(): Promise<void> {
@@ -62,9 +69,19 @@ export class AgentTicketLogService extends Disposable implements IAgentTicketLog
 		}
 	}
 
-	entries(ticketKey: string, chatIds: readonly string[] = []): readonly ITicketLogEntry[] {
-		const chats = new Set(chatIds);
-		return this.list.filter(entry => entry.ticketKey === ticketKey || chats.has(entry.chatId));
+	entries(ticketKey: string, chatIds?: readonly string[]): readonly ITicketLogEntry[] {
+		const chats = chatIds?.length ? new Set(chatIds) : undefined;
+		return this.list.filter(entry => entry.ticketKey === ticketKey && (!chats || chats.has(entry.chatId)));
+	}
+
+	private async reload(): Promise<void> {
+		await this.whenReady;
+		const before = new Set(this.list.map(entry => entry.id));
+		await this.load();
+		const changed = [...new Set(this.list.filter(entry => !before.has(entry.id)).map(entry => entry.ticketKey))];
+		if (changed.length) {
+			this._onDidChange.fire(changed);
+		}
 	}
 
 	async record(input: Omit<ITicketLogEntry, 'id' | 'at'> & { readonly at?: number }): Promise<ITicketLogEntry> {

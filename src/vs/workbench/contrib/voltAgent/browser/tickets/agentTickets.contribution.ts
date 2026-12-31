@@ -23,6 +23,7 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { TICKET_ACTIVITY_RANK, ticketActivity } from '../../common/agentTickets.js';
 import { ticketStateIcon } from './agentTicketActions.js';
+import { AgentTicketLogService, IAgentTicketLogService } from './agentTicketLog.js';
 import { AgentTicketService, IAgentTicketService } from './agentTicketService.js';
 import { AgentTrackerAutomation } from './agentTrackerAutomation.js';
 import { AgentTrackerService } from './agentTrackerService.js';
@@ -37,6 +38,7 @@ import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../../comm
 
 // Eager: its agent tools and the ticket line of each turn are there before the first chat runs.
 registerSingleton(IAgentTicketService, AgentTicketService, InstantiationType.Eager);
+registerSingleton(IAgentTicketLogService, AgentTicketLogService, InstantiationType.Delayed);
 registerSingleton(IAgentTrackerService, AgentTrackerService, InstantiationType.Delayed);
 registerSingleton(IAgentTrackerTriggerService, AgentTrackerTriggerService, InstantiationType.Eager);
 registerWorkbenchContribution2(AgentTrackerAutomation.ID, AgentTrackerAutomation, WorkbenchPhase.AfterRestored);

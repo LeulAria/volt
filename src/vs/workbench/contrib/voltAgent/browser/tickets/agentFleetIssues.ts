@@ -696,7 +696,7 @@ export class AgentFleetIssues extends Disposable {
 		this.page = this._register(this.instantiationService.createInstance(AgentFleetIssuePage, this.body, this.pageHost(), this.actions));
 
 		this.detailBody = this._register(this.instantiationService.createInstance(FleetIssueBody));
-		this.detailWork = this._register(this.instantiationService.createInstance(FleetIssueWork, this.actions));
+		this.detailWork = this._register(this.instantiationService.createInstance(FleetIssueWork, this.actions, { pullRequests: true, started: false }));
 
 		const actions: IRowActions = {
 			now: () => Date.now(),

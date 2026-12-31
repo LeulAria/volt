@@ -294,6 +294,7 @@ See [Side chats and subagents](/docs/agents/side-chats-and-subagents).
 | `stack_status` | Reads a stack of branches | `safe` |
 | `stack_branch`, `restack_stack` | Creates a stack layer, or rebases and pushes a stack | `escapes` |
 | `link_ticket`, `unlink_ticket`, `read_ticket`, `list_tickets` | Links and reads [tickets](/docs/tools/tickets) with your tracker login | `safe` |
+| `log_ticket` | Records a decision, finding, blocker, step or hand-off in Volt's own [log of the ticket](/docs/tools/tickets#what-agents-record). The tracker is not changed. | `safe` |
 | `create_ticket`, `update_ticket`, `comment_ticket`, `link_ticket_pull_request`, `link_tickets` | Changes a ticket in its tracker. Volt asks you first. | `network` |
 | `delete_ticket` | Deletes a ticket. Always asks you. | `network` |
 

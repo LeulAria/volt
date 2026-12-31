@@ -192,7 +192,7 @@ export function parseTicketLogInput(input: unknown): { readonly kind: TicketLogK
 }
 
 function clipText(text: string, max: number): string {
-	return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+	return text.length > max ? `${text.slice(0, max - 1)}\u2026` : text;
 }
 
 /** The latest recorded lines as plain text for `read_ticket`, so a new agent starts from what earlier ones decided. */

@@ -5,6 +5,7 @@
 
 import { $, addDisposableListener, append, clearNode, EventHelper, EventType } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { Orientation, Sash, SashState } from '../../../../../base/browser/ui/sash/sash.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -19,6 +20,7 @@ import { ICommandService } from '../../../../../platform/commands/common/command
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
+import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IVoltTicket, VOLT_TICKET_PROVIDER_LABELS } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssueDetail, VOLT_TRACKER_CAPABILITIES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { renderMarkdownInto } from '../blocks/agentBlockRenderers.js';
@@ -31,7 +33,8 @@ import { changeIssues } from './agentIssueChangeNotice.js';
 import { AgentIssueCommentBox } from './agentIssueCommentBox.js';
 import { AgentIssueFields } from './agentIssueFields.js';
 import { AgentFleetIssueActions, IFleetIssue, issueMeta, issuePlace } from './agentFleetIssueModel.js';
-import { appendIssueActions, appendIssueProgress, FleetIssueWork } from './agentFleetIssueParts.js';
+import { appendIssueActions, appendIssueProgress } from './agentFleetIssueParts.js';
+import { AgentFleetIssueSidePanel } from './agentFleetIssueSidePanel.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 import { CREATE_TICKET_BRANCH_COMMAND_ID, IAgentTrackerService } from './agentTrackers.js';
@@ -51,11 +54,21 @@ export interface IFleetIssuePageHost {
 	showPlace?(issue: IFleetIssue): void;
 }
 
+const PANEL_SHOWN_KEY = 'volt.fleet.issuePage.sidePanel.shown';
+const PANEL_WIDTH_KEY = 'volt.fleet.issuePage.sidePanel.width';
+const PANEL_DEFAULT_WIDTH = 380;
+const PANEL_MIN_WIDTH = 340;
+/** What the issue's own column keeps beside the panel. */
+const PAGE_MIN_WIDTH = 320;
+/** Under this the panel hides until it is asked for. */
+const PANEL_NARROW_WIDTH = 900;
+
 /**
- * An issue on its own page, one centered column with the parts of the panel beside the list: a title
- * to edit in place, where the work stands with the one decision it waits on, the tracker's fields, the
- * description, the agents and pull requests, then the activity with a comment box. What was read before
- * shows at once; what is still on its way shows as its own shape.
+ * An issue on its own page. One centered column has a title to edit in place, where the work stands
+ * with the one decision it waits on, the tracker's fields, the description, then the activity with a
+ * comment box. The panel at its right has the work done on it: the agents, the history they left, and
+ * the pull requests and files (AgentFleetIssueSidePanel). What was read before shows at once; what is
+ * still on its way shows as its own shape.
  */
 export class AgentFleetIssuePage extends Disposable {
 
@@ -66,7 +79,16 @@ export class AgentFleetIssuePage extends Disposable {
 	private readonly scroll;
 	private readonly fieldsHost: HTMLElement;
 	private readonly fields: AgentIssueFields;
-	private readonly work: FleetIssueWork;
+	private readonly columns: HTMLElement;
+	private readonly panel: AgentFleetIssueSidePanel;
+	private readonly sash: Sash;
+	private panelToggle: HTMLButtonElement | undefined;
+	/** The user's choice, kept across windows. */
+	private panelWanted: boolean;
+	/** Asked for on a page too narrow for it; forgotten once the page is wide again. */
+	private panelWantedNarrow = false;
+	private panelShown = false;
+	private panelWidth: number;
 	private readonly commentHost: HTMLElement;
 	private readonly commentBox: AgentIssueCommentBox;
 	private readonly barStore = this._register(new DisposableStore());
@@ -101,6 +123,7 @@ export class AgentFleetIssuePage extends Disposable {
 		@IClipboardService private readonly clipboard: IClipboardService,
 		@INotificationService private readonly notifications: INotificationService,
 		@ILanguageService private readonly languageService: ILanguageService,
+		@IStorageService private readonly storage: IStorageService,
 	) {
 		super();
 		this.markdownRenderer = this.instantiationService.createInstance(MarkdownRenderer, {});
@@ -113,19 +136,43 @@ export class AgentFleetIssuePage extends Disposable {
 		this.inner = append(this.scrollHost, $('.volt-fleet-issue-page-inner'));
 		// A slim scrollbar: the page is reading, the bar only says where you are.
 		this.scroll = this._register(createAgentScrollable(this.scrollHost, { verticalScrollbarSize: 6 }));
-		append(this.root, this.scroll.getDomNode()).classList.add('volt-fleet-issue-page-content');
+		this.columns = append(this.root, $('.volt-fleet-issue-page-columns'));
+		append(this.columns, this.scroll.getDomNode()).classList.add('volt-fleet-issue-page-content');
 		// Code blocks, images and markdown settle after they are drawn: the scroll range follows the content's real height.
-		const resize = new ResizeObserver(() => {
-			this.work.layout();
-			this.scroll.scanDomNode();
-		});
+		const resize = new ResizeObserver(() => this.scroll.scanDomNode());
 		resize.observe(this.inner);
 		this._register({ dispose: () => resize.disconnect() });
+
+		// The work done on the issue, in a column of its own whose width is the user's.
+		this.panelWanted = this.storage.getBoolean(PANEL_SHOWN_KEY, StorageScope.PROFILE, true);
+		this.panelWidth = this.storage.getNumber(PANEL_WIDTH_KEY, StorageScope.PROFILE, PANEL_DEFAULT_WIDTH);
+		this.panel = this._register(this.instantiationService.createInstance(AgentFleetIssueSidePanel, this.actions));
+		this.panel.element.hidden = true;
+		this.columns.appendChild(this.panel.element);
+		this._register(this.panel.onDidRequestRefresh(() => this.load(this.key, true)));
+		this.sash = this._register(new Sash(this.columns, { getVerticalSashLeft: () => this.columns.clientWidth - this.shownPanelWidth() }, { orientation: Orientation.VERTICAL }));
+		this.sash.state = SashState.Disabled;
+		let startWidth = 0;
+		this._register(this.sash.onDidStart(() => startWidth = this.shownPanelWidth()));
+		this._register(this.sash.onDidChange(e => {
+			this.panelWidth = startWidth - (e.currentX - e.startX);
+			this.panelWidth = this.shownPanelWidth();
+			this.layoutPanel();
+		}));
+		const storeWidth = () => this.storage.store(PANEL_WIDTH_KEY, this.panelWidth, StorageScope.PROFILE, StorageTarget.USER);
+		this._register(this.sash.onDidEnd(storeWidth));
+		this._register(this.sash.onDidReset(() => {
+			this.panelWidth = PANEL_DEFAULT_WIDTH;
+			this.layoutPanel();
+			storeWidth();
+		}));
+		const columnsResize = new ResizeObserver(() => this.layoutPanel());
+		columnsResize.observe(this.columns);
+		this._register({ dispose: () => columnsResize.disconnect() });
 
 		// Made once and moved into each repaint, as the comment box is.
 		this.fieldsHost = $('.volt-fleet-issue-page-fields');
 		this.fields = this._register(this.instantiationService.createInstance(AgentIssueFields, this.fieldsHost));
-		this.work = this._register(this.instantiationService.createInstance(FleetIssueWork, this.actions));
 
 		this.commentHost = $('.volt-fleet-issue-page-comment');
 		this.commentBox = this._register(this.instantiationService.createInstance(AgentIssueCommentBox, this.commentHost));
@@ -216,8 +263,51 @@ export class AgentFleetIssuePage extends Disposable {
 			this.scroll.getDomNode().style.height = `${total - barHeight}px`;
 			this.scrollHost.style.height = `${total - barHeight}px`;
 		}
-		this.work.layout();
+		this.layoutPanel();
 		this.scroll.scanDomNode();
+	}
+
+	/** The panel's width within what the page can give; the column of the issue keeps enough to read. */
+	private shownPanelWidth(): number {
+		return Math.max(PANEL_MIN_WIDTH, Math.min(this.panelWidth, this.columns.clientWidth - PAGE_MIN_WIDTH));
+	}
+
+	private layoutPanel(): void {
+		const width = this.columns.clientWidth;
+		if (!width) {
+			// Not on screen: nothing to measure, and no reason to forget what was asked for.
+			return;
+		}
+		const narrow = width < PANEL_NARROW_WIDTH;
+		if (!narrow) {
+			this.panelWantedNarrow = false;
+		}
+		this.panelShown = narrow ? this.panelWantedNarrow : this.panelWanted;
+		this.panel.element.style.width = `${this.shownPanelWidth()}px`;
+		this.panel.setVisible(this.panelShown);
+		this.panel.layout();
+		this.sash.state = this.panelShown ? SashState.Enabled : SashState.Disabled;
+		this.sash.layout();
+		this.paintPanelToggle();
+	}
+
+	private togglePanel(): void {
+		const show = !this.panelShown;
+		const narrow = this.columns.clientWidth < PANEL_NARROW_WIDTH;
+		this.panelWantedNarrow = narrow && show;
+		// Closing it for room on a narrow page says nothing about a wide one.
+		if (show || !narrow) {
+			this.panelWanted = show;
+			this.storage.store(PANEL_SHOWN_KEY, show, StorageScope.PROFILE, StorageTarget.USER);
+		}
+		this.layoutPanel();
+	}
+
+	private paintPanelToggle(): void {
+		if (this.panelToggle && this.panelToggle.getAttribute('aria-pressed') !== String(this.panelShown)) {
+			this.panelToggle.setAttribute('aria-pressed', String(this.panelShown));
+			this.panelToggle.replaceChildren(renderIcon(this.panelShown ? Codicon.layoutSidebarRight : Codicon.layoutSidebarRightOff));
+		}
 	}
 
 	private current(): IFleetIssue | undefined {
@@ -264,7 +354,7 @@ export class AgentFleetIssuePage extends Disposable {
 			return;
 		}
 		const { tracker, ticket } = this.detail(issue);
-		this.work.show(issue);
+		this.panel.show(issue);
 		const signature = JSON.stringify([issue, this.actions.offeredStatus(issue)?.id, issueMeta(issue, 0), this.cut(issue), tracker?.title, tracker?.body, tracker?.updatedAt, tracker?.commentCount, ticket?.body, ticket?.comments.length, ticket?.author, this.host.position(issue.key), Math.floor(Date.now() / 60_000)]);
 		if (signature === this.shown) {
 			return;
@@ -332,6 +422,8 @@ export class AgentFleetIssuePage extends Disposable {
 		}
 		this.iconButton(this.bar, Codicon.link, localize('voltFleetIssue.copyLink', "Copy link"), () => void this.clipboard.writeText(issue.url), isMacintosh ? '\u2318\u21e7,' : 'Ctrl+Shift+,');
 		this.iconButton(this.bar, Codicon.linkExternal, localize('voltFleetIssue.openIn', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider]), () => void this.opener.open(URI.parse(issue.url), { openExternal: true }));
+		this.panelToggle = this.iconButton(this.bar, Codicon.layoutSidebarRight, localize('voltFleetIssue.togglePanel', "Toggle Work Panel"), () => this.togglePanel());
+		this.paintPanelToggle();
 		this.iconButton(this.bar, Codicon.close, localize('voltFleetIssue.back', "Back to {0}", this.host.backLabel), () => this.host.back(), 'Esc');
 	}
 
@@ -430,8 +522,6 @@ export class AgentFleetIssuePage extends Disposable {
 			}
 		}
 
-		this.inner.appendChild(this.work.element);
-		this.work.layout();
 		this.paintActivity(issue, tracker, ticket);
 		this.scroll.scanDomNode();
 	}

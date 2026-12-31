@@ -1985,6 +1985,10 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					class: 'safe',
 				},
 				{
+					name: 'log_ticket',
+					class: 'safe',
+				},
+				{
 					name: 'list_tickets',
 					class: 'safe',
 				},
