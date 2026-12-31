@@ -1778,7 +1778,7 @@ html:not(.dark) .docs-bar-theme .lucide-moon {
   color: var(--color-fd-muted-foreground);
   background: var(--color-fd-card);
   border: 1px solid var(--color-fd-border);
-  border-radius: 999px;
+  border-radius: 8px;
   cursor: pointer;
   transition:
     color 0.15s ease,
@@ -1809,7 +1809,7 @@ html:not(.dark) .docs-bar-theme .lucide-moon {
   font-size: 0.6875rem;
   line-height: 1;
   border: 1px solid var(--color-fd-border);
-  border-radius: 999px;
+  border-radius: 4px;
 }
 
 .docs-search-large {
