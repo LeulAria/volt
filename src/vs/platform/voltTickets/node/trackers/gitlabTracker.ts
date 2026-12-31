@@ -291,6 +291,7 @@ export class GitlabTracker implements ITrackerAdapter {
 			connectionId: session.connectionId,
 			status: state,
 			assigneeUsers,
+			creator: user(issue.author),
 			labelItems,
 			container: { id: scope, name: scope.slice(scope.lastIndexOf('/') + 1), key: scope },
 			groupings,

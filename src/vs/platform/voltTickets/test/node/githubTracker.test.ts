@@ -170,6 +170,7 @@ suite('GitHub tracker', () => {
 			connectionId: 'github:github.com',
 			status: { id: 'closed:not_planned', name: 'Closed as not planned', category: 'canceled', position: 2 },
 			assigneeUsers: [{ id: 'octo', name: 'octo', login: 'octo', avatarUrl: 'https://a/octo.png' }, { id: 'grace', name: 'grace', login: 'grace' }],
+			creator: { id: 'ada', name: 'ada', login: 'ada' },
 			labelItems: [{ id: 'bug', name: 'bug', color: '#d73a4a' }, { id: 'ui', name: 'ui' }],
 			container: { id: 'acme/app', name: 'app', key: 'acme/app' },
 			groupings: [{ kind: 'milestone', id: '3', name: 'v1.0' }],

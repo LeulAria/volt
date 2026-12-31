@@ -142,11 +142,50 @@ Integrations**; see [Tickets and issues](/docs/tools/tickets).
 | --- | --- |
 | Views | **Table** (the default), **List** and **Board** (<kbd>⌘</kbd><kbd>B</kbd> switches between the table and the board) |
 | Numbers | **Open** ("3 with an agent"), **Needs you**, **Agents working** ("across 2 repositories"), **In review** (open pull requests, "checks passing on 1") and **Done, last 7 days** ("4 the week before") |
-| Quick filters | **Mine**, **Needs you**, **Agent working**, **No agent yet**, **Has a pull request** and **Bugs**. A filter with nothing to show is hidden. |
-| **Filter** | **Tracker**, **Repository**, **Label**, **Assignee** and, when a tracker has them, **Priority**. Each choice shows as a filter you can remove, such as "Tracker is Linear". The menu also says when the trackers were last read, with **Sync Now**. |
+| Platforms | At the right end of Fleet's header, on the Issues tab: the trackers shown (**GitHub Issues**, **All platforms**, or how many). Tick one or several under **Show issues from**; **Connect another** lists every tracker not connected yet (**Connect Linear**, **Connect Jira**, **Connect GitLab Issues**, **Connect Trello**, **Connect Merge**) and opens its sign-in. |
+| Scope | At the top left: where the issues come from, in the tracker's own word (**All repositories** on GitHub, projects on Jira and GitLab, teams on Linear, boards on Trello). Click it to pick one or several, grouped by tracker, with a count each. |
+| Filter row | **Search issues** on the left, then **Filter**, then a chip for each filter in force, **Clear**, and on the right how many issues show, such as "5 of 12 issues". |
+| **Filter** | A search field, the one-click filters (**Mine**, **Needs you**, **Agent working**, **No agent yet**, **Has a pull request**, **Bugs**), then **Agents** and **Issues** filters, each with its values and how many issues have each. The menu also says when the trackers were last read, with **Sync Now**. |
 | Group | In the list: **Progress** (the default), **Status** (the tracker's own statuses) or **Assignee**. Drag issues onto a status or a person to move or assign them. |
 | **Columns** | In the table: tick the columns to show. **Show All Columns** brings back the ones you hid. |
-| Buttons | **Search issues**, the keyboard shortcuts, and **New Issue** (**Connect a Tracker** while none is connected) |
+| Buttons | The keyboard shortcuts, and **New Issue** (**Connect a Tracker** while none is connected) |
+
+### Filters
+
+Nothing is filtered until you pick something in **Filter** (or press <kbd>F</kbd>). Each pick shows as a chip in the
+filter row:
+
+- a one-click filter is a chip with its name, such as **No agent yet**
+- a value is a chip that reads as a rule, such as **Label** is **bug**, or **Label** is any of **bug, stale** when you
+  tick more than one. Click the chip to tick or untick values in place.
+
+The **×** on a chip removes that filter, and **Clear** removes them all. A stat at the top, such as **Needs you**,
+turns on its filter too.
+
+The menu lists only the filters your issues have values for, so a GitHub repository shows **Milestone** and a Jira
+project shows **Sprint** and **Component**:
+
+| Group | Filters |
+| --- | --- |
+| **Agents** | **Agent** (**No agent yet**, **Working**, **Needs you**, **Ready for review**, **Stalled for a day or more**, **Stopped**, **Blocked**, **Ready to merge**, **Done**), **Step**, **Pull request**, **Checks**, **Model**, **Machine** and **Branch** |
+| **Issues** | **Platform** (always listed; also `platform:jira` in the search), **Repository**, **State**, **Status**, **Author** (**Reporter** on Jira), **Assignee**, **Label**, **Priority**, **Type**, **Milestone**, **Sprint**, **Cycle**, **Iteration**, **Epic**, **Project**, **List**, **Component**, **Fix version**, **Parent**, **Due date**, **Estimate**, **Comments**, **Updated** and **Created** |
+
+Values come from the issues Fleet has read, plus the labels, people, statuses and priorities their trackers listed. A
+value that no issue has yet shows a count of 0.
+
+### Search
+
+**Search issues** matches every word against every field Volt has for an issue: title, key, people, labels,
+milestone, sprint, epic, components, chats, branches and pull requests. To filter while you type, use `key:value`:
+
+| Term | Finds |
+| --- | --- |
+| `label:bug`, `author:me`, `assignee:grace` | Issues with that value. `me` is you in each tracker. |
+| `milestone:"v1 beta"` | A value with spaces, in quotes |
+| `-label:wontfix` | Issues without it |
+| `no:assignee`, `no:milestone` | Issues with no value there |
+| `is:open`, `is:stalled`, `is:working` | A state or what the agent is doing |
+| `sprint:`, `epic:`, `type:`, `status:`, `priority:`, `repo:`, `model:`, `branch:`, `pr:`, `checks:` | The same for those filters |
 
 ### The table
 
@@ -162,17 +201,24 @@ is sorted.
 Click a row to see the issue on the right. <kbd>Enter</kbd> or a double click opens it as a page, and a right click has
 every action on the issue, or on all the selected ones. **Change Status**, **Change Priority**, **Assign** and
 **Labels** open their choices beside the menu: pick one to set it, or tick and untick labels (the menu stays open). The
-current choice has a check.
+current choice has a check. **Assign** lists each person with their picture (their initials until it loads) and a
+search field; your own account says "you".
 
-The quick filters under the stats (**Mine**, **Needs you**, **No agent yet**, **Has a pull request**, **Bugs**) turn
-on with a click; **Clear** turns them all off.
+Click a **Priority** or **Assignee** cell to change it in place: its choices drop down under the cell. On a row of
+several selected ones, the change applies to all of them.
+
+### Priorities
+
+Linear, Jira and the unified API keep their own priorities, and Volt changes them there. GitHub, GitLab and Trello have
+none, so Volt keeps the priority of their issues on this computer: **Urgent**, **High**, **Medium** or **Low**. They
+show, filter and sort like any other priority, but they are not sent to the tracker and other people do not see them.
 
 ### Rows and groups
 
 With **Progress**, issues are grouped as **Needs you**, **Agent working**, **In review**, **Backlog** and **Done this
 week**. Each row has, from left to right:
 
-- the issue's place in that progress, and its priority when the tracker has priorities
+- the issue's place in that progress, and its priority when it has one
 - its key and title, and up to two labels
 - what is happening, only when something is: **Needs you**, **Working**, a pull request, failed checks
 - its repository or team, when the list shows more than one, its assignees, and when it last changed
@@ -193,8 +239,22 @@ Click an issue to open it on the right:
   under them where the issue is and what comes next. Click another step to read about it.
 - the one thing the issue waits on as a button: **Start Agent**, **Answer Agent**, **Approve and Open PR**, **Ask
   Agent to Fix** or **Review and Merge**. **⋯** has every other action, such as **Link Chat** and **Change Status**.
-- its **Status**, **Priority**, **Assignee**, **Labels**, repository or project, **Updated** and **Created**
-- its description, and the chats and pull requests working on it
+- its **Status**, **Priority**, **Assignee**, **Labels**, repository or project, **Updated** and **Created**. Click a
+  value to change it: its choices drop down under it.
+- its description, then, under a line across the panel, the chats and pull requests working on it
+
+### Sub-issues and epics
+
+Under the description, the panel and the issue page show what the issue is **Part of** (click it to open that
+issue), then its **Sub-issues**: Jira sub-tasks, and Linear and GitHub sub-issues. A Jira epic shows **Issues in this
+epic** instead. The header says how many are done.
+
+| Action | What it does |
+| --- | --- |
+| **Start agent** on a row (the paper plane, shown when you point at it) | Opens a chat with that sub-issue drafted, as **Start Agent** does for the issue |
+| **Start** with a count, in the header | Drafts a chat on every open one, each in its own chat |
+| **+** in the header | Asks for a title and creates a sub-issue (a Jira sub-task, a Linear or GitHub sub-issue) or, on an epic, an issue in it |
+| A click on a row | Opens that issue's page |
 
 **Open as Page** (or <kbd>Enter</kbd>) shows the issue on its own page with "3 of 8" and arrows to the previous and
 next issue, its activity and a comment box. <kbd>Esc</kbd> goes back to the list.
@@ -234,8 +294,10 @@ issues (Linear, Jira, GitLab, Trello) and no agent was started. GitHub cannot de
 | <kbd>⌘</kbd><kbd>B</kbd> | Switch between the table and the board |
 | <kbd>⌘</kbd><kbd>Enter</kbd> | Take the issue's main action, such as **Start Agent** |
 | <kbd>C</kbd> | New issue |
-| <kbd>S</kbd>, <kbd>P</kbd>, <kbd>A</kbd>, <kbd>L</kbd> | Change status, priority, assignee or labels of every selected issue |
+| <kbd>S</kbd>, <kbd>P</kbd>, <kbd>A</kbd>, <kbd>L</kbd> | Change status, priority, assignee or labels of every selected issue. The choices drop down under the field, or under the row. |
 | <kbd>I</kbd> | Assign to yourself |
+| <kbd>F</kbd> | Open **Filter** |
+| <kbd>/</kbd> | Search issues |
 | <kbd>⌘</kbd><kbd>.</kbd> | Copy the key |
 | <kbd>?</kbd> | Show the shortcuts |
 
@@ -245,7 +307,8 @@ Your trackers hold a dozen issues across a GitHub repository and a Linear team, 
 nobody has started.
 
 1. Open Fleet's **Issues** tab. **Open** says 10, **Needs you** says 3.
-2. Click **Bugs**, then **No agent yet**. The count reads "2 of 12 issues".
+2. Click **Filter** and tick **Bugs**, then **No agent yet**. Two chips show in the filter row, and the count reads
+   "2 of 12 issues".
 3. Click the first one. The steps say **Backlog**, and the button says **Start Agent**. Press it, read the drafted
    request, and send:
 

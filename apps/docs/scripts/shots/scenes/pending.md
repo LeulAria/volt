@@ -13,7 +13,7 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 | `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The agent window with Fleet first in the icon column (no Inbox icon) and the status bar along the bottom |
 | `get-started/concepts` | `get-started/concepts.mdx`, introduction | The icon column with Fleet, Tasks, Pull Requests, Automations, Library, Usage and Extensions (no Inbox) |
 | `agents/inbox` | `agents/inbox.mdx`, introduction | The Inbox list (opened with Volt: Show Inbox), with Fleet first in the icon column and no Inbox icon |
-| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet, with its tray icon at the top of the icon column |
+| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet, with its tray icon lit at the top of the icon column, and the Issues tab's filter row: **Search issues** on the left, **Filter**, a **Label** is **bug** chip and a **No agent yet** chip, and a priority set on a GitHub issue. Needs a seeded tracker: the shell's `gh` login leaks real issues into a test window |
 
 ## get-started/window-tour-2
 

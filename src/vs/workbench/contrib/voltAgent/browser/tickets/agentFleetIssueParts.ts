@@ -151,38 +151,44 @@ export function appendIssueProperties(parent: HTMLElement, store: DisposableStor
 	const now = Date.now();
 	const connection = actions.connectionOf(issue);
 	const can = connection && VOLT_TRACKER_CAPABILITIES[connection.provider];
-	const prop = (icon: ThemeIcon, name: string, change?: { readonly label: string; readonly key?: string; readonly run: () => void }): HTMLElement => {
+	// A value that can be changed is a button; its picker drops down under it. `data-prop` lets the keys S, P, A and L open the same one.
+	const prop = (icon: ThemeIcon, name: string, change?: { readonly id: string; readonly label: string; readonly key?: string; readonly run: (anchor: HTMLElement) => void }): HTMLElement => {
 		const value = appendFleetProp(el, icon, name);
 		if (!change) {
 			return value;
 		}
 		const button = append(value, $('button.volt-fleet-issue-prop-button')) as HTMLButtonElement;
 		button.type = 'button';
+		button.dataset.prop = change.id;
+		button.setAttribute('aria-haspopup', 'menu');
 		setAgentTooltip(button, change.label, change.key);
-		store.add(addDisposableListener(button, EventType.CLICK, change.run));
+		store.add(addDisposableListener(button, EventType.CLICK, () => change.run(button)));
 		return button;
 	};
 
-	const status = prop(Codicon.circleLarge, localize('voltFleetIssues.prop.status', "Status"), can?.supportsStatusUpdates ? { label: localize('voltFleetIssues.status', "Change Status"), key: 'S', run: () => void actions.pickStatus([issue]) } : undefined);
+	const status = prop(Codicon.circleLarge, localize('voltFleetIssues.prop.status', "Status"), can?.supportsStatusUpdates ? { id: 'status', label: localize('voltFleetIssues.status', "Change Status"), key: 'S', run: anchor => void actions.pickStatus([issue], anchor) } : undefined);
 	drawGlyph(append(status, $('span')), issue.workflow.stage, issue.workflow.wait);
 	append(status, $('span.text')).textContent = issue.stateName || stageName(issue.workflow.stage);
 
-	const priority = issue.tracker?.priority;
-	if (priority) {
-		const value = prop(Codicon.flame, localize('voltFleetIssues.prop.priority', "Priority"), can?.supportsPriorities ? { label: localize('voltFleetIssues.priority', "Change Priority"), key: 'P', run: () => void actions.pickPriority([issue]) } : undefined);
-		drawPriority(append(value, $('span')), priority.rank, priority.name);
-		append(value, $('span.text')).textContent = priority.name;
+	// Always there: an issue whose tracker has no priorities keeps one on this computer.
+	const priority = issue.priority;
+	const priorityValue = prop(Codicon.flame, localize('voltFleetIssues.prop.priority', "Priority"), { id: 'priority', label: localize('voltFleetIssues.priority', "Change Priority"), key: 'P', run: anchor => void actions.pickPriority([issue], anchor) });
+	drawPriority(append(priorityValue, $('span')), priority?.rank, priority?.name);
+	if (priority?.rank !== undefined) {
+		append(priorityValue, $('span.text')).textContent = priority.name;
+	} else {
+		append(priorityValue, $('span.muted')).textContent = localize('voltFleetIssues.prop.noPriority', "No priority");
 	}
 
-	const assignee = prop(Codicon.account, localize('voltFleetIssues.prop.assignee', "Assignee"), can?.supportsAssignees ? { label: localize('voltFleetIssues.assignee', "Assign"), key: 'A', run: () => void actions.pickAssignee([issue]) } : undefined);
+	const assignee = prop(Codicon.account, localize('voltFleetIssues.prop.assignee', "Assignee"), can?.supportsAssignees ? { id: 'assignee', label: localize('voltFleetIssues.assignee', "Assign"), key: 'A', run: anchor => void actions.pickAssignee([issue], anchor) } : undefined);
 	if (issue.assignees.length) {
-		drawAvatars(append(assignee, $('span.people')), issue.assignees);
+		drawAvatars(append(assignee, $('span.people')), issue.assignees, issue);
 		append(assignee, $('span.text')).textContent = issue.assignees.join(', ');
 	} else {
 		append(assignee, $('span.muted')).textContent = localize('voltFleetIssues.prop.unassigned', "Unassigned");
 	}
 
-	const labels = prop(Codicon.tag, localize('voltFleetIssues.prop.labels', "Labels"), can?.supportsLabels ? { label: localize('voltFleetIssues.changeLabels', "Change Labels"), key: 'L', run: () => void actions.pickLabels([issue]) } : undefined);
+	const labels = prop(Codicon.tag, localize('voltFleetIssues.prop.labels', "Labels"), can?.supportsLabels ? { id: 'labels', label: localize('voltFleetIssues.changeLabels', "Change Labels"), key: 'L', run: anchor => void actions.pickLabels([issue], anchor) } : undefined);
 	labels.classList.add('wrap');
 	if (issueLabels(issue).length) {
 		drawLabels(labels, issue, 6);
@@ -202,7 +208,7 @@ export function appendIssueProperties(parent: HTMLElement, store: DisposableStor
 	}
 	if (machine) {
 		const open = machine.open;
-		const value = prop(Codicon.vm, localize('voltFleetIssues.prop.machine', "Machine"), open ? { label: localize('voltFleetIssues.openMachine', "Open Machine"), run: open } : undefined);
+		const value = prop(Codicon.vm, localize('voltFleetIssues.prop.machine', "Machine"), open ? { id: 'machine', label: localize('voltFleetIssues.openMachine', "Open Machine"), run: open } : undefined);
 		append(value, $('span.text')).textContent = machine.label;
 		append(value, $('span.muted')).textContent = machine.detail;
 	}

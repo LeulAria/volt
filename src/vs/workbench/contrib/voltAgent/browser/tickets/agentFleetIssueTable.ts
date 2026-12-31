@@ -3,9 +3,10 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, addDisposableListener, append, clearNode, EventHelper, EventType, isHTMLElement, isMouseEvent } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, clearNode, EventHelper, EventType, getWindow, isHTMLElement, isMouseEvent } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { ITableColumn, ITableRenderer, ITableVirtualDelegate } from '../../../../../base/browser/ui/table/table.js';
+import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
@@ -17,7 +18,7 @@ import { IStorageService, StorageScope, StorageTarget } from '../../../../../pla
 import { TICKET_WORKFLOW_STAGES } from '../../common/agentTickets.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { IVoltMenuHandle, IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
-import { avatarHue, drawGlyph, drawPriority, IFleetIssue, initials, issueMeta, issueNow, issuePlace, rowDate, stageName } from './agentFleetIssueModel.js';
+import { drawGlyph, drawPriority, IFleetIssue, issueFace, issueMeta, issueNow, issuePlace, priorityRank, rowDate, stageName } from './agentFleetIssueModel.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 
 /**
@@ -50,6 +51,8 @@ interface IColumnSpec {
 	readonly fixed?: boolean;
 	readonly render: (cell: HTMLElement, issue: IFleetIssue, now: number) => void;
 	readonly compare: (a: IFleetIssue, b: IFleetIssue) => number;
+	/** A click on the cell changes this field in place. */
+	readonly edit?: 'priority' | 'assignee';
 }
 
 export interface IFleetIssueTableHost {
@@ -60,6 +63,8 @@ export interface IFleetIssueTableHost {
 	/** Enter or a double click: its page. */
 	open(issue: IFleetIssue): void;
 	menu(issues: readonly IFleetIssue[], anchor: HTMLElement): void;
+	/** A click on a priority or assignee cell: its picker drops down under the cell. */
+	edit(issue: IFleetIssue, field: 'priority' | 'assignee', anchor: HTMLElement): void;
 }
 
 function text(cell: HTMLElement, value: string, muted = false): HTMLElement {
@@ -67,13 +72,6 @@ function text(cell: HTMLElement, value: string, muted = false): HTMLElement {
 	span.textContent = value;
 	span.classList.toggle('muted', muted);
 	return span;
-}
-
-function face(name: string): HTMLElement {
-	const el = $('span.volt-fleet-avatar');
-	el.textContent = initials(name);
-	el.style.setProperty('--volt-avatar-hue', String(avatarHue(name)));
-	return el;
 }
 
 /** The tracker's status as GitHub colours it: open green, started blue, done purple, not planned grey. */
@@ -84,7 +82,6 @@ function statusDot(issue: IFleetIssue): HTMLElement {
 }
 
 function columns(): readonly IColumnSpec[] {
-	const priorityRank = (issue: IFleetIssue) => issue.tracker?.priority?.rank ?? 99;
 	return [
 		{
 			id: 'title', label: localize('voltFleetIssueTable.title', "Issue"), icon: Codicon.symbolText, weight: 4, minimumWidth: 220, fixed: true,
@@ -108,14 +105,15 @@ function columns(): readonly IColumnSpec[] {
 			compare: (a, b) => a.stateName.localeCompare(b.stateName),
 		},
 		{
-			id: 'priority', label: localize('voltFleetIssueTable.priority', "Priority"), icon: Codicon.flame, weight: 1.1, minimumWidth: 90,
+			id: 'priority', label: localize('voltFleetIssueTable.priority', "Priority"), icon: Codicon.flame, weight: 1.1, minimumWidth: 90, edit: 'priority',
 			render: (cell, issue) => {
-				const priority = issue.tracker?.priority;
+				const priority = issue.priority;
+				drawPriority(append(cell, $('span')), priority?.rank, priority?.name);
 				if (priority?.rank === undefined) {
-					text(cell, '\u2014', true);
+					// Says what a click does only while the pointer is on the row.
+					text(cell, localize('voltFleetIssueTable.setPriority', "Set priority"), true).classList.add('hint');
 					return;
 				}
-				drawPriority(append(cell, $('span')), priority.rank, priority.name);
 				text(cell, priority.name);
 			},
 			compare: (a, b) => priorityRank(a) - priorityRank(b),
@@ -131,7 +129,7 @@ function columns(): readonly IColumnSpec[] {
 			compare: (a, b) => (issuePlace(a)?.label ?? '').localeCompare(issuePlace(b)?.label ?? ''),
 		},
 		{
-			id: 'assignee', label: localize('voltFleetIssueTable.assignee', "Assignee"), icon: Codicon.account, weight: 1.4, minimumWidth: 110,
+			id: 'assignee', label: localize('voltFleetIssueTable.assignee', "Assignee"), icon: Codicon.account, weight: 1.4, minimumWidth: 110, edit: 'assignee',
 			render: (cell, issue) => {
 				const [first, ...rest] = issue.assignees;
 				if (!first) {
@@ -139,7 +137,7 @@ function columns(): readonly IColumnSpec[] {
 					text(cell, localize('voltFleetIssueTable.nobody', "Unassigned"), true);
 					return;
 				}
-				cell.appendChild(face(first));
+				cell.appendChild(issueFace(first, issue));
 				text(cell, first).title = issue.assignees.join(', ');
 				if (rest.length) {
 					append(cell, $('span.more')).textContent = `+${rest.length}`;
@@ -171,20 +169,53 @@ function columns(): readonly IColumnSpec[] {
 	];
 }
 
-class CellRenderer implements ITableRenderer<IFleetIssue, HTMLElement> {
-	constructor(readonly templateId: string, private readonly spec: IColumnSpec) { }
+interface ICellTemplate {
+	readonly cell: HTMLElement;
+	readonly store: DisposableStore;
+	issue: IFleetIssue | undefined;
+}
 
-	renderTemplate(container: HTMLElement): HTMLElement {
-		return append(container, $(`.volt-fit-cell.col-${this.spec.id}`));
+class CellRenderer implements ITableRenderer<IFleetIssue, ICellTemplate> {
+	constructor(
+		readonly templateId: string,
+		private readonly spec: IColumnSpec,
+		private readonly onArm: () => void,
+		private readonly onEdit: (issue: IFleetIssue, field: 'priority' | 'assignee', anchor: HTMLElement) => void,
+	) { }
+
+	renderTemplate(container: HTMLElement): ICellTemplate {
+		const cell = append(container, $(`.volt-fit-cell.col-${this.spec.id}`));
+		const template: ICellTemplate = { cell, store: new DisposableStore(), issue: undefined };
+		const field = this.spec.edit;
+		if (field) {
+			cell.classList.add('editable');
+			// The row may select on the press already: say before then that this press edits.
+			template.store.add(addDisposableListener(cell, EventType.MOUSE_DOWN, e => {
+				if (e.button === 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+					this.onArm();
+				}
+			}));
+			template.store.add(addDisposableListener(cell, EventType.CLICK, e => {
+				// Plain clicks only: Shift and Cmd still gather rows.
+				if (!template.issue || e.shiftKey || e.metaKey || e.ctrlKey) {
+					return;
+				}
+				this.onEdit(template.issue, field, cell);
+			}));
+		}
+		return template;
 	}
 
-	renderElement(issue: IFleetIssue, _index: number, cell: HTMLElement): void {
-		clearNode(cell);
-		this.spec.render(cell, issue, Date.now());
-		cell.parentElement?.parentElement?.classList.toggle('done', issue.workflow.stage === 'done');
+	renderElement(issue: IFleetIssue, _index: number, t: ICellTemplate): void {
+		t.issue = issue;
+		clearNode(t.cell);
+		this.spec.render(t.cell, issue, Date.now());
+		t.cell.parentElement?.parentElement?.classList.toggle('done', issue.workflow.stage === 'done');
 	}
 
-	disposeTemplate(): void { }
+	disposeTemplate(t: ICellTemplate): void {
+		t.store.dispose();
+	}
 }
 
 export class AgentFleetIssueTable extends Disposable {
@@ -205,6 +236,8 @@ export class AgentFleetIssueTable extends Disposable {
 	private total = 0;
 	private height = 0;
 	private width = 0;
+	/** An editable cell was just clicked: its picker opens instead of the side panel. */
+	private editing = false;
 
 	constructor(
 		parent: HTMLElement,
@@ -250,7 +283,7 @@ export class AgentFleetIssueTable extends Disposable {
 			templateId: `voltFleetIssueCell-${spec.id}`,
 			project: (row: IFleetIssue) => row,
 		}));
-		const table = this.instantiationService.createInstance(WorkbenchTable<IFleetIssue>, 'VoltFleetIssueTable', this.host, delegate, tableColumns, shown.map(spec => new CellRenderer(`voltFleetIssueCell-${spec.id}`, spec)), {
+		const table = this.instantiationService.createInstance(WorkbenchTable<IFleetIssue>, 'VoltFleetIssueTable', this.host, delegate, tableColumns, shown.map(spec => new CellRenderer(`voltFleetIssueCell-${spec.id}`, spec, () => this.armEdit(), (issue, field, anchor) => this.editCell(issue, field, anchor))), {
 			identityProvider: { getId: (issue: IFleetIssue) => issue.key },
 			multipleSelectionSupport: true,
 			horizontalScrolling: false,
@@ -265,7 +298,8 @@ export class AgentFleetIssueTable extends Disposable {
 		store.add(table.onDidChangeFocus(e => e.elements[0] && this.hostActions.select(e.elements[0])));
 		store.add(table.onDidChangeSelection(e => {
 			const event = e.browserEvent;
-			if (e.elements.length === 1 && isMouseEvent(event) && !event.shiftKey && !event.metaKey && !event.ctrlKey) {
+			// A click on a priority or assignee cell changes that field; the side panel stays as it is.
+			if (e.elements.length === 1 && isMouseEvent(event) && !event.shiftKey && !event.metaKey && !event.ctrlKey && !this.editing) {
 				this.hostActions.peek(e.elements[0]);
 			}
 		}));
@@ -281,6 +315,28 @@ export class AgentFleetIssueTable extends Disposable {
 		if (this.height) {
 			table.layout(this.height, this.width);
 		}
+	}
+
+	/**
+	 * A plain click on an editable cell. The cell hears it before the row does: the row's selection
+	 * then skips the side panel (which would move the cell), and the picker drops down once the row settled.
+	 */
+	private armEdit(): void {
+		this.editing = true;
+		// A press that never becomes a click (a drag off the cell) lets go on its own.
+		this.disarm.schedule();
+	}
+
+	private readonly disarm = this._register(new RunOnceScheduler(() => this.editing = false, 800));
+
+	private editCell(issue: IFleetIssue, field: 'priority' | 'assignee', anchor: HTMLElement): void {
+		this.editing = true;
+		getWindow(anchor).requestAnimationFrame(() => {
+			this.editing = false;
+			if (anchor.isConnected) {
+				this.hostActions.edit(issue, field, anchor);
+			}
+		});
 	}
 
 	/** Each header gets its icon, its sort arrow and a menu. */

@@ -33,8 +33,9 @@ import { INotificationService } from '../../../../../platform/notification/commo
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { defaultInputBoxStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
-import { IVoltTicketSummary, ticketKey, VOLT_TICKET_PROVIDER_LABELS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
-import { IVoltTrackerIssue, IVoltTrackerIssueQuery, IVoltTrackerStatus } from '../../../../../platform/voltTickets/common/voltTrackers.js';
+import { IVoltTicketSummary, ticketKey, VOLT_TICKET_PROVIDER_LABELS, VOLT_TICKET_PROVIDERS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
+import { CONNECT_TRACKER_COMMAND_ID } from './agentTrackers.contribution.js';
+import { IVoltTrackerIssue, IVoltTrackerIssueQuery, IVoltTrackerStatus, VOLT_TRACKER_SHAPES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { ICloudMachine } from '../../../../../platform/voltCloud/common/voltCloud.js';
 import { describeMachine, isLiveMachine, machineLabel, machineStateLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -51,10 +52,14 @@ import { FleetIssueCommand, FleetIssuesVisibleContext, setShownFleetIssues } fro
 import { AgentFleetIssuePage, IFleetIssuePageHost } from './agentFleetIssuePage.js';
 import { AgentFleetIssueActions, drawAvatars, drawGlyph, drawPriority, fleetIssueFor, IFleetIssue, issueMeta, issueNow, issuePlace, rowDate, shortTime, stageName } from './agentFleetIssueModel.js';
 import { appendIssueActions, appendIssueProgress, appendIssueProperties, drawLabels, FleetIssueBody, FleetIssueWork, issueLabels } from './agentFleetIssueParts.js';
-import { createFleetBar, createFleetChipBar, createFleetIconButton, createFleetStatStrip, createFleetViewTabs } from '../fleet/fleetKit.js';
-import { FLEET_DONE_WINDOW_MS, FLEET_ISSUE_CHIPS, fleetGroupSummary, FleetIssueChip, fleetIssueStats, IFleetIssueFilters, isBugLabel, isFleetIssueListed, matchesFleetIssueChip, matchesFleetIssueFilters, NO_FLEET_ISSUE_FILTERS } from '../../common/agentFleetIssueStats.js';
+import { createFleetBar, createFleetIconButton, createFleetStatStrip, createFleetViewTabs } from '../fleet/fleetKit.js';
+import { FLEET_DONE_WINDOW_MS, FLEET_ISSUE_CHIPS, fleetGroupSummary, FleetIssueChip, fleetIssueStats, isBugLabel, isFleetIssueListed, matchesFleetIssueChip } from '../../common/agentFleetIssueStats.js';
 import { AgentFleetIssueComposer, IFleetIssueCreated } from './agentFleetIssueComposer.js';
+import { FleetIssueChildren } from './agentFleetIssueChildren.js';
+import { buildFleetFacets, fleetSearchText, IFleetFacet, matchesFleetFacets, matchesFleetTerm, parseFleetSearch } from './agentFleetIssueFacets.js';
 import { AgentFleetIssueTable } from './agentFleetIssueTable.js';
+import { IAgentIssueLocalPriorityService } from './agentIssueLocalPriority.js';
+import { personAvatar } from './agentIssuePeople.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 import { createHomeFolderIcon, createHomeNewChatIcon, createHomeNewIssueIcon } from '../home/agentHomeIcons.js';
@@ -124,23 +129,11 @@ interface IPrefs {
 
 type IssueGroupBy = 'workflow' | 'status' | 'assignee';
 
-type FilterKind = keyof IFleetIssueFilters;
+/** A facet's id (agentFleetIssueFacets.ts): `labels`, `creator`, `grouping:milestone`, `agent`… */
+type FilterKind = string;
 
-interface IFilterOption {
-	readonly id: string;
-	readonly label: string;
-	readonly description?: string;
-	readonly subtitle?: string;
-	readonly icon?: ThemeIcon | (() => HTMLElement);
-}
-
-/** A row of the Filter menu, with its values in a flyout. */
-interface IFilterKind {
-	readonly id: FilterKind;
-	readonly label: string;
-	readonly icon: ThemeIcon;
-	readonly options: readonly IFilterOption[];
-}
+/** The values picked per facet; `trackers` is also kept in the prefs. */
+type FleetFilters = Readonly<Record<FilterKind, readonly string[]>>;
 
 /** A group of the list, and what a drop on it does. */
 interface IShownGroup {
@@ -359,9 +352,9 @@ class IssueRenderer implements ITreeRenderer<Row, void, IIssueTemplate> {
 		}
 		const issue = row.issue;
 		t.current = issue;
-		// An issue whose tracker has no priorities (GitHub) leaves the cell empty, not "no priority" dashes.
-		drawPriority(t.priority, issue.tracker?.priority?.rank, issue.tracker?.priority?.name);
-		t.priority.classList.toggle('absent', issue.tracker?.priority?.rank === undefined);
+		// No priority leaves the cell empty, not "no priority" dashes.
+		drawPriority(t.priority, issue.priority?.rank, issue.priority?.name);
+		t.priority.classList.toggle('absent', issue.priority?.rank === undefined);
 		t.key.textContent = issue.label;
 		drawGlyph(t.glyph, issue.workflow.stage, issue.workflow.wait);
 		t.glyph.title = stageName(issue.workflow.stage);
@@ -388,7 +381,7 @@ class IssueRenderer implements ITreeRenderer<Row, void, IIssueTemplate> {
 		const place = issuePlace(issue)?.label ?? '';
 		t.place.textContent = place;
 		t.place.title = place;
-		drawAvatars(t.people, issue.assignees);
+		drawAvatars(t.people, issue.assignees, issue);
 		t.when.textContent = rowDate(issue.updatedAt, now);
 	}
 
@@ -475,7 +468,7 @@ class CardRenderer implements IListRenderer<IFleetIssue, ICardTemplate> {
 		t.now.className = `now ${state?.tone ?? ''}`;
 		t.now.textContent = state?.text ?? '';
 		t.now.title = state ? issueMeta(issue, now) : '';
-		drawAvatars(t.people, issue.assignees);
+		drawAvatars(t.people, issue.assignees, issue);
 		t.when.textContent = rowDate(issue.updatedAt, now);
 	}
 
@@ -524,6 +517,7 @@ export class AgentFleetIssues extends Disposable {
 	/** Made once and moved into each repaint of the details. */
 	private readonly detailBody: FleetIssueBody;
 	private readonly detailWork: FleetIssueWork;
+	private readonly detailChildren: FleetIssueChildren;
 	private detailKey: string | undefined;
 	/** The step of the details' stepper the user asked about, until another issue is picked. */
 	private pickedStep: TicketWorkflowStage | undefined;
@@ -558,14 +552,22 @@ export class AgentFleetIssues extends Disposable {
 	private readonly commandTarget = this._register(new MutableDisposable());
 	private search!: InputBox;
 	private keysButton!: HTMLElement;
+	private scopeButton: HTMLButtonElement | undefined;
+	private platformButton: HTMLButtonElement | undefined;
 	private readonly filterMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private readonly groupMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private readonly stats: ReturnType<typeof createFleetStatStrip>;
-	private readonly chipBar: ReturnType<typeof createFleetChipBar>;
+	/** Search, the Filter menu, and a chip per filter in force (Linear's filter row). */
+	private readonly filterBar: { readonly chips: HTMLElement; readonly clear: HTMLButtonElement; readonly count: HTMLElement; readonly filterButton: HTMLElement };
+	private readonly chipStore = this._register(new DisposableStore());
+	private readonly valuesMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private pillsShown: string | undefined;
+	private chipIds = new Set<string>();
 	private prefs: IPrefs;
 	private filter = '';
-	private filters: IFleetIssueFilters = NO_FLEET_ISSUE_FILTERS;
+	private filters: FleetFilters = {};
+	/** The facets of the issues as last painted; any change to the issues or the picks drops it. */
+	private facetsCache: readonly IFleetFacet[] | undefined;
 	private readonly chips = new Set<FleetIssueChip>();
 	/** The names of the places picked, for when none of the issues is there any more. */
 	private readonly placeNames = new Map<string, string>();
@@ -592,15 +594,21 @@ export class AgentFleetIssues extends Disposable {
 	private boardShown: string | undefined;
 	private height = 0;
 
-	/** Tickets not done. */
+	/** Tickets not done. While another tab shows, the count from when this one last did. */
 	get openCount(): number {
-		return this.issues.filter(issue => issue.workflow.group !== 'done').length;
+		return this.hiddenCounts?.open ?? this.issues.filter(issue => issue.workflow.group !== 'done').length;
 	}
 
 	/** Tickets waiting on the user. */
 	get needsYouCount(): number {
-		return this.issues.filter(issue => issue.workflow.group === 'needsYou').length;
+		return this.hiddenCounts?.needsYou ?? this.issues.filter(issue => issue.workflow.group === 'needsYou').length;
 	}
+
+	/**
+	 * The counts kept while the tab is hidden: it stops reading its trackers then, and a repaint
+	 * without their lists would count only the projects' tickets (the tab's chip would go blank).
+	 */
+	private hiddenCounts: { readonly open: number; readonly needsYou: number } | undefined;
 
 	constructor(
 		parent: HTMLElement,
@@ -616,6 +624,7 @@ export class AgentFleetIssues extends Disposable {
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IStorageService private readonly storage: IStorageService,
 		@IAgentCloudMachinesService private readonly machines: IAgentCloudMachinesService,
+		@IAgentIssueLocalPriorityService private readonly localPriorities: IAgentIssueLocalPriorityService,
 		@IContextKeyService contextKeyService: IContextKeyService,
 	) {
 		super();
@@ -637,12 +646,7 @@ export class AgentFleetIssues extends Disposable {
 			ariaLabel: localize('voltFleetIssues.stats', "Issues at a glance"),
 			onClick: id => this.onStat(id),
 		});
-		this.chipBar = createFleetChipBar(strips, this._store, {
-			chips: FLEET_ISSUE_CHIPS.map(id => ({ id, label: chipName(id), icon: chipIcon(id) })),
-			ariaLabel: localize('voltFleetIssues.chips', "Quick filters"),
-			onToggle: id => this.toggleChip(id as FleetIssueChip),
-			onClear: () => this.clearFilters(),
-		});
+		this.filterBar = this.createFilterBar(strips);
 		this.body = append(this.root, $('.volt-fleet-issues-body'));
 		this.main = append(this.body, $('.volt-fleet-issues-main'));
 		append(this.main, $('p.volt-fleet-board-hint')).textContent = localize('voltFleetIssues.boardHint', "Drop a card on Agent to start one.");
@@ -656,6 +660,11 @@ export class AgentFleetIssues extends Disposable {
 			},
 			open: issue => this.open(issue),
 			menu: (issues, anchor) => this.actions.menu(issues, anchor),
+			edit: (issue, field, anchor) => {
+				const selected = this.table.selectedIssues();
+				const targets = selected.some(item => item.key === issue.key) ? selected : [issue];
+				void (field === 'priority' ? this.actions.pickPriority(targets, anchor) : this.actions.pickAssignee(targets, anchor));
+			},
 		}));
 		this.boardHost = $('.volt-fleet-issues-board');
 		this.boardScroll = this._register(new DomScrollableElement(this.boardHost, {
@@ -691,6 +700,7 @@ export class AgentFleetIssues extends Disposable {
 
 		this.detailBody = this._register(this.instantiationService.createInstance(FleetIssueBody));
 		this.detailWork = this._register(this.instantiationService.createInstance(FleetIssueWork, this.actions));
+		this.detailChildren = this._register(this.instantiationService.createInstance(FleetIssueChildren, this.actions));
 
 		const actions: IRowActions = {
 			now: () => Date.now(),
@@ -791,6 +801,8 @@ export class AgentFleetIssues extends Disposable {
 		});
 		this._register(this.pullRequests.onDidChange(() => this.repaint.schedule()));
 		this._register(this.machines.onDidChange(() => this.repaint.schedule()));
+		// A priority kept on this computer shows at once, as a tracker's change does.
+		this._register(this.localPriorities.onDidChange(() => this.paint()));
 		this._register(toDisposable(() => this.disposeLists()));
 		this.applyMode();
 		this.paint();
@@ -803,8 +815,12 @@ export class AgentFleetIssues extends Disposable {
 		if (visible === this.visible) {
 			return;
 		}
+		if (!visible && this.issues.length) {
+			this.hiddenCounts = { open: this.openCount, needsYou: this.needsYouCount };
+		}
 		this.visible = visible;
 		if (visible) {
+			this.hiddenCounts = undefined;
 			this.bind();
 			void this.tickets.projectTickets().then(() => this.repaint.schedule(), () => undefined);
 			this.clock.schedule();
@@ -898,6 +914,13 @@ export class AgentFleetIssues extends Disposable {
 		store.clear();
 		clearNode(this.toolbar);
 		const { start, end } = createFleetBar(this.toolbar);
+		// Where the issues come from, first, in each tracker's own word (repository, project, team, board).
+		const scope = append(start, $('button.volt-fleet-issues-scope')) as HTMLButtonElement;
+		scope.type = 'button';
+		scope.setAttribute('aria-haspopup', 'menu');
+		this.scopeButton = scope;
+		store.add(addDisposableListener(scope, EventType.CLICK, () => this.showScopeMenu(scope)));
+		this.paintScope();
 		createFleetViewTabs(start, store, {
 			views: [
 				{ id: 'table', label: localize('voltFleetIssues.table', "Table"), icon: Codicon.table },
@@ -917,41 +940,12 @@ export class AgentFleetIssues extends Disposable {
 			setAgentTooltip(button.element, tooltip);
 			store.add(button.onDidClick(() => open(button.element)));
 		};
-		menuButton(Codicon.filter, localize('voltFleetIssues.filterButton', "Filter"), localize('voltFleetIssues.filterTip', "Filter by tracker, repository, label or assignee"), anchor => this.showFilterMenu(anchor));
 		if (this.view === 'table') {
 			menuButton(Codicon.layoutPanelLeft, localize('voltFleetIssues.columns', "Columns"), localize('voltFleetIssues.columnsTip', "Show or hide the table's columns"), anchor => this.table.showColumnsMenu(anchor));
 		}
 		if (this.view === 'list') {
 			menuButton(Codicon.listTree, this.groupings().find(item => item.id === this.groupBy)?.label ?? '', localize('voltFleetIssues.byAria', "Group by"), anchor => this.showGroupMenu(anchor));
 		}
-		const searchHost = append(end, $('.volt-fleet-issues-search'));
-		// Search, not "Filter": the Filter menu sits right beside it.
-		// The agent sidebar's Search: its own glyph and a borderless field.
-		append(searchHost, $('span.lead')).appendChild(createHomeSearchIcon());
-		this.search = this.toolbarStore.add(new InputBox(searchHost, this.contextViewService, {
-			placeholder: localize('voltFleetIssues.search', "Search issues"),
-			ariaLabel: localize('voltFleetIssues.search', "Search issues"),
-			inputBoxStyles: defaultInputBoxStyles,
-		}));
-		this.search.value = this.filter;
-		this.toolbarStore.add(this.search.onDidChange(value => {
-			this.filter = value;
-			this.paint();
-		}));
-		this.toolbarStore.add(addDisposableListener(this.search.inputElement, EventType.KEY_DOWN, e => {
-			if (e.key === 'Escape') {
-				EventHelper.stop(e, true);
-				if (this.search.value) {
-					this.search.value = '';
-				} else {
-					this.focus();
-				}
-			} else if (e.key === 'ArrowDown' || e.key === 'Enter') {
-				EventHelper.stop(e, true);
-				this.focus();
-			}
-		}));
-
 		this.keysButton = createFleetIconButton(end, store, Codicon.keyboard, localize('voltFleetIssues.keys', "Keyboard shortcuts"), anchor => this.showShortcuts(anchor), '?');
 
 		if (!this.trackers.connections.length) {
@@ -967,17 +961,320 @@ export class AgentFleetIssues extends Disposable {
 		this.toolbarStore.add(create.onDidClick(() => this.openComposer()));
 	}
 
+	/**
+	 * The filter row, after Linear: a borderless search on the left, the Filter menu beside it, then a
+	 * chip per filter in force ("Label is bug", "Needs you"), each removable; Clear, and the count on the right.
+	 */
+	private createFilterBar(parent: HTMLElement): AgentFleetIssues['filterBar'] {
+		const store = this._store;
+		const element = append(parent, $('.volt-fleet-issues-filterbar'));
+		element.setAttribute('role', 'toolbar');
+		element.setAttribute('aria-label', localize('voltFleetIssues.filters', "Search and filters"));
+
+		// The agent sidebar's Search: its own glyph and a borderless field.
+		const searchHost = append(element, $('.volt-fleet-issues-search'));
+		append(searchHost, $('span.lead')).appendChild(createHomeSearchIcon());
+		this.search = store.add(new InputBox(searchHost, this.contextViewService, {
+			placeholder: localize('voltFleetIssues.search', "Search issues"),
+			ariaLabel: localize('voltFleetIssues.searchAria', "Search issues. Words match any attribute; key:value terms filter, such as label:bug, author:me, milestone:v1, is:stalled, no:assignee, and a leading minus excludes."),
+			inputBoxStyles: defaultInputBoxStyles,
+		}));
+		store.add(this.search.onDidChange(value => {
+			this.filter = value;
+			this.paint();
+		}));
+		store.add(addDisposableListener(this.search.inputElement, EventType.KEY_DOWN, e => {
+			if (e.key === 'Escape') {
+				EventHelper.stop(e, true);
+				if (this.search.value) {
+					this.search.value = '';
+				} else {
+					this.focus();
+				}
+			} else if (e.key === 'ArrowDown' || e.key === 'Enter') {
+				EventHelper.stop(e, true);
+				this.focus();
+			}
+		}));
+
+		const filter = store.add(createVoltButton(element, 'ghost', { supportIcons: true }));
+		filter.label = `$(${Codicon.filter.id}) ${localize('voltFleetIssues.filterButton', "Filter")}`;
+		filter.element.classList.add('volt-fleet-issues-menu');
+		filter.element.setAttribute('aria-haspopup', 'menu');
+		setAgentTooltip(filter.element, localize('voltFleetIssues.filterTip2', "Filter by status, tracker, repository, label, assignee or priority"), 'F');
+		store.add(filter.onDidClick(() => this.showFilterMenu(filter.element)));
+
+		const chips = append(element, $('.chips'));
+		chips.setAttribute('role', 'list');
+		chips.setAttribute('aria-label', localize('voltFleetIssues.activeFilters', "Filters in force"));
+		const clear = append(element, $('button.clear')) as HTMLButtonElement;
+		clear.type = 'button';
+		clear.textContent = localize('voltFleetIssues.clear', "Clear");
+		clear.hidden = true;
+		store.add(addDisposableListener(clear, EventType.CLICK, () => this.clearFilters()));
+		const count = append(element, $('span.count'));
+		return { chips, clear, count, filterButton: filter.element };
+	}
+
+	/**
+	 * The platforms button at the Fleet header's right end: which connected trackers the tab shows
+	 * (one, several, or all), and every other tracker to connect from the same menu.
+	 */
+	attachPlatformPicker(host: HTMLElement): void {
+		const button = append(host, $('button.volt-fleet-platforms-button')) as HTMLButtonElement;
+		button.type = 'button';
+		button.setAttribute('aria-haspopup', 'menu');
+		this.platformButton = button;
+		this._register(addDisposableListener(button, EventType.CLICK, () => this.showPlatformMenu(button)));
+		this._register(this.trackers.onDidChangeConnections(() => this.paintPlatforms()));
+		this.paintPlatforms();
+	}
+
+	/** The button: the marks of the trackers shown, and their name, how many, or "All platforms". */
+	private paintPlatforms(): void {
+		const button = this.platformButton;
+		if (!button) {
+			return;
+		}
+		const connections = this.trackers.connections;
+		const picked = (this.filters.trackers ?? []).filter(id => connections.some(connection => connection.id === id));
+		const shown = picked.length ? connections.filter(connection => picked.includes(connection.id)) : connections;
+		const text = !connections.length ? localize('voltFleetIssues.platforms.connect', "Connect a Platform")
+			: shown.length === 1 ? VOLT_TICKET_PROVIDER_LABELS[shown[0].provider]
+				: picked.length ? localize('voltFleetIssues.platforms.some', "{0} platforms", picked.length)
+					: localize('voltFleetIssues.platforms.all', "All platforms");
+		const signature = `${text}\n${shown.map(connection => connection.id).join(',')}`;
+		if (button.dataset.shown === signature) {
+			return;
+		}
+		button.dataset.shown = signature;
+		clearNode(button);
+		const marks = append(button, $('span.marks'));
+		const providers = [...new Set(shown.map(connection => connection.provider))].slice(0, 3);
+		if (providers.length) {
+			for (const provider of providers) {
+				append(marks, $('span.mark')).appendChild(trackerIcon(provider));
+			}
+		} else {
+			marks.appendChild(renderIcon(Codicon.plug));
+		}
+		append(button, $('span.label')).textContent = text;
+		button.appendChild(renderIcon(Codicon.chevronDown)).classList.add('chevron');
+		button.setAttribute('aria-label', localize('voltFleetIssues.platforms.aria', "Platforms: {0}. Change or connect another", text));
+		setAgentTooltip(button, localize('voltFleetIssues.platforms.tip', "Pick which trackers to show, or connect another"));
+	}
+
+	private showPlatformMenu(anchor: HTMLElement): void {
+		type Pick = { readonly run: () => void };
+		anchor.classList.add('open');
+		const handle = showVoltMenu<Pick>(this.contextViewService, {
+			anchor,
+			align: 'right',
+			width: 320,
+			maxListHeight: 440,
+			ariaLabel: localize('voltFleetIssues.platforms.menu', "Platforms"),
+			heading: { title: () => this.syncedText(), action: { label: localize('voltFleetIssues.conn.sync', "Sync Now"), run: () => this.refresh() } },
+			sections: () => {
+				const picked = this.filters.trackers ?? [];
+				const options = this.filterKinds().find(kind => kind.id === 'trackers')?.options ?? [];
+				const connected = new Set(this.trackers.connections.map(connection => connection.provider));
+				const shown: IVoltMenuItem<Pick>[] = this.trackers.connections.length ? [
+					{ id: 'all', label: localize('voltFleetIssues.platforms.all', "All platforms"), icon: Codicon.layers, checked: !picked.length, data: { run: () => this.setFilters({ trackers: [] }) } },
+					...this.trackers.connections.map((connection): IVoltMenuItem<Pick> => {
+						const option = options.find(item => item.id === connection.id);
+						return {
+							id: connection.id,
+							label: option?.label ?? VOLT_TICKET_PROVIDER_LABELS[connection.provider],
+							icon: () => trackerIcon(connection.provider),
+							...(option?.subtitle ? { subtitle: option.subtitle } : {}),
+							checked: picked.includes(connection.id),
+							keepOpen: true,
+							data: { run: () => this.toggleFilter('trackers', connection.id) },
+						};
+					}),
+				] : [];
+				// Every tracker not connected yet, one click from its sign-in; a second account of one already
+				// connected goes through Integrations.
+				const others = VOLT_TICKET_PROVIDERS.filter(provider => !connected.has(provider)).map((provider): IVoltMenuItem<Pick> => ({
+					id: `connect:${provider}`,
+					label: localize('voltFleetIssues.platforms.connectOne', "Connect {0}", VOLT_TICKET_PROVIDER_LABELS[provider]),
+					icon: () => trackerIcon(provider),
+					trailingIcon: Codicon.arrowRight,
+					trailingOnHover: true,
+					data: { run: () => void this.commands.executeCommand(CONNECT_TRACKER_COMMAND_ID, provider) },
+				}));
+				return [
+					...(shown.length ? [{ id: 'shown', title: localize('voltFleetIssues.platforms.showing', "Show issues from"), items: shown }] : []),
+					...(others.length ? [{ id: 'connect', title: localize('voltFleetIssues.platforms.another', "Connect another"), items: others }] : []),
+				];
+			},
+			footer: [{ id: 'manage', label: localize('voltFleetIssues.conn.manage', "Manage Integrations"), icon: Codicon.settingsGear, data: { run: () => void this.commands.executeCommand(OPEN_TRACKER_INTEGRATIONS_COMMAND_ID) } }],
+			onPick: picked => {
+				picked.data?.run();
+				if (picked.keepOpen) {
+					handle.refresh();
+				}
+			},
+			onHide: () => anchor.classList.remove('open'),
+		});
+	}
+
+	/** The tracker word for where issues live, shared by all the issues' trackers, else a neutral one. */
+	private placeWords(): { readonly singular: string; readonly plural: string } {
+		const providers = new Set(this.issues.map(issue => issue.ref.provider));
+		const words = new Set([...providers].map(provider => VOLT_TRACKER_SHAPES[provider].container.singular));
+		if (providers.size && words.size === 1) {
+			const container = VOLT_TRACKER_SHAPES[[...providers][0]].container;
+			return { singular: container.singular, plural: container.plural };
+		}
+		return { singular: localize('voltFleetIssues.place', "Place"), plural: localize('voltFleetIssues.places', "Places") };
+	}
+
+	/** The scope button: the one place picked, how many, or all of them, with the tracker's mark. */
+	private paintScope(): void {
+		const button = this.scopeButton;
+		if (!button?.isConnected) {
+			return;
+		}
+		const kind = this.filterKinds().find(item => item.id === 'places');
+		const picked = this.filters.places ?? [];
+		const words = this.placeWords();
+		const one = picked.length === 1 ? kind?.options.find(option => option.id === picked[0]) : undefined;
+		const text = one ? one.label
+			: picked.length > 1 ? localize('voltFleetIssues.scopeSome', "{0} {1}", picked.length, words.plural.toLowerCase())
+				: localize('voltFleetIssues.scopeAll', "All {0}", words.plural.toLowerCase());
+		const signature = `${text}\n${one?.id ?? ''}\n${kind?.options.length ?? 0}`;
+		if (button.dataset.shown === signature) {
+			return;
+		}
+		button.dataset.shown = signature;
+		clearNode(button);
+		const providers = [...new Set(this.issues.map(issue => issue.ref.provider))];
+		const mark = append(button, $('span.mark'));
+		const icon = one?.icon ?? (providers.length === 1 ? () => trackerIcon(providers[0]) : Codicon.repo);
+		mark.appendChild(ThemeIcon.isThemeIcon(icon) ? renderIcon(icon) : icon());
+		append(button, $('span.label')).textContent = text;
+		button.appendChild(renderIcon(Codicon.chevronDown)).classList.add('chevron');
+		button.setAttribute('aria-label', localize('voltFleetIssues.scopeAria', "{0}: {1}. Change", words.singular, text));
+		setAgentTooltip(button, localize('voltFleetIssues.scopeTip', "Show the issues of one {0} or several", words.singular.toLowerCase()));
+	}
+
+	/** Every place, under its tracker, ticked to show; "All" lets go of the choice. */
+	private showScopeMenu(anchor: HTMLElement): void {
+		type Pick = { readonly run: () => void };
+		const words = this.placeWords();
+		anchor.classList.add('open');
+		const handle = showVoltMenu<Pick>(this.contextViewService, {
+			anchor,
+			align: 'left',
+			width: 320,
+			maxListHeight: 420,
+			ariaLabel: words.plural,
+			search: { placeholder: localize('voltFleetIssues.scopeSearch', "Find a {0}…", words.singular.toLowerCase()), icon: true },
+			sections: () => {
+				const picked = this.filters.places ?? [];
+				const options = this.filterKinds().find(item => item.id === 'places')?.options ?? [];
+				const byTracker = new Map<string, IVoltMenuItem<Pick>[]>();
+				for (const option of options) {
+					const issue = this.issues.find(item => issuePlace(item)?.id === option.id);
+					const group = issue ? VOLT_TICKET_PROVIDER_LABELS[issue.ref.provider] : localize('voltFleetIssues.scopeProjects', "Projects in Volt");
+					const items = byTracker.get(group) ?? [];
+					items.push({
+						id: option.id, label: option.label, ...(option.icon ? { icon: option.icon } : {}),
+						keybinding: String(option.count), checked: picked.includes(option.id), keepOpen: true,
+						data: { run: () => this.toggleFilter('places', option.id) },
+					});
+					byTracker.set(group, items);
+				}
+				return [
+					{ id: 'all', items: [{ id: 'all', label: localize('voltFleetIssues.scopeAll', "All {0}", words.plural.toLowerCase()), icon: Codicon.layers, checked: !picked.length, alwaysShow: true, data: { run: () => this.setFilters({ places: [] }) } }] },
+					...[...byTracker].map(([title, items]) => ({ id: `tracker:${title}`, title, items })),
+				];
+			},
+			footer: [{ id: 'manage', label: localize('voltFleetIssues.conn.manage', "Manage Integrations"), icon: Codicon.settingsGear, data: { run: () => void this.commands.executeCommand(OPEN_TRACKER_INTEGRATIONS_COMMAND_ID) } }],
+			onPick: picked => {
+				picked.data?.run();
+				if (picked.keepOpen) {
+					handle.refresh();
+				}
+			},
+			onHide: () => anchor.classList.remove('open'),
+		});
+	}
+
+	/** The one-click filters the menu offers: those that can match something here, and any already on. */
+	private quickChips(): FleetIssueChip[] {
+		return FLEET_ISSUE_CHIPS.filter(chip => this.chips.has(chip)
+			|| (chip === 'mine' ? this.trackers.connections.some(connection => connection.account)
+				: chip === 'bugs' ? this.issues.some(issue => issue.labels.some(isBugLabel))
+					: true));
+	}
+
+	/** A kind's values as menu rows with ticks, kept open while they are ticked. */
+	private filterOptions(id: FilterKind): IVoltMenuItem<{ readonly run: () => void }>[] {
+		const picked = this.filters[id] ?? [];
+		return (this.filterKinds().find(kind => kind.id === id)?.options ?? []).map(option => ({
+			id: `${id}:${option.id}`,
+			label: option.label,
+			...(option.icon ? { icon: option.icon } : {}),
+			...(option.description ? { description: option.description } : {}),
+			...(option.subtitle ? { subtitle: option.subtitle } : {}),
+			// How many issues have it, right-aligned like a key hint; a value the tracker has that none shows is quieter.
+			keybinding: String(option.count),
+			...(option.count ? {} : { className: 'volt-fleet-facet-empty' }),
+			checked: picked.includes(option.id),
+			keepOpen: true,
+			data: { run: () => this.toggleFilter(id, option.id) },
+		}));
+	}
+
+	/** A chip's values, dropped down from the chip: tick more, untick some, as in the Filter menu's flyout. */
+	private showFilterValues(id: FilterKind, anchor: HTMLElement): void {
+		type Pick = { readonly run: () => void };
+		const kind = this.filterKinds().find(item => item.id === id);
+		if (!kind) {
+			return;
+		}
+		anchor.classList.add('open');
+		const handle = showVoltMenu<Pick>(this.contextViewService, {
+			anchor,
+			width: id === 'trackers' ? 320 : 260,
+			ariaLabel: kind.label,
+			...(kind.options.length >= 8 ? { search: { placeholder: kind.label, icon: true } } : {}),
+			sections: () => [{ id, items: this.filterOptions(id) }],
+			onPick: picked => {
+				picked.data?.run();
+				// The chip goes when its last value is unticked; the menu goes with it.
+				if (!this.filters[id]?.length) {
+					handle.dispose();
+				} else {
+					handle.refresh();
+				}
+			},
+			onHide: () => anchor.classList.remove('open'),
+		});
+		this.valuesMenu.value = handle;
+	}
+
 	/** What the Filter menu offers: each kind with the values the issues have. A tracker says how it is doing. */
-	private filterKinds(): readonly IFilterKind[] {
+	/**
+	 * Every facet the issues read have, the trackers' and Volt's, with their values and counts. Built
+	 * once per paint (the menu, the chips, the search and the matching all read the same set).
+	 */
+	private filterKinds(): readonly IFleetFacet[] {
+		if (this.facetsCache) {
+			return this.facetsCache;
+		}
 		const now = Date.now();
-		const trackers = this.trackers.connections.map((connection): IFilterOption => {
+		const connections = this.trackers.connections.map(connection => {
 			const count = this.issues.filter(issue => this.trackers.connectionFor(issue.ref)?.id === connection.id).length;
 			const synced = this.trackers.lastSyncedAt(connection.id);
 			const healthy = connection.health === 'ok' || connection.health === 'unknown';
+			const who = connection.account?.login ?? connection.account?.name ?? connection.host;
 			return {
 				id: connection.id,
-				label: VOLT_TICKET_PROVIDER_LABELS[connection.provider],
-				description: connection.account?.login ?? connection.account?.name ?? connection.host,
+				provider: connection.provider,
+				label: `${VOLT_TICKET_PROVIDER_LABELS[connection.provider]} · ${who}`,
 				subtitle: healthy
 					? [
 						count === 1 ? localize('voltFleetIssues.conn.oneIssue', "1 issue") : localize('voltFleetIssues.conn.issues', "{0} issues", count),
@@ -988,89 +1285,90 @@ export class AgentFleetIssues extends Disposable {
 				icon: () => trackerIcon(connection.provider),
 			};
 		});
-		const places = new Map<string, IFilterOption>();
-		const labels = new Map<string, IFilterOption>();
-		const people = new Map<string, IFilterOption>();
-		const priorities = new Map<string, IFilterOption & { readonly rank: number }>();
-		for (const issue of this.issues) {
-			const place = issuePlace(issue);
-			if (place && !places.has(place.id)) {
-				const provider = place.id.startsWith('project:') ? undefined : issue.ref.provider;
-				places.set(place.id, { id: place.id, label: place.label, icon: () => provider ? trackerIcon(provider) : createHomeFolderIcon() });
-			}
-			for (const label of issueLabels(issue)) {
-				if (!labels.has(label.name)) {
-					labels.set(label.name, { id: label.name, label: label.name, icon: () => labelDot(label.color) });
-				}
-			}
-			for (const name of issue.assignees) {
-				people.set(name, { id: name, label: name, icon: Codicon.account });
-			}
-			const priority = issue.tracker?.priority;
-			if (priority?.rank && !priorities.has(priority.name)) {
-				priorities.set(priority.name, {
-					id: priority.name, label: priority.name, rank: priority.rank, icon: () => {
-						const el = $('span');
-						drawPriority(el, priority.rank, priority.name);
-						return el;
-					},
-				});
-			}
-		}
-		// A value picked before stays in the menu when no issue has it any more, so it can be unticked.
-		const named = (found: Map<string, IFilterOption>, picked: readonly string[]) => {
-			for (const id of picked) {
-				if (id && !found.has(id)) {
-					found.set(id, { id, label: this.placeNames.get(id) ?? id });
-				}
-			}
-			return [...found.values()].sort((a, b) => a.label.localeCompare(b.label));
-		};
-		const { filters } = this;
-		return [
-			{ id: 'trackers', label: localize('voltFleetIssues.filter.tracker', "Tracker"), icon: Codicon.issues, options: trackers },
-			{ id: 'places', label: localize('voltFleetIssues.filter.repository', "Repository"), icon: Codicon.repo, options: named(places, filters.places) },
-			{ id: 'labels', label: localize('voltFleetIssues.filter.label', "Label"), icon: Codicon.tag, options: named(labels, filters.labels) },
-			{ id: 'assignees', label: localize('voltFleetIssues.filter.assignee', "Assignee"), icon: Codicon.account, options: [{ id: '', label: localize('voltFleetIssues.filter.nobody', "Nobody"), icon: Codicon.circleSlash }, ...named(people, filters.assignees)] },
-			{
-				id: 'priorities', label: localize('voltFleetIssues.filter.priority', "Priority"), icon: Codicon.flame,
-				options: [...priorities.values(), ...filters.priorities.filter(name => !priorities.has(name)).map(name => ({ id: name, label: name, rank: 99 }))].sort((a, b) => a.rank - b.rank),
+		this.facetsCache = buildFleetFacets(this.issues, {
+			now,
+			connections,
+			connectionOf: issue => this.trackers.connectionFor(issue.ref)?.id,
+			knownMeta: issue => issue.tracker?.container ? this.trackers.knownContainerMeta(issue.tracker.connectionId, issue.tracker.container.id) : undefined,
+			machineOf: issue => {
+				const machine = this.machineOf(issue);
+				return machine ? machineLabel(machine) : undefined;
 			},
-		];
+			me: this.myNames(),
+			picked: this.filters,
+			placeName: id => this.placeNames.get(id),
+			icons: {
+				person: (user, issue) => personAvatar(user, issue.ref),
+				label: color => labelDot(color),
+				priority: (rank, name) => {
+					const el = $('span');
+					drawPriority(el, rank, name);
+					return el;
+				},
+				status: (category, name) => statusMenuIcon(category, name),
+				stage: stage => {
+					const el = $('span');
+					drawGlyph(el, stage);
+					return el;
+				},
+				folder: () => createHomeFolderIcon(),
+				tracker: provider => trackerIcon(provider),
+			},
+		});
+		return this.facetsCache;
+	}
+
+	/** The user's names in each connected tracker, for "Mine", `me` and the search. */
+	private myNames(): string[] {
+		return this.trackers.connections.flatMap(connection => [connection.account?.name, connection.account?.login].filter((name): name is string => !!name));
 	}
 
 	/** One menu for every filter; each kind is a flyout that stays open while values are ticked. */
 	private showFilterMenu(anchor: HTMLElement): void {
 		type Pick = { readonly run: () => void };
-		const kinds = () => this.filterKinds().filter(kind => kind.options.length);
-		const options = (id: FilterKind): IVoltMenuItem<Pick>[] => (kinds().find(kind => kind.id === id)?.options ?? []).map(option => ({
-			...option,
-			id: `${id}:${option.id}`,
-			checked: this.filters[id].includes(option.id),
-			keepOpen: true,
-			data: { run: () => this.toggleFilter(id, option.id) },
-		}));
+		const kinds = (group: 'volt' | 'tracker') => this.filterKinds().filter(kind => kind.group === group && kind.options.length);
+		const facetItem = (kind: IFleetFacet): IVoltMenuItem<Pick> => {
+			const picked = this.filters[kind.id]?.length ?? 0;
+			return {
+				id: kind.id,
+				label: kind.label,
+				icon: kind.icon,
+				// Its values and their words are searched too: typing "bug" finds Label.
+				keywords: [...kind.aliases, ...kind.options.slice(0, 60).map(option => option.label)].join(' '),
+				...(picked ? { badge: String(picked) } : {}),
+				submenu: {
+					width: kind.id === 'trackers' ? 340 : 280,
+					maxListHeight: 360,
+					...(kind.options.length >= 8 ? { search: { placeholder: localize('voltFleetIssues.facetSearch', "Filter {0}…", kind.label.toLowerCase()), icon: true } } : {}),
+					sections: () => [{ id: kind.id, items: this.filterOptions(kind.id) }],
+				},
+				data: { run: () => undefined },
+			};
+		};
 		anchor.classList.add('open');
 		const handle = showVoltMenu<Pick>(this.contextViewService, {
 			anchor,
-			align: 'right',
-			width: 240,
+			align: 'left',
+			width: 272,
+			maxListHeight: 480,
 			ariaLabel: localize('voltFleetIssues.filterMenu', "Filter issues by"),
+			search: { placeholder: localize('voltFleetIssues.filterSearch', "Filter by…"), icon: true },
 			heading: { title: () => this.syncedText(), action: { label: localize('voltFleetIssues.conn.sync', "Sync Now"), run: () => this.refresh() } },
 			sections: () => [{
-				id: 'filters',
-				items: kinds().map((kind): IVoltMenuItem<Pick> => ({
-					id: kind.id,
-					label: kind.label,
-					icon: kind.icon,
-					...(this.filters[kind.id].length ? { badge: String(this.filters[kind.id].length) } : {}),
-					submenu: {
-						width: kind.id === 'trackers' ? 320 : 260,
-						...(kind.options.length >= 8 ? { search: { placeholder: kind.label } } : {}),
-						sections: () => [{ id: kind.id, items: options(kind.id) }],
-					},
-					data: { run: () => undefined },
+				// One click each: a tick here puts its chip in the row.
+				id: 'quick',
+				items: this.quickChips().map((chip): IVoltMenuItem<Pick> => ({
+					id: `chip:${chip}`, label: chipName(chip), icon: chipIcon(chip), checked: this.chips.has(chip), keepOpen: true,
+					data: { run: () => this.toggleChip(chip) },
 				})),
+			}, {
+				id: 'volt',
+				title: localize('voltFleetIssues.group.agents', "Agents"),
+				items: kinds('volt').map(facetItem),
+			}, {
+				id: 'tracker',
+				title: localize('voltFleetIssues.group.issues', "Issues"),
+				items: kinds('tracker').map(facetItem),
 			}],
 			footer: [{ id: 'manage', label: localize('voltFleetIssues.conn.manage', "Manage Integrations"), icon: Codicon.settingsGear, data: { run: () => void this.commands.executeCommand(OPEN_TRACKER_INTEGRATIONS_COMMAND_ID) } }],
 			onPick: picked => {
@@ -1122,11 +1420,12 @@ export class AgentFleetIssues extends Disposable {
 	}
 
 	private toggleFilter(kind: FilterKind, value: string): void {
-		const values = this.filters[kind];
+		const values = this.filters[kind] ?? [];
 		this.setFilters({ [kind]: values.includes(value) ? values.filter(item => item !== value) : [...values, value] });
 	}
 
-	private setFilters(change: Partial<IFleetIssueFilters>): void {
+	private setFilters(change: FleetFilters): void {
+		this.facetsCache = undefined;
 		for (const issue of this.issues) {
 			const place = issuePlace(issue);
 			if (place && change.places?.includes(place.id)) {
@@ -1144,7 +1443,7 @@ export class AgentFleetIssues extends Disposable {
 
 	private clearFilters(): void {
 		this.chips.clear();
-		this.setFilters(NO_FLEET_ISSUE_FILTERS);
+		this.setFilters({ ...Object.fromEntries(Object.keys(this.filters).map(kind => [kind, []])), trackers: [] });
 	}
 
 	private toggleChip(chip: FleetIssueChip): void {
@@ -1218,7 +1517,8 @@ export class AgentFleetIssues extends Disposable {
 					item('back', localize('voltFleetIssues.keys.back', "Back to the list"), 'Esc', () => this.page.visible && this.back(), Codicon.arrowLeft),
 					item('peek', localize('voltFleetIssues.keys.peek', "Show or hide details"), 'Space', () => this.toggleDetails(), Codicon.layoutSidebarRight),
 					item('board', localize('voltFleetIssues.keys.board2', "Switch between the table and the board"), `${mod}B`, () => this.setView(this.prefs.board ? 'table' : 'board'), Codicon.layoutPanelJustify),
-					item('filter', localize('voltFleetIssues.keys.filter', "Filter"), '/', () => { this.search.focus(); this.search.select(); }, Codicon.filter),
+					item('search', localize('voltFleetIssues.keys.search2', "Search issues"), '/', () => { this.search.focus(); this.search.select(); }, Codicon.search),
+					item('filter', localize('voltFleetIssues.keys.filter', "Filter"), 'F', () => this.showFilterMenu(this.filterBar.filterButton), Codicon.filter),
 				],
 			},
 			{
@@ -1319,12 +1619,16 @@ export class AgentFleetIssues extends Disposable {
 				sources.set(link.key, { summary: link.snapshot });
 			}
 		}
-		return [...sources.values()].map(source => fleetIssueFor(source, this.tickets, this.history, this.pullRequests, this.chatIndex.get(source.summary.key)));
+		return [...sources.values()].map(source => {
+			const localPriority = this.localPriorities.get(source.summary.key);
+			return fleetIssueFor(localPriority ? { ...source, localPriority } : source, this.tickets, this.history, this.pullRequests, this.chatIndex.get(source.summary.key));
+		});
 	}
 
 	private matches(issue: IFleetIssue): boolean {
 		const connection = this.trackers.connectionFor(issue.ref);
-		if (!matchesFleetIssueFilters(issue, { tracker: connection?.id, place: issuePlace(issue)?.id }, this.filters)) {
+		const facets = this.filterKinds();
+		if (!matchesFleetFacets(issue, facets, this.filters)) {
 			return false;
 		}
 		for (const chip of this.chips) {
@@ -1332,12 +1636,31 @@ export class AgentFleetIssues extends Disposable {
 				return false;
 			}
 		}
-		const q = this.filter.trim().toLowerCase();
-		if (!q) {
+		// The search: `key:value` terms (label:bug, author:me, -milestone:v1, no:assignee, is:stalled), then every word
+		// of what is left, in any attribute (title, key, people, labels, milestone, chats, branches, pull requests…).
+		const { text, terms } = this.searchQuery;
+		if (terms.length) {
+			const me = this.myNames();
+			if (!terms.every(term => matchesFleetTerm(issue, term, facets, me))) {
+				return false;
+			}
+		}
+		if (!text) {
 			return true;
 		}
-		return [issue.label, issue.title, issue.stateName, stageName(issue.workflow.stage), ...issue.labels, ...issue.assignees, ...issue.chats.map(chat => chat.title)].join(' ').toLowerCase().includes(q);
+		const haystack = fleetSearchText(issue);
+		return text.split(/\s+/).every(word => haystack.includes(word));
 	}
+
+	/** The search box parsed once per change, not once per issue. */
+	private get searchQuery(): ReturnType<typeof parseFleetSearch> {
+		if (this.parsedSearch?.source !== this.filter) {
+			this.parsedSearch = { source: this.filter, ...parseFleetSearch(this.filter) };
+		}
+		return this.parsedSearch;
+	}
+
+	private parsedSearch: (ReturnType<typeof parseFleetSearch> & { readonly source: string }) | undefined;
 
 	private sorted(issues: readonly IFleetIssue[]): IFleetIssue[] {
 		const activity = (issue: IFleetIssue) => Math.max(issue.updatedAt ?? 0, ...issue.chats.map(chat => chat.updatedAt));
@@ -1374,28 +1697,94 @@ export class AgentFleetIssues extends Disposable {
 		strip.update('done', { value: String(stats.done), sub: localize('voltFleetIssues.stat.before', "{0} the week before", stats.doneBefore) });
 	}
 
-	/** The quick chips, a pill per filter picked, and how many issues are left. */
+	/** A chip per filter in force, and how many issues are left. */
 	private paintChips(shown: number): void {
-		const bar = this.chipBar;
-		bar.setPressed(this.chips);
+		const bar = this.filterBar;
+		this.paintScope();
+		this.paintPlatforms();
 		this.stats.setPressed(this.chips.has('needsYou') ? 'needsYou' : this.chips.has('working') ? 'working' : this.chips.has('hasPr') ? 'inReview' : undefined);
-		bar.setChipHidden('mine', !this.chips.has('mine') && !this.trackers.connections.some(connection => connection.account));
-		// Pressed from the stat strip only; a chip of its own would say what the stat above it says.
-		bar.setChipHidden('working', !this.chips.has('working'));
-		bar.setChipHidden('bugs', !this.chips.has('bugs') && !this.issues.some(issue => issue.labels.some(isBugLabel)));
-		bar.setCount(shown === this.issues.length
+		bar.count.textContent = shown === this.issues.length
 			? shown === 1 ? localize('voltFleetIssues.oneIssue', "1 issue") : localize('voltFleetIssues.count', "{0} issues", shown)
-			: localize('voltFleetIssues.countOf', "{0} of {1} issues", shown, this.issues.length));
-		const pills = this.filterKinds().flatMap(kind => this.filters[kind.id].map(value => ({
-			id: `${kind.id}:${value}`,
-			label: localize('voltFleetIssues.pill', "{0} is {1}", kind.label, kind.options.find(option => option.id === value)?.label ?? this.placeNames.get(value) ?? value),
-			icon: kind.icon,
-			onRemove: () => this.toggleFilter(kind.id, value),
-		})));
-		const signature = JSON.stringify(pills.map(pill => [pill.id, pill.label]));
-		if (signature !== this.pillsShown) {
-			this.pillsShown = signature;
-			bar.setPills(pills);
+			: localize('voltFleetIssues.countOf', "{0} of {1} issues", shown, this.issues.length);
+
+		interface IChip {
+			readonly id: string;
+			readonly icon: ThemeIcon;
+			readonly name: string;
+			/** "is" or "is any of", then the values; none for a one-click filter, whose name says it all. */
+			readonly rule?: { readonly op: string; readonly values: readonly string[]; readonly valueIcon?: ThemeIcon | (() => HTMLElement); readonly kind: FilterKind };
+			readonly remove: () => void;
+		}
+		const chips: IChip[] = [...this.chips].map(chip => ({ id: `chip:${chip}`, icon: chipIcon(chip), name: chipName(chip), remove: () => this.toggleChip(chip) }));
+		for (const kind of this.filterKinds()) {
+			const picked = this.filters[kind.id] ?? [];
+			if (!picked.length) {
+				continue;
+			}
+			const options = picked.map(value => kind.options.find(option => option.id === value));
+			const values = picked.map((value, i) => options[i]?.label ?? this.placeNames.get(value) ?? value);
+			chips.push({
+				id: `kind:${kind.id}`, icon: kind.icon, name: kind.label,
+				rule: {
+					op: values.length > 1 ? localize('voltFleetIssues.chip.isAnyOf', "is any of") : localize('voltFleetIssues.chip.is', "is"),
+					values, kind: kind.id,
+					...(values.length === 1 && options[0]?.icon ? { valueIcon: options[0].icon } : {}),
+				},
+				remove: () => this.setFilters({ [kind.id]: [] }),
+			});
+		}
+		bar.clear.hidden = !chips.length;
+		const signature = JSON.stringify(chips.map(chip => [chip.id, chip.rule?.values]));
+		if (signature === this.pillsShown) {
+			return;
+		}
+		this.pillsShown = signature;
+		this.chipStore.clear();
+		clearNode(bar.chips);
+		const before = this.chipIds;
+		this.chipIds = new Set(chips.map(chip => chip.id));
+		for (const chip of chips) {
+			const el = append(bar.chips, $('span.volt-fleet-filter-chip'));
+			el.classList.toggle('enter', !before.has(chip.id));
+			el.setAttribute('role', 'listitem');
+			const said = chip.rule ? `${chip.name} ${chip.rule.op} ${chip.rule.values.join(', ')}` : chip.name;
+			// The name, the rule and the values are one button: it drops down the values to change them.
+			const main = append(el, $(chip.rule ? 'button.main' : 'span.main')) as HTMLElement;
+			const name = append(main, $('span.name'));
+			name.appendChild(renderIcon(chip.icon));
+			append(name, $('span')).textContent = chip.name;
+			if (chip.rule) {
+				const rule = chip.rule;
+				(main as HTMLButtonElement).type = 'button';
+				main.setAttribute('aria-haspopup', 'menu');
+				main.setAttribute('aria-label', localize('voltFleetIssues.chip.change', "{0}. Change", said));
+				append(main, $('span.sep'));
+				append(main, $('span.op')).textContent = rule.op;
+				append(main, $('span.sep'));
+				const value = append(main, $('span.value'));
+				const icon = rule.valueIcon;
+				if (icon) {
+					value.appendChild(ThemeIcon.isThemeIcon(icon) ? renderIcon(icon) : icon()).classList.add('value-icon');
+				}
+				// Two values read in full; past that, the first and how many more.
+				append(value, $('span.text')).textContent = rule.values.length > 2
+					? localize('voltFleetIssues.chip.more', "{0} +{1}", rule.values[0], rule.values.length - 1)
+					: rule.values.join(', ');
+				setAgentTooltip(main, said);
+				this.chipStore.add(addDisposableListener(main, EventType.CLICK, () => this.showFilterValues(rule.kind, main)));
+			}
+			append(el, $('span.sep'));
+			const remove = append(el, $('button.remove')) as HTMLButtonElement;
+			remove.type = 'button';
+			remove.setAttribute('aria-label', localize('voltFleetIssues.chip.remove', "Remove filter: {0}", said));
+			remove.appendChild(renderIcon(Codicon.close));
+			setAgentTooltip(remove, localize('voltFleetIssues.chip.removeTip', "Remove filter"));
+			this.chipStore.add(addDisposableListener(remove, EventType.CLICK, () => {
+				chip.remove();
+				// The keyboard stays in the row: on the Filter button once the chips are gone.
+				// eslint-disable-next-line eslint-js/no-restricted-syntax -- the next chip's remove button, drawn by the chip renderer
+				(bar.chips.querySelector<HTMLElement>('.volt-fleet-filter-chip .remove') ?? bar.filterButton).focus();
+			}));
 		}
 	}
 
@@ -1403,6 +1792,7 @@ export class AgentFleetIssues extends Disposable {
 		if (!clockOnly) {
 			this.indexMachines();
 			this.all = this.collect();
+			this.facetsCache = undefined;
 			const now = Date.now();
 			// Done shows for a week, or while a chat on it still moves: the tab is about what is going on.
 			this.issues = this.all.filter(issue => isFleetIssueListed(issue, now) || issue.chats.some(chat => now - chat.updatedAt < FLEET_DONE_WINDOW_MS));
@@ -1505,8 +1895,7 @@ export class AgentFleetIssues extends Disposable {
 		if (!shown.length) {
 			return [];
 		}
-		const { places, labels, assignees, priorities } = this.filters;
-		const open = !this.filter.trim() && !this.chips.size && !(places.length + labels.length + assignees.length + priorities.length);
+		const open = !this.filter.trim() && !this.chips.size && !Object.entries(this.filters).some(([kind, values]) => kind !== 'trackers' && values.length);
 		switch (this.prefs.groupBy) {
 			case 'status': {
 				const known = open ? [...this.containers().values()].flatMap(({ connectionId, containerId }) => this.trackers.knownContainerMeta(connectionId, containerId)?.statuses ?? []) : [];
@@ -1517,7 +1906,7 @@ export class AgentFleetIssues extends Disposable {
 				}));
 			}
 			case 'assignee': {
-				const { trackers } = this.filters;
+				const trackers = this.filters.trackers ?? [];
 				const people = open ? this.trackers.connections.flatMap(connection => connection.account && (!trackers.length || trackers.includes(connection.id)) ? [connection.account] : []) : [];
 				return groupRowsByAssignee(shown, people).map(({ id, name, option, issues }): IShownGroup => ({
 					id, name, issues, mark: { person: option?.name }, drop: { field: 'assignee', option },
@@ -1598,7 +1987,7 @@ export class AgentFleetIssues extends Disposable {
 	private rowSignature(issue: IFleetIssue, now: number): string {
 		return JSON.stringify([
 			issue.title, issue.label, issue.stateName, issue.workflow, issueNow(issue, now), issueMeta(issue, now), issue.assignees, rowDate(issue.updatedAt, now),
-			issue.tracker?.priority, issueLabels(issue), issuePlace(issue)?.label, this.actions.offeredStatus(issue)?.name,
+			issue.priority, issueLabels(issue), issuePlace(issue)?.label, this.actions.offeredStatus(issue)?.name,
 		]);
 	}
 
@@ -1606,7 +1995,7 @@ export class AgentFleetIssues extends Disposable {
 	private fitColumns(): void {
 		const shown = this.groups.flatMap(group => group.issues);
 		// Rank 0 is the most urgent: test for a rank, not a truthy one.
-		this.treeHost.classList.toggle('no-priority', !shown.some(issue => issue.tracker?.priority?.rank !== undefined));
+		this.treeHost.classList.toggle('no-priority', !shown.some(issue => issue.priority?.rank !== undefined));
 		this.treeHost.classList.toggle('no-place', new Set(shown.map(issue => issuePlace(issue)?.id)).size <= 1);
 		// Keys are in the UI font, where "WEB-38" is far wider than 6ch: measure them.
 		this.treeHost.style.setProperty('--volt-fi-key-width', `${this.keyWidth(shown.map(issue => issue.label))}px`);
@@ -2000,7 +2389,7 @@ export class AgentFleetIssues extends Disposable {
 		const machine = issue ? this.machineOf(issue) : undefined;
 		const connection = issue ? this.trackers.connectionFor(issue.ref) : undefined;
 		const statuses = issue ? this.statusPills(issue) : undefined;
-		const signature = issue ? JSON.stringify([statuses?.map(status => status.id), issue.key, issue.title, issue.stateName, issue.workflow, issue.assignees, issue.labels, issue.updatedAt, issue.chats.map(chat => [chat.id, chat.status, chat.title, chat.model, chat.worktreeBranch, chat.attention]), issue.pullRequests.map(link => [link.key, link.snapshot?.state, link.snapshot?.checks.state, link.snapshot?.title, link.snapshot?.autoMerge]), issue.tracker?.priority?.id, this.pickedStep, [machine?.id, machine?.state], [connection?.health, connection?.problem, connection?.account?.login], Math.floor(now / CLOCK_MS)]) : '';
+		const signature = issue ? JSON.stringify([statuses?.map(status => status.id), issue.key, issue.title, issue.stateName, issue.workflow, issue.assignees, issue.labels, issue.updatedAt, issue.chats.map(chat => [chat.id, chat.status, chat.title, chat.model, chat.worktreeBranch, chat.attention]), issue.pullRequests.map(link => [link.key, link.snapshot?.state, link.snapshot?.checks.state, link.snapshot?.title, link.snapshot?.autoMerge]), issue.priority?.id, this.pickedStep, [machine?.id, machine?.state], [connection?.health, connection?.problem, connection?.account?.login], Math.floor(now / CLOCK_MS)]) : '';
 		if (signature === this.detailShown) {
 			return;
 		}
@@ -2057,6 +2446,12 @@ export class AgentFleetIssues extends Disposable {
 		});
 		scroll.appendChild(this.detailBody.element);
 		this.detailBody.show(issue);
+		// What it is part of, and its sub-issues (or an epic's issues), each one a click from an agent.
+		scroll.appendChild(this.detailChildren.element);
+		this.detailChildren.show(issue);
+		this.detailChildren.layout();
+		// The issue above, its agents and pull requests below: a rule across the whole panel.
+		append(scroll, $('.volt-fleet-issue-divider')).setAttribute('role', 'separator');
 		scroll.appendChild(this.detailWork.element);
 		this.detailWork.show(issue);
 		this.detailWork.layout();
@@ -2223,6 +2618,30 @@ export class AgentFleetIssues extends Disposable {
 		return this.tree.getSelection().flatMap(row => row?.kind === 'issue' ? [row.issue] : []);
 	}
 
+	/**
+	 * Where a field's picker drops down when a key opens it: the field in the side panel when it shows,
+	 * else the focused row (its cell in the table). Nothing on the issue page, which has its own fields.
+	 */
+	private fieldAnchor(field: 'status' | 'priority' | 'assignee' | 'labels'): HTMLElement | undefined {
+		if (this.page.visible) {
+			return undefined;
+		}
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the focused row and its cells are drawn by the list widgets
+		const inPanel = this.detail.offsetWidth > 0 ? this.detail.querySelector<HTMLElement>(`.volt-fleet-issue-prop-button[data-prop="${field}"]`) : null;
+		if (inPanel) {
+			return inPanel;
+		}
+		if (this.view === 'table') {
+			// eslint-disable-next-line eslint-js/no-restricted-syntax -- the list widget's focused row
+			const row = this.table.element.querySelector<HTMLElement>('.monaco-list-row.focused');
+			// eslint-disable-next-line eslint-js/no-restricted-syntax -- the cell the table renderer drew
+			return row?.querySelector<HTMLElement>(`.volt-fit-cell.col-${field}`) ?? row ?? undefined;
+		}
+		const host = this.view === 'board' ? this.boardHost : this.treeHost;
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the list widget's focused row
+		return host.querySelector<HTMLElement>('.monaco-list-row.focused') ?? undefined;
+	}
+
 	/** What a key or command acts on: the selection when the focused issue is part of it, else the focused issue. */
 	private targets(): IFleetIssue[] {
 		const focused = this.focusedIssue();
@@ -2298,6 +2717,11 @@ export class AgentFleetIssues extends Disposable {
 			case 'k': return run(() => this.runCommand('previous'));
 			case ' ': return run(() => this.runCommand('details'));
 			case '/': return run(() => this.runCommand('filter'));
+			case 'f':
+				if (this.page.visible) {
+					return;
+				}
+				return run(() => this.showFilterMenu(this.filterBar.filterButton));
 			case 'c': return run(() => this.runCommand('create'));
 			case '?':
 				return run(() => this.showShortcuts(this.page.visible ? this.root : this.keysButton));
@@ -2328,11 +2752,11 @@ export class AgentFleetIssues extends Disposable {
 	runCommand(command: FleetIssueCommand): void {
 		const targets = this.targets();
 		switch (command) {
-			case 'status': void this.actions.pickStatus(targets); break;
-			case 'priority': void this.actions.pickPriority(targets); break;
-			case 'assignee': void this.actions.pickAssignee(targets); break;
+			case 'status': void this.actions.pickStatus(targets, this.fieldAnchor('status')); break;
+			case 'priority': void this.actions.pickPriority(targets, this.fieldAnchor('priority')); break;
+			case 'assignee': void this.actions.pickAssignee(targets, this.fieldAnchor('assignee')); break;
 			case 'assignToMe': this.actions.assignToMe(targets); break;
-			case 'labels': void this.actions.pickLabels(targets); break;
+			case 'labels': void this.actions.pickLabels(targets, this.fieldAnchor('labels')); break;
 			case 'primary': void this.actions.runPrimary(targets); break;
 			case 'open': {
 				const issue = this.focusedIssue();

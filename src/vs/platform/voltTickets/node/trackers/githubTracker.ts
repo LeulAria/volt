@@ -239,6 +239,7 @@ export class GithubTracker implements ITrackerAdapter {
 			connectionId: session.connectionId,
 			status: state,
 			assigneeUsers: list(issue.assignees).map(user).filter(item => !!item),
+			creator: user(issue.user),
 			labelItems,
 			container: { id: repo, name: repo.slice(repo.indexOf('/') + 1), key: repo },
 			groupings,
@@ -531,6 +532,11 @@ export class GithubTracker implements ITrackerAdapter {
 		const number = text(answer.number);
 		if (!number) {
 			throw new VoltTicketError('failed', 'GitHub did not answer with the new issue.');
+		}
+		if (draft.parent) {
+			// GitHub's sub-issues: the parent (by number) adopts the child by its database id.
+			const parentNumber = draft.parent.label.replace(/^#/, '');
+			await session.request({ method: 'POST', url: `/repos/${repo}/issues/${parentNumber}/sub_issues`, body: { sub_issue_id: Number(answer.id) } });
 		}
 		// Without push access GitHub drops the milestone, labels and assignees here too. The issue exists
 		// all the same, so it is answered as it is rather than as a failure.

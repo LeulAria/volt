@@ -90,7 +90,7 @@ import { attachRailBadge } from './agentRailBadges.js';
 import { AgentIconColumn } from './agentIconColumn.js';
 import { IAgentInboxService } from './agentInboxService.js';
 import { IAgentInboxEntry, keepsInboxRow, nextNeedsYouChat } from '../../common/agentInbox.js';
-import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
+import { AgentFleetPageInput, OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { emptyVoltSlotPlacement, IVoltSlotService, VoltSlotPlacement } from '../../../voltCustomize/common/voltSlots.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { SEARCH_AGENT_CHATS_COMMAND_ID } from '../search/agentChatSearchService.js';
@@ -204,7 +204,7 @@ import { orderPullRequestLinks, renderPullRequestList } from '../pullRequests/ag
 import { IAgentRunGroupService } from '../../../../services/voltRuntime/common/runGroups/runGroups.js';
 import { runBadgeKind, runGroupBadge, runGroupSummary, runStatusLabel } from '../runGroups/agentRunGroupLabels.js';
 import { ARCHIVE_RUN_GROUP_COMMAND_ID, OPEN_RUN_GROUP_COMMAND_ID } from '../runGroups/agentRunGroupCommands.js';
-import { OPEN_CHAT_TICKET_PAGE_COMMAND_ID } from '../tickets/agentTicketPageInput.js';
+import { AgentTicketPageInput, OPEN_CHAT_TICKET_PAGE_COMMAND_ID } from '../tickets/agentTicketPageInput.js';
 import { AGENT_HOME_WORKING_SECTION_SETTING } from '../../common/agentHomeSettings.js';
 import { lifecycleUndoLabel } from '../../common/agentLifecycleUndo.js';
 import { AGENT_LIFECYCLE_UNDO_COMMAND_ID, IAgentThreadLifecycleService } from './agentThreadLifecycle.js';
@@ -3609,7 +3609,16 @@ export class AgentHomePane extends Disposable {
 			}
 			case 'volt.pullRequestsPage': return this.sectionItem(footer('pullRequests'), 'pullRequests');
 			case 'volt.automations': return this.sectionItem(footer('automations'), 'automations');
-			case 'volt.fleet': return footer('fleet');
+			case 'volt.fleet': {
+				// Fleet is a page, not a place in the sidebar: its icon is lit while that page is on screen.
+				const item = footer('fleet');
+				return {
+					...item, wire: (button: HTMLButtonElement, store: DisposableStore) => {
+						item.wire(button, store);
+						this.followFleetPage(store, () => lightActivityButton(button, this.onFleetPage));
+					},
+				};
+			}
 			case 'volt.explorer': return filesView('explorer');
 			case 'volt.search': return filesView('search');
 			case 'volt.sourceControl': return filesView('scm');
@@ -3814,20 +3823,32 @@ export class AgentHomePane extends Disposable {
 		}
 	}
 
-	/** Lights an activity bar button while the sidebar shows its section. */
+	/**
+	 * Lights an activity bar button while the sidebar shows its section. Not while Fleet is on screen:
+	 * Fleet's icon is the one lit then (the sidebar folds away beside it).
+	 */
 	private syncSectionButton(button: HTMLButtonElement, store: DisposableStore, sections: AgentHomeSections, section: AgentHomeSection): void {
-		const sync = () => {
-			const active = sections.section === section;
-			button.classList.toggle('active', active);
-			// The place the sidebar is at, not a switch: aria-current alone, never with aria-pressed.
-			if (active) {
-				button.setAttribute('aria-current', 'page');
-			} else {
-				button.removeAttribute('aria-current');
-			}
-		};
+		const sync = () => lightActivityButton(button, sections.section === section && !this.onFleetPage);
 		store.add(sections.onDidChange(sync));
-		sync();
+		this.followFleetPage(store, sync);
+	}
+
+	/** Fleet's page, or the ticket page in full (Fleet's Issues tab opens it), is the page on screen. */
+	private get onFleetPage(): boolean {
+		const active = this.editorService.activeEditor;
+		return active instanceof AgentFleetPageInput || (active instanceof AgentTicketPageInput && !active.target?.detailOnly);
+	}
+
+	/** Runs `sync` now and whenever {@link onFleetPage} may change, the ticket page switching in place included. */
+	private followFleetPage(store: DisposableStore, sync: () => void): void {
+		const ticketTarget = store.add(new MutableDisposable());
+		const follow = () => {
+			const active = this.editorService.activeEditor;
+			ticketTarget.value = active instanceof AgentTicketPageInput ? active.onDidChangeTarget(sync) : undefined;
+			sync();
+		};
+		store.add(this.editorService.onDidActiveEditorChange(follow));
+		follow();
 	}
 
 	/** A files sidebar view as a button (the activity bar's own items): lit while the sidebar shows it. */
@@ -7051,6 +7072,16 @@ function focusedAgentRow(): { readonly pane: AgentHomePane; readonly session: IA
 
 /** In an agent list's rows, not typing in a field (a row's rename box, the search). */
 const agentRowShortcutWhen = ContextKeyExpr.and(AgentHomeListFocusContext, InputFocusedContext.negate());
+
+/** Lights an activity bar button for the place the window is at: aria-current alone, never with aria-pressed. */
+function lightActivityButton(button: HTMLButtonElement, active: boolean): void {
+	button.classList.toggle('active', active);
+	if (active) {
+		button.setAttribute('aria-current', 'page');
+	} else {
+		button.removeAttribute('aria-current');
+	}
+}
 
 /** Opens the agent list on one of its places (Inbox, Library). */
 async function showAgentPlace(accessor: ServicesAccessor, section: AgentHomeSection): Promise<void> {
