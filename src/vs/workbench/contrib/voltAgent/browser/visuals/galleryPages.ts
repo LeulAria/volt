@@ -46,6 +46,13 @@ export interface IMockupShared {
 }
 
 export interface IMockupStrings {
+	readonly grid: string;
+	readonly compare: string;
+	readonly focus: string;
+	/** Exchanges the two compared options. */
+	readonly swap: string;
+	readonly theme: string;
+	readonly size: string;
 	readonly light: string;
 	readonly dark: string;
 	readonly both: string;
@@ -66,7 +73,7 @@ export interface IMockupStrings {
 	readonly notesPlaceholder: string;
 	/** "{0} selected" */
 	readonly selectedCount: string;
-	/** "Combine {0}" */
+	/** "Combine {0}": a count, or the compared pair ("A + B") */
 	readonly combineCount: string;
 	readonly clear: string;
 	/** "I choose option {0} "{1}" from "{2}"." */
@@ -158,7 +165,6 @@ const BASE_CSS = `
 .vg *,.vg *::before,.vg *::after{box-sizing:border-box}
 .vg [hidden]{display:none!important}
 .vg-head{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding:2px 14px 0}
-.mk-detail>.vg-bar{padding:0 14px}
 .vg-heading{min-width:0;flex:1 1 240px}
 .vg-title{margin:0;font-size:14.5px;font-weight:600;letter-spacing:-.01em;line-height:1.3}
 .vg-sub{margin:3px 0 0;color:var(--muted-foreground);font-size:12.5px}
@@ -183,8 +189,6 @@ const BASE_CSS = `
 .vg-card:hover{border-color:color-mix(in srgb,var(--ring) 45%,var(--border))}
 .vg-card.selected{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring)}
 .vg-card.chosen{border-color:var(--success);box-shadow:0 0 0 1px var(--success)}
-.vg-chip{flex:none;font-size:10.5px;font-weight:600;line-height:16px;padding:0 7px;border-radius:99px;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);white-space:nowrap}
-.vg-chip.good{background:color-mix(in srgb,var(--success) 16%,transparent);color:var(--success)}
 .vg-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .vg-bar-title{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 160px;font-weight:600}
 .vg-bar-title .vg-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -194,49 +198,136 @@ const BASE_CSS = `
 @media (prefers-reduced-motion:reduce){.vg-skeleton{animation:none}.vg *{transition:none!important}}
 `;
 
-const MOCKUPS_CSS = `
-.mk-stage{position:relative;padding:14px;background:color-mix(in srgb,var(--foreground) 4%,transparent)}
-.mk-panes{display:flex;gap:10px;justify-content:center;align-items:flex-start;width:100%}
-.mk-pane{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:6px}
-.mk-pane[data-kind="phone"]{max-width:var(--mk-phone,220px)}
-.mk-pane[data-kind="tablet"]{max-width:var(--mk-tablet,360px)}
-.mk-device{position:relative;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--border),0 10px 28px -12px rgba(0,0,0,.35)}
+/**
+ * Volt's own button, dropdown and menu for a gallery page. A page runs in a webview, where the
+ * workbench's stylesheets and widgets do not reach: these are the rules of media/voltButton.css,
+ * ui/dropdown/voltDropdown.css and the Volt menu, under the same class names. Change them together.
+ */
+const CONTROLS_CSS = `
+.volt-button{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-width:0;min-height:0;height:26px;margin:0;padding:0 10px;border:1px solid color-mix(in srgb,var(--vscode-foreground) 10%,transparent);border-radius:6px;background:color-mix(in srgb,var(--vscode-foreground) 8%,transparent);color:var(--vscode-foreground);font:500 12px/1 var(--font-sans);white-space:nowrap;cursor:pointer;transition:background-color .12s ease,border-color .12s ease,color .12s ease}
+.volt-button:hover{border-color:color-mix(in srgb,var(--vscode-foreground) 16%,transparent);background:color-mix(in srgb,var(--vscode-foreground) 13%,transparent)}
+.volt-button:active{transform:none;background:color-mix(in srgb,var(--vscode-foreground) 17%,transparent)}
+.volt-button.volt-button-primary{color:var(--vscode-button-foreground);border-color:var(--vscode-button-border,transparent);background:var(--vscode-button-background)}
+.volt-button.volt-button-primary:hover{background:var(--vscode-button-hoverBackground,var(--vscode-button-background))}
+.volt-button.volt-button-outline{height:24px;padding:0 9px 0 7px;gap:5px;border-color:color-mix(in srgb,var(--vscode-foreground) 22%,transparent);border-radius:4px;background:transparent;font-weight:400}
+.volt-button.volt-button-outline:hover{border-color:color-mix(in srgb,var(--vscode-foreground) 32%,transparent);background:var(--vscode-toolbar-hoverBackground,var(--muted))}
+.volt-button.volt-button-ghost{border-color:transparent;background:transparent;color:var(--vscode-descriptionForeground)}
+.volt-button.volt-button-ghost:hover{color:var(--vscode-foreground);background:var(--vscode-toolbar-hoverBackground,var(--muted))}
+.volt-button:disabled{opacity:.45;cursor:default;pointer-events:none}
+.volt-action{appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;width:22px;height:22px;min-height:0;margin:0;padding:3px;border:0;border-radius:5px;background:transparent;color:var(--vscode-icon-foreground,var(--vscode-foreground));cursor:pointer}
+.volt-action:hover{background:var(--vscode-toolbar-hoverBackground,var(--muted))}
+.volt-action:active{transform:none;background:var(--vscode-toolbar-activeBackground,var(--muted))}
+.volt-action:disabled{opacity:.4;cursor:default;pointer-events:none}
+.volt-dropdown{appearance:none;display:inline-flex;align-items:center;gap:6px;height:24px;min-height:0;max-width:100%;min-width:0;box-sizing:border-box;margin:0;padding:0 5px 0 9px;border:0;border-radius:999px;background:color-mix(in srgb,var(--vscode-foreground) 6%,transparent);color:color-mix(in srgb,var(--vscode-foreground) 85%,transparent);font:400 12px/1 var(--font-sans);white-space:nowrap;cursor:pointer;transition:background-color .12s ease,color .12s ease}
+.volt-dropdown:hover,.volt-dropdown[aria-expanded=true]{color:var(--vscode-foreground);background:color-mix(in srgb,var(--vscode-foreground) 11%,transparent)}
+.volt-dropdown:active{transform:none}
+.volt-dropdown-label{min-width:0;overflow:hidden;text-overflow:ellipsis;line-height:16px}
+.volt-dropdown .vg-i{opacity:.85}.volt-dropdown .volt-dropdown-chevron{opacity:.6}
+:is(.volt-button,.volt-action,.volt-dropdown):focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
+.volt-menu{position:fixed;z-index:10;box-sizing:border-box;overflow:hidden auto;border-radius:8px;outline:none;background:var(--vscode-editor-background);color:var(--vscode-menu-foreground,var(--vscode-foreground));font:400 13px/normal var(--font-sans);box-shadow:0 0 0 1px var(--vscode-widget-border,color-mix(in srgb,var(--vscode-foreground) 10%,transparent)),0 2px 8px var(--vscode-widget-shadow,rgba(0,0,0,.36));-webkit-user-select:none;user-select:none}
+.volt-menu-row{display:flex;align-items:center;gap:8px;height:30px;padding:0 10px;box-sizing:border-box;cursor:pointer;white-space:nowrap;outline:none}
+.volt-menu-row:focus{background:var(--vscode-menu-selectionBackground,var(--vscode-list-hoverBackground,var(--muted)));color:var(--vscode-menu-selectionForeground,var(--vscode-foreground))}
+.volt-menu-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.volt-menu .vg-i{display:inline-flex;flex:none;width:14px;height:14px}.volt-menu svg{width:14px;height:14px}
+`;
+
+/** Laid out like VS Code's diff editor: one editor surface, a title bar, and flat panes split by hairlines. */
+const MOCKUPS_CSS = `${CONTROLS_CSS}
+.vg.mk-gallery{--mk-line:var(--vscode-editorGroup-border,var(--border));gap:10px;container-type:inline-size}
+.mk-gallery .vg-head{flex-direction:column;align-items:stretch;gap:2px;padding:0}
+.mk-gallery .vg-sub{margin:0;overflow-wrap:anywhere}
+.mk-gallery svg{display:block}
+.mk-frame{overflow:hidden;border:1px solid var(--mk-line);border-radius:8px;background:var(--vscode-editor-background,var(--background))}
+.mk-bar{display:flex;align-items:center;gap:4px;min-height:35px;padding:5px 8px;border-bottom:1px solid var(--mk-line);background:var(--vscode-editorGroupHeader-tabsBackground,transparent)}
+.mk-tabs{display:flex;gap:2px;margin-right:auto}
+.mk-tab{appearance:none;display:inline-flex;align-items:center;gap:6px;height:24px;min-height:0;margin:0;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--vscode-panelTitle-inactiveForeground,var(--muted-foreground));font:400 12px/1 var(--font-sans);cursor:pointer}
+.mk-tab:hover{color:var(--vscode-panelTitle-activeForeground,var(--foreground))}
+.mk-tab:active{transform:none}
+.mk-tab[aria-pressed=true]{color:var(--vscode-panelTitle-activeForeground,var(--foreground));background:var(--vscode-list-inactiveSelectionBackground,var(--muted))}
+.mk-tab:hover:not([aria-pressed=true]){background:var(--vscode-toolbar-hoverBackground,transparent)}
+.mk-sep{flex:none;width:1px;height:16px;margin:0 4px;background:var(--mk-line)}
+.mk-gallery :is(.mk-tab,input,[tabindex]):focus-visible{outline:1px solid var(--ring);outline-offset:1px}
+.mk-frame .vg-grid{gap:0;align-items:stretch;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--vg-min)),1fr))}
+.mk-card{position:relative;display:flex;flex-direction:column;min-width:0;margin:0 -1px -1px 0;border:0 solid var(--mk-line);border-width:0 1px 1px 0}
+.mk-stage{position:relative;flex:1;display:grid;place-items:center;grid-template-columns:minmax(0,1fr);padding:16px}
+.mk-panes{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:flex-start;width:100%}
+.mk-pane{flex:1 1 min(100%,230px);min-width:0;display:flex;flex-direction:column;gap:6px}
+.mk-pane[data-kind="phone"]{flex-basis:90px;max-width:220px}
+.mk-pane[data-kind="tablet"]{flex-basis:130px;max-width:360px}
+.mk-device{position:relative;overflow:hidden;background:#fff;box-shadow:0 0 0 1px var(--mk-line)}
 .mk-device[data-scheme="dark"]{background:#121212}
 .mk-device.phone{border-radius:12% / 5.6%}
 .mk-device.tablet{border-radius:6% / 4.2%}
-.mk-device.desktop,.mk-device.component{border-radius:9px}
-.mk-chrome{display:flex;align-items:center;gap:5px;height:20px;padding:0 9px;background:color-mix(in srgb,var(--foreground) 8%,var(--background));border-bottom:1px solid var(--border)}
-.mk-chrome i{width:7px;height:7px;border-radius:50%;background:color-mix(in srgb,var(--foreground) 24%,transparent)}
+.mk-device:is(.desktop,.component){border-radius:6px}
+.mk-chrome{display:flex;align-items:center;gap:5px;height:18px;padding:0 8px;background:var(--vscode-editorGroupHeader-tabsBackground,var(--muted));border-bottom:1px solid var(--mk-line)}
+.mk-chrome i{width:6px;height:6px;border-radius:50%;background:color-mix(in srgb,var(--foreground) 22%,transparent)}
 .mk-screen{position:relative;overflow:hidden;width:100%}
 .mk-screen iframe{position:absolute;left:0;top:0;border:0;margin:0;transform-origin:0 0;display:block;background:transparent;pointer-events:none}
 .mk-detail .mk-screen iframe{pointer-events:auto}
 .mk-pane-label{display:inline-flex;align-items:center;justify-content:center;gap:4px;font-size:11px;color:var(--muted-foreground)}
-.mk-open{position:absolute;inset:0;border:0;margin:0;padding:0;background:transparent;cursor:zoom-in;display:flex;align-items:flex-end;justify-content:flex-end}
-.mk-open>span{margin:10px;display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:7px;font-size:11.5px;font-weight:500;background:var(--popover);color:var(--popover-foreground);box-shadow:0 0 0 1px var(--border),0 6px 16px rgba(0,0,0,.2);opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
-.vg-card:hover .mk-open>span,.mk-open:focus-visible>span{opacity:1;transform:none}
-.mk-card{height:100%}
-.mk-meta{flex:1;display:flex;flex-direction:column;gap:6px;padding:10px 12px 12px;border-top:1px solid var(--border)}
-.mk-row{display:flex;align-items:center;gap:8px;min-width:0}
-.mk-letter{flex:none;width:20px;height:20px;border-radius:6px;display:inline-grid;place-items:center;font-size:11px;font-weight:700;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
-.vg-card.chosen .mk-letter{background:var(--success);color:var(--background)}
-.mk-label{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mk-pick{margin-left:auto;display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted-foreground);cursor:pointer;white-space:nowrap}
-.mk-pick input{appearance:none;-webkit-appearance:none;margin:0;width:14px;height:14px;flex:none;border:1px solid color-mix(in srgb,var(--foreground) 35%,transparent);border-radius:4px;background:var(--input);cursor:pointer;display:inline-grid;place-items:center;transition:background .12s,border-color .12s}
-.mk-pick input:checked{background:var(--ring);border-color:var(--ring)}
-.mk-pick input:checked::after{content:"";width:4px;height:7px;margin-top:-2px;border:solid var(--primary-foreground);border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
-.mk-pick:hover input{border-color:var(--ring)}
-.mk-note{margin:0;color:var(--muted-foreground);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;-webkit-user-select:text;user-select:text}
-.mk-actions{display:flex;gap:6px;margin-top:auto;padding-top:2px}
-.mk-tray{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 8px 7px 14px;border-radius:10px;background:var(--popover);color:var(--popover-foreground);box-shadow:0 0 0 1px var(--border),0 10px 30px -14px rgba(0,0,0,.4)}
-.mk-tray .vg-bar{flex-wrap:nowrap}
-.mk-detail{display:flex;flex-direction:column;gap:10px;outline:none}
-.mk-detail .mk-stage{border:1px solid var(--border);border-radius:12px;padding:18px}
-.mk-detail .mk-pane[data-kind="phone"],.mk-detail .mk-pane[data-kind="tablet"]{max-width:none}
-.mk-detail .mk-note{-webkit-line-clamp:unset}
-.mk-foot{display:flex;gap:8px;align-items:center}
-.mk-notes{flex:1;min-width:0;font:inherit;font-size:12.5px;color:var(--foreground);background:var(--input);border:1px solid var(--border);border-radius:6px;padding:4px 9px;line-height:18px;-webkit-user-select:text;user-select:text}
-.mk-notes::placeholder{color:var(--muted-foreground)}
-.mk-notes:focus{outline:none;border-color:var(--ring)}
+.mk-pane-label .vg-i,.mk-pane-label svg{width:12px;height:12px}
+.mk-open{appearance:none;position:absolute;inset:0;min-height:0;margin:0;padding:8px;border:0;border-radius:0;background:transparent;cursor:zoom-in;display:flex;align-items:flex-start;justify-content:flex-end}
+.mk-open:is(:hover,:active){background:transparent;transform:none}
+.mk-gallery .mk-open:focus-visible{outline:1px solid var(--ring);outline-offset:-1px}
+.mk-open>span{display:inline-flex;padding:3px;border-radius:5px;background:var(--popover);color:var(--vscode-icon-foreground,var(--foreground));box-shadow:0 0 0 1px var(--mk-line);opacity:0;transition:opacity .12s}
+.mk-open:is(:hover,:focus-visible)>span{opacity:1}
+.mk-meta{padding:9px 12px 10px;border-top:1px solid var(--mk-line)}
+.mk-row,.mk-pick,.mk-actions{display:flex;align-items:center;gap:8px;min-width:0}
+.mk-pick{position:relative;flex:1}
+label.mk-pick{cursor:pointer}
+.mk-pick input{position:absolute;left:0;width:16px;height:16px;min-height:0;margin:0;padding:0;opacity:0;cursor:pointer}
+.mk-check{flex:none;display:grid;place-items:center;box-sizing:border-box;width:16px;height:16px;border:1px solid var(--vscode-checkbox-border,color-mix(in srgb,var(--foreground) 30%,transparent));border-radius:3px;background:var(--vscode-checkbox-background,transparent);color:transparent}
+.mk-check .vg-i,.mk-check svg{width:12px;height:12px}
+.mk-pick:hover .mk-check{border-color:color-mix(in srgb,var(--foreground) 50%,transparent)}
+.mk-pick input:checked+.mk-check{border-color:transparent;background:var(--primary);color:var(--primary-foreground)}
+.mk-pick input:focus-visible+.mk-check{outline:1px solid var(--ring);outline-offset:1px}
+.mk-letter{flex:none;color:var(--muted-foreground);font-size:12px;font-variant-numeric:tabular-nums}
+.mk-label{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-recommended{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--muted-foreground);font-size:12px}
+.mk-recommended .vg-i,.mk-recommended svg{width:12px;height:12px}
+.mk-recommended .vg-i{color:var(--accent)}
+:is(.mk-pick,.volt-menu) .mk-caption{display:none}
+.mk-note{margin:0;color:var(--muted-foreground);font-size:12px;line-height:17px;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.mk-meta .mk-note{margin-top:4px}
+.mk-actions{gap:4px;margin-left:auto}
+.volt-button.mk-chosen:disabled{opacity:1;border-color:transparent;background:transparent;color:var(--success)}
+.mk-card.selected .mk-meta{background:var(--vscode-list-inactiveSelectionBackground,var(--muted))}
+.mk-side{display:none}
+.mk-frame .mk-pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mk-pair .mk-card{display:grid;grid-row:span 3;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr)}
+.mk-pair .mk-side{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:0 12px 0 8px;border-bottom:1px solid var(--mk-line)}
+.mk-pair .mk-stage{padding:20px 16px;min-height:168px}
+.mk-pair .mk-pane[data-kind="phone"]{max-width:280px}
+.mk-pair .mk-meta{display:flex;align-items:flex-start;gap:12px;background:none}
+.mk-pair .mk-row{display:contents}
+.mk-pair .mk-pick{display:none}
+.mk-pair .mk-note{order:-1;flex:1;margin:4px 0 0}
+.mk-frame .mk-strip{position:relative;display:flex;overflow-x:auto;border-top:1px solid var(--mk-line);scrollbar-width:thin}
+.mk-strip .mk-card{flex:1 0 104px;max-width:180px;position:relative;margin:0;border-width:0 1px 0 0}
+.mk-strip .mk-card.current{background:var(--vscode-list-activeSelectionBackground,var(--muted))}
+.mk-strip .mk-card:hover:not(.current){background:var(--vscode-list-hoverBackground,var(--muted))}
+.mk-strip .mk-meta,.mk-strip .mk-card.selected .mk-meta{padding:0 8px 7px;border:0;background:none;pointer-events:none}
+.mk-strip .mk-pick{gap:6px}
+.mk-strip :is(.mk-label,.mk-letter){font-size:11px}
+.mk-strip :is(.mk-actions,.mk-note,input,.mk-check,.mk-pane-label,.mk-open span,.mk-chrome){display:none}
+.mk-strip .mk-stage{position:static;max-height:80px;overflow:hidden;padding:8px}
+.mk-strip .mk-open{cursor:pointer}
+.mk-tray{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:35px;padding:4px 8px 4px 12px;border-top:1px solid var(--mk-line);background:var(--vscode-editorGroupHeader-tabsBackground,transparent)}
+.mk-tray>div{display:flex;gap:4px}
+.mk-detail{outline:none!important}
+.mk-title{display:flex;align-items:center;gap:8px;min-height:35px;padding:0 8px 0 12px;border-bottom:1px solid var(--mk-line)}
+.mk-title .vg-count{margin-right:auto}
+.mk-title .vg-action-gap{flex:none;width:4px}
+.mk-detail .mk-stage{padding:28px 20px;min-height:220px}
+.mk-detail .mk-pane[data-kind]{max-width:none}
+.mk-foot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid var(--mk-line)}
+.mk-foot .mk-note{flex:1 0 100%}
+.mk-notes{flex:1 1 200px;min-width:0;height:26px;box-sizing:border-box;padding:0 8px;border:1px solid var(--vscode-input-border,var(--border));border-radius:4px;background:var(--input);color:var(--vscode-input-foreground,var(--foreground));font:400 12.5px/1 var(--font-sans);-webkit-user-select:text;user-select:text}
+.mk-notes::placeholder{color:var(--vscode-input-placeholderForeground,var(--muted-foreground))}
+.mk-gallery .mk-notes:focus{outline:1px solid var(--ring);outline-offset:-1px}
+@container (max-width:600px){.mk-tab .vg-i,.mk-pair .mk-side .mk-caption{display:none}}
+@container (max-width:480px){.mk-frame .mk-pair{grid-template-columns:minmax(0,1fr)}.mk-tab{padding:0 6px}.mk-bar{flex-wrap:wrap}.mk-bar :is(.mk-sep,.mk-swap,.volt-button .vg-i,.volt-dropdown-label){display:none}.mk-bar .volt-button{padding:0 8px}.mk-pair .mk-stage{min-height:120px}.mk-pair .mk-side .mk-caption{display:inline}}
+@container (max-width:400px){.mk-bar>.volt-button{display:none}}
 `;
 
 const SCREENS_CSS = `
@@ -343,8 +434,8 @@ interface IGalleryBridge {
 }
 
 /**
- * The mockups gallery: a card per option with its live, scaled frame(s), a light/dark/both switch
- * and a size switch, a detail view with prev/next and notes, Choose / Refine / Combine. Frames are
+ * The mockups gallery: a card per option with its live, scaled frame(s), two compared side by side
+ * (where it starts), all in a grid, or one in a detail view with notes; theme and size dropdowns, Choose / Refine / Combine. Frames are
  * kept per look once loaded (hidden, never moved, so they do not reload when the user flips back).
  */
 export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (shared: IMockupShared, option: IMockupOption, theme: GalleryTheme) => string): void {
@@ -358,23 +449,33 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 	const S = data.strings;
 	const volt = (win as unknown as { volt?: IGalleryBridge }).volt;
 	const options = data.options;
+	root.classList.add('mk-gallery');
+	root.setAttribute('role', 'region');
+	root.setAttribute('aria-label', data.title);
 
+	// Codicons, inlined: the codicon font is not loaded in a webview. The set has no sun or moon.
 	const ICONS: Record<string, string> = {
-		sun: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M3.5 12.5l1-1M11.5 4.5l1-1"/></svg>',
-		moon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M13.2 9.7A5.4 5.4 0 0 1 6.3 2.8a5.5 5.5 0 1 0 6.9 6.9Z"/></svg>',
-		both: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.6"/><path d="M8 2.4a5.6 5.6 0 0 1 0 11.2Z" fill="currentColor" stroke="none"/></svg>',
-		phone: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="4.6" y="1.6" width="6.8" height="12.8" rx="1.6"/><path d="M7.1 12.1h1.8"/></svg>',
-		tablet: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="2.6" y="1.6" width="10.8" height="12.8" rx="1.6"/><path d="M7.1 12.1h1.8"/></svg>',
-		desktop: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><rect x="1.6" y="2.6" width="12.8" height="8.8" rx="1.2"/><path d="M5.6 14h4.8M8 11.4V14"/></svg>',
-		component: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="4" width="12" height="8" rx="2" stroke-dasharray="2.2 1.6"/></svg>',
-		expand: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.6 2.4h4v4M6.4 13.6h-4v-4M13.6 2.4 9.2 6.8M2.4 13.6l4.4-4.4"/></svg>',
-		left: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>',
-		right: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg>',
-		back: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3.4M7.4 4 3.4 8l4 4"/></svg>',
-		check: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.6 6.4 11.8 12.8 4.6"/></svg>',
-		edit: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M10.6 2.6 13.4 5.4 6 12.8H3.2V10z"/></svg>',
-		merge: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.5v3.2c0 1.6 1.3 2.3 4 2.3s4 .7 4 2.3v3.2M12 2.5v3.2c0 .8-.4 1.4-1.2 1.8M5.2 9.5c-.8.4-1.2 1-1.2 1.8v2.2"/></svg>',
-		canvas: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.8" y="2.6" width="12.4" height="10.8" rx="1.6"/><rect x="4" y="5" width="3" height="5.6" rx=".7"/><rect x="9" y="5" width="3" height="5.6" rx=".7"/></svg>',
+		grid: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M1 3.5C1 2.11929 2.11929 1 3.5 1H12.5C13.8807 1 15 2.11929 15 3.5V12.5C15 13.8807 13.8807 15 12.5 15H3.5C2.11929 15 1 13.8807 1 12.5V3.5ZM6 14H10V11L6 11V14ZM5 11H2V12.5C2 13.3284 2.67157 14 3.5 14H5V11ZM6 10L10 10V6L6 6V10ZM5 6H2V10H5V6ZM6 5L10 5V2H6V5ZM5 2H3.5C2.67157 2 2 2.67157 2 3.5V5H5V2ZM14 6H11V10H14V6ZM14 11H11V14H12.5C13.3284 14 14 13.3284 14 12.5V11ZM14 5V3.5C14 2.67157 13.3284 2 12.5 2H11V5H14Z"/></svg>',
+		compare: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M12.5 1H3.5C2.122 1 1 2.122 1 3.5V12.5C1 13.878 2.122 15 3.5 15H12.5C13.878 15 15 13.878 15 12.5V3.5C15 2.122 13.878 1 12.5 1ZM2 12.5V3.5C2 2.673 2.673 2 3.5 2H7.5V14H3.5C2.673 14 2 13.327 2 12.5ZM14 12.5C14 13.327 13.327 14 12.5 14H8.5V2H12.5C13.327 2 14 2.673 14 3.5V12.5Z"/></svg>',
+		focus: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 1C2.34315 1 1 2.34315 1 4V12C1 13.6569 2.34315 15 4 15H12C13.6569 15 15 13.6569 15 12V4C15 2.34315 13.6569 1 12 1H4ZM2 4C2 2.89543 2.89543 2 4 2H12C13.1046 2 14 2.89543 14 4H2ZM2 5H14V12C14 13.1046 13.1046 14 12 14H4C2.89543 14 2 13.1046 2 12V5Z"/></svg>',
+		swap: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M11.3536 1.64645C11.1583 1.45118 10.8417 1.45118 10.6464 1.64645C10.4512 1.84171 10.4512 2.15829 10.6464 2.35355L12.2929 4H2.5C2.22386 4 2 4.22386 2 4.5C2 4.77614 2.22386 5 2.5 5H12.2929L10.6464 6.64645C10.4512 6.84171 10.4512 7.15829 10.6464 7.35355C10.8417 7.54882 11.1583 7.54882 11.3536 7.35355L13.8536 4.85355C14.0488 4.65829 14.0488 4.34171 13.8536 4.14645L11.3536 1.64645ZM5.35355 9.35355C5.54882 9.15829 5.54882 8.84171 5.35355 8.64645C5.15829 8.45118 4.84171 8.45118 4.64645 8.64645L2.14645 11.1464C1.95118 11.3417 1.95118 11.6583 2.14645 11.8536L4.64645 14.3536C4.84171 14.5488 5.15829 14.5488 5.35355 14.3536C5.54882 14.1583 5.54882 13.8417 5.35355 13.6464L3.70711 12H13.5C13.7761 12 14 11.7761 14 11.5C14 11.2239 13.7761 11 13.5 11H3.70711L5.35355 9.35355Z"/></svg>',
+		star: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M15.022 7.25497L12.203 10.003L12.869 13.883C12.917 14.165 12.844 14.438 12.664 14.654C12.479 14.872 12.205 15.001 11.929 15.001C11.775 15.001 11.626 14.963 11.485 14.89L8.00101 13.057L4.51701 14.889C4.13401 15.093 3.62401 14.991 3.34001 14.657C3.15801 14.439 3.08501 14.165 3.13201 13.884L3.79801 10.004L0.979007 7.25597C0.714007 6.99797 0.624007 6.63297 0.737007 6.27997C0.853007 5.92497 1.14001 5.68197 1.50701 5.62797L5.40301 5.06197L7.14501 1.53197C7.47301 0.865971 8.52801 0.865971 8.85601 1.53197L10.598 5.06197L14.494 5.62797C14.862 5.68197 15.149 5.92397 15.264 6.27597C15.378 6.63197 15.286 6.99697 15.022 7.25497Z"/></svg>',
+		both: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.00195C6.61553 1.00195 5.26216 1.4125 4.11101 2.18167C2.95987 2.95084 2.06266 4.04409 1.53285 5.32317C1.00303 6.60225 0.86441 8.00972 1.13451 9.36759C1.4046 10.7255 2.07129 11.9727 3.05026 12.9517C4.02922 13.9307 5.27651 14.5974 6.63437 14.8675C7.99224 15.1375 9.3997 14.9989 10.6788 14.4691C11.9579 13.9393 13.0511 13.0421 13.8203 11.8909C14.5895 10.7398 15 9.38642 15 8.00195C15 6.14544 14.2625 4.36496 12.9498 3.05221C11.637 1.73945 9.85652 1.00195 8 1.00195ZM8 14.002V2.00195C9.5913 2.00195 11.1174 2.63409 12.2426 3.75931C13.3679 4.88453 14 6.41065 14 8.00195C14 9.59325 13.3679 11.1194 12.2426 12.2446C11.1174 13.3698 9.5913 14.002 8 14.002Z"/></svg>',
+		phone: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 12C6.72386 12 6.5 12.2239 6.5 12.5C6.5 12.7761 6.72386 13 7 13H9C9.27614 13 9.5 12.7761 9.5 12.5C9.5 12.2239 9.27614 12 9 12H7ZM5.75 1C4.7835 1 4 1.7835 4 2.75V13.25C4 14.2165 4.7835 15 5.75 15H10.25C11.2165 15 12 14.2165 12 13.25V2.75C12 1.7835 11.2165 1 10.25 1H5.75ZM5 2.75C5 2.33579 5.33579 2 5.75 2H10.25C10.6642 2 11 2.33579 11 2.75V13.25C11 13.6642 10.6642 14 10.25 14H5.75C5.33579 14 5 13.6642 5 13.25V2.75Z"/></svg>',
+		tablet: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M7 12C6.72386 12 6.5 12.2239 6.5 12.5C6.5 12.7761 6.72386 13 7 13H9C9.27614 13 9.5 12.7761 9.5 12.5C9.5 12.2239 9.27614 12 9 12H7ZM5.75 1C4.7835 1 4 1.7835 4 2.75V13.25C4 14.2165 4.7835 15 5.75 15H10.25C11.2165 15 12 14.2165 12 13.25V2.75C12 1.7835 11.2165 1 10.25 1H5.75ZM5 2.75C5 2.33579 5.33579 2 5.75 2H10.25C10.6642 2 11 2.33579 11 2.75V13.25C11 13.6642 10.6642 14 10.25 14H5.75C5.33579 14 5 13.6642 5 13.25V2.75Z"/></svg>',
+		desktop: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M3 1C1.895 1 1 1.895 1 3V10C1 11.105 1.895 12 3 12H5V14H3.5C3.224 14 3 14.224 3 14.5C3 14.776 3.224 15 3.5 15H12.5C12.776 15 13 14.776 13 14.5C13 14.224 12.776 14 12.5 14H11V12H13C14.105 12 15 11.105 15 10V3C15 1.895 14.105 1 13 1H3ZM10 12V14H6V12H10ZM2 3C2 2.448 2.448 2 3 2H13C13.552 2 14 2.448 14 3V10C14 10.552 13.552 11 13 11H3C2.448 11 2 10.552 2 10V3Z"/></svg>',
+		component: '<svg viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M5.5 5C5.22386 5 5 5.22386 5 5.5V10.5C5 10.7761 5.22386 11 5.5 11H10.5C10.7761 11 11 10.7761 11 10.5V5.5C11 5.22386 10.7761 5 10.5 5H5.5ZM4 5.5C4 4.67157 4.67157 4 5.5 4H10.5C11.3284 4 12 4.67157 12 5.5V10.5C12 11.3284 11.3284 12 10.5 12H5.5C4.67157 12 4 11.3284 4 10.5V5.5Z"/></svg>',
+		expand: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M3.75 3C3.33579 3 3 3.33579 3 3.75V5.5C3 5.77614 2.77614 6 2.5 6C2.22386 6 2 5.77614 2 5.5V3.75C2 2.7835 2.7835 2 3.75 2H5.5C5.77614 2 6 2.22386 6 2.5C6 2.77614 5.77614 3 5.5 3H3.75ZM10 2.5C10 2.22386 10.2239 2 10.5 2H12.25C13.2165 2 14 2.7835 14 3.75V5.5C14 5.77614 13.7761 6 13.5 6C13.2239 6 13 5.77614 13 5.5V3.75C13 3.33579 12.6642 3 12.25 3H10.5C10.2239 3 10 2.77614 10 2.5ZM2.5 10C2.77614 10 3 10.2239 3 10.5V12.25C3 12.6642 3.33579 13 3.75 13H5.5C5.77614 13 6 13.2239 6 13.5C6 13.7761 5.77614 14 5.5 14H3.75C2.7835 14 2 13.2165 2 12.25V10.5C2 10.2239 2.22386 10 2.5 10ZM13.5 10C13.7761 10 14 10.2239 14 10.5V12.25C14 13.2165 13.2165 14 12.25 14H10.5C10.2239 14 10 13.7761 10 13.5C10 13.2239 10.2239 13 10.5 13H12.25C12.6642 13 13 12.6642 13 12.25V10.5C13 10.2239 13.2239 10 13.5 10Z"/></svg>',
+		left: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.14601 3.14623L4.64601 7.64623C4.45101 7.84123 4.45101 8.15823 4.64601 8.35323L9.14601 12.8532C9.34101 13.0482 9.65801 13.0482 9.85301 12.8532C10.048 12.6582 10.048 12.3412 9.85301 12.1462L5.70701 8.00023L9.85301 3.85423C10.048 3.65923 10.048 3.34223 9.85301 3.14723C9.65801 2.95223 9.34101 2.95223 9.14601 3.14723V3.14623Z"/></svg>',
+		right: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M6.14601 3.14579C5.95101 3.34079 5.95101 3.65779 6.14601 3.85279L10.292 7.99879L6.14601 12.1448C5.95101 12.3398 5.95101 12.6568 6.14601 12.8518C6.34101 13.0468 6.65801 13.0468 6.85301 12.8518L11.353 8.35179C11.548 8.15679 11.548 7.83979 11.353 7.64478L6.85301 3.14479C6.65801 2.94979 6.34101 2.95079 6.14601 3.14579Z"/></svg>',
+		down: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z"/></svg>',
+		back: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.5 8.00023H3.70701L7.85301 3.85423C8.04801 3.65923 8.04801 3.34223 7.85301 3.14723C7.65801 2.95223 7.34101 2.95223 7.14601 3.14723L2.14601 8.14723C1.95101 8.34223 1.95101 8.65923 2.14601 8.85423L7.14601 13.8542C7.24401 13.9522 7.37201 14.0002 7.50001 14.0002C7.62801 14.0002 7.75601 13.9512 7.85401 13.8542C8.04901 13.6592 8.04901 13.3422 7.85401 13.1472L3.70801 9.00123H13.501C13.777 9.00123 14.001 8.77723 14.001 8.50123C14.001 8.22523 13.777 8.00123 13.501 8.00123L13.5 8.00023Z"/></svg>',
+		check: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M13.6572 3.13573C13.8583 2.9465 14.175 2.95614 14.3643 3.15722C14.5535 3.35831 14.5438 3.675 14.3428 3.86425L5.84277 11.8642C5.64597 12.0494 5.33756 12.0446 5.14648 11.8535L1.64648 8.35351C1.45121 8.15824 1.45121 7.84174 1.64648 7.64647C1.84174 7.45121 2.15825 7.45121 2.35351 7.64647L5.50976 10.8027L13.6572 3.13573Z"/></svg>',
+		edit: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M14.236 1.76386C13.2123 0.740172 11.5525 0.740171 10.5289 1.76386L2.65722 9.63549C2.28304 10.0097 2.01623 10.4775 1.88467 10.99L1.01571 14.3755C0.971767 14.5467 1.02148 14.7284 1.14646 14.8534C1.27144 14.9783 1.45312 15.028 1.62432 14.9841L5.00978 14.1151C5.52234 13.9836 5.99015 13.7168 6.36433 13.3426L14.236 5.47097C15.2596 4.44728 15.2596 2.78755 14.236 1.76386ZM11.236 2.47097C11.8691 1.8378 12.8957 1.8378 13.5288 2.47097C14.162 3.10413 14.162 4.1307 13.5288 4.76386L12.75 5.54269L10.4571 3.24979L11.236 2.47097ZM9.75002 3.9569L12.0429 6.24979L5.65722 12.6355C5.40969 12.883 5.10023 13.0595 4.76117 13.1465L2.19447 13.8053L2.85327 11.2386C2.9403 10.8996 3.1168 10.5901 3.36433 10.3426L9.75002 3.9569Z"/></svg>',
+		merge: '<svg viewBox="0 0 16 16" fill="currentColor"><path fill-rule="evenodd" clip-rule="evenodd" d="M4 1H2C1.449 1 1 1.449 1 2V4C1 4.551 1.449 5 2 5H4C4.551 5 5 4.551 5 4V2C5 1.449 4.551 1 4 1ZM2 4V2H4V4H2Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M4 6H2C1.449 6 1 6.449 1 7V9C1 9.551 1.449 10 2 10H4C4.551 10 5 9.551 5 9V7C5 6.449 4.551 6 4 6ZM2 9V7H4V9H2Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M13 5H15C15.551 5 16 5.449 16 6V11C16 11.551 15.551 12 15 12H13C12.449 12 12 11.551 12 11V6C12 5.449 12.449 5 13 5ZM13.001 11H15.001V9H13.001V11ZM13 6V8H15V6H13Z"/><path fill-rule="evenodd" clip-rule="evenodd" d="M4 11H2C1.449 11 1 11.449 1 12V14C1 14.551 1.449 15 2 15H4C4.551 15 5 14.551 5 14V12C5 11.449 4.551 11 4 11ZM2 14V12H4V14H2Z"/><path d="M8.647 6.64601C8.842 6.45101 9.159 6.45101 9.354 6.64601L9.355 6.64501L10.855 8.14501C11.05 8.34001 11.05 8.65701 10.855 8.85201L9.355 10.352C9.257 10.449 9.129 10.498 9.001 10.498C8.873 10.498 8.745 10.45 8.647 10.352C8.452 10.157 8.452 9.84001 8.647 9.64501L9.293 8.99901H6.5C6.224 8.99901 6 8.77501 6 8.49901C6 8.22301 6.224 7.99901 6.5 7.99901H9.293L8.647 7.35301C8.452 7.15801 8.452 6.84101 8.647 6.64601Z"/></svg>',
+		canvas: '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M12.5 5H7.5C7.328 5 7.161 5.018 7 5.052V2.5C7 1.673 6.327 1 5.5 1H2.5C1.673 1 1 1.673 1 2.5V8.5C1 9.327 1.673 10 2.5 10H5V12.5C5 13.881 6.119 15 7.5 15H12.5C13.881 15 15 13.881 15 12.5V7.5C15 6.119 13.881 5 12.5 5ZM7.5 6H12.5C13.153 6 13.709 6.417 13.915 7H7V6.092C7.155 6.033 7.323 6 7.5 6ZM2.5 2H5.5C5.776 2 6 2.224 6 2.5V3H2V2.5C2 2.224 2.224 2 2.5 2ZM2 8.5V4H6V8.5C6 8.776 5.776 9 5.5 9H2.5C2.224 9 2 8.776 2 8.5ZM14 12.5C14 13.328 13.328 14 12.5 14H7.5C6.672 14 6 13.328 6 12.5V9.914C6.582 9.708 7 9.152 7 8.5V8H14V12.5Z"/></svg>',
+		sun: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.6v1.5M8 12.9v1.5M1.6 8h1.5M12.9 8h1.5M3.5 3.5l1 1M11.5 11.5l1 1M3.5 12.5l1-1M11.5 4.5l1-1"/></svg>',
+		moon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M13.2 9.7A5.4 5.4 0 0 1 6.3 2.8a5.5 5.5 0 1 0 6.9 6.9Z"/></svg>',
 	};
 
 	const fmt = (template: string, ...args: (string | number)[]): string => template.replace(/\{(\d+)\}/g, (match, index) => String(args[Number(index)] ?? match));
@@ -394,13 +495,14 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		node.setAttribute('aria-hidden', 'true');
 		return node;
 	}
-	function button(label: string, className: string, iconName: string | undefined, run: () => void, iconOnly = false): HTMLButtonElement {
-		const node = el('button', `vg-btn${className ? ` ${className}` : ''}${iconOnly ? ' icon' : ''}`);
+	/** `kind`: a Volt button kind, or `action` for a toolbar icon. */
+	function button(label: string, kind: string, iconName: string | undefined, run: () => void): HTMLButtonElement {
+		const node = el('button', kind === 'action' ? 'volt-action' : `volt-button volt-button-${kind}`);
 		node.type = 'button';
 		if (iconName) {
 			node.append(icon(iconName));
 		}
-		if (iconOnly) {
+		if (kind === 'action') {
 			node.setAttribute('aria-label', label);
 			node.title = label;
 		} else {
@@ -414,24 +516,127 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 	}
 
 	const refreshers: (() => void)[] = [];
-	function segmented(items: readonly { readonly id: string; readonly label: string; readonly icon?: string }[], current: () => string, pick: (id: string) => void): HTMLElement {
-		const group = el('div', 'vg-seg');
-		group.setAttribute('role', 'group');
-		const buttons = items.map(item => {
-			const node = el('button');
-			node.type = 'button';
-			if (item.icon) {
-				node.append(icon(item.icon));
+
+	interface IChoice {
+		readonly id: string;
+		readonly label: string;
+		readonly icon?: string;
+		/** Stands where an icon would: an option's letter. */
+		readonly letter?: string;
+		readonly recommended?: boolean;
+	}
+
+	let closeMenu: ((refocus: boolean) => void) | undefined;
+	/** The Volt menu, on the page itself: arrows, Home/End, Enter and Escape, a check on the current choice. */
+	function showMenu(anchor: HTMLElement, label: string, items: readonly IChoice[], current: string, pick: (id: string) => void): void {
+		closeMenu?.(false);
+		const menu = el('div', 'volt-menu');
+		menu.setAttribute('role', 'menu');
+		menu.setAttribute('aria-label', label);
+		const ended = new win.AbortController();
+		const close = (refocus: boolean) => {
+			ended.abort();
+			closeMenu = undefined;
+			menu.remove();
+			anchor.setAttribute('aria-expanded', 'false');
+			if (refocus) {
+				anchor.focus();
 			}
-			node.append(doc.createTextNode(item.label));
-			node.addEventListener('click', () => pick(item.id));
-			group.append(node);
-			return { node, id: item.id };
+		};
+		closeMenu = close;
+		const rows = items.map(item => {
+			const row = el('div', 'volt-menu-row');
+			row.tabIndex = -1;
+			row.setAttribute('role', 'menuitemradio');
+			row.setAttribute('aria-checked', String(item.id === current));
+			if (item.letter) {
+				row.append(el('span', 'mk-letter', item.letter));
+			} else if (item.icon) {
+				row.append(icon(item.icon));
+			}
+			row.append(el('span', 'volt-menu-label', item.label));
+			if (item.recommended) {
+				row.append(recommendation());
+			}
+			const check = icon('check');
+			check.style.visibility = item.id === current ? '' : 'hidden';
+			row.append(check);
+			row.addEventListener('mousemove', () => row.focus({ preventScroll: true }));
+			row.addEventListener('click', () => {
+				close(true);
+				if (item.id !== current) {
+					pick(item.id);
+				}
+			});
+			menu.append(row);
+			return row;
 		});
-		const refresh = () => buttons.forEach(entry => entry.node.setAttribute('aria-pressed', String(entry.id === current())));
+		menu.addEventListener('keydown', event => {
+			const at = rows.indexOf(doc.activeElement as HTMLDivElement);
+			const moves: Record<string, number> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: rows.length - 1 };
+			if (Object.prototype.hasOwnProperty.call(moves, event.key)) {
+				rows[(moves[event.key] + rows.length) % rows.length].focus();
+			} else if (event.key === 'Enter' || event.key === ' ') {
+				rows[at]?.click();
+			} else if (event.key === 'Escape' || event.key === 'Tab') {
+				close(true);
+			} else {
+				return;
+			}
+			event.preventDefault();
+			event.stopPropagation();
+		});
+		doc.body.append(menu);
+		anchor.setAttribute('aria-expanded', 'true');
+		// Below the button and inside the page: a page in a reply is only as tall as its content.
+		const box = anchor.getBoundingClientRect();
+		const { clientWidth, clientHeight } = doc.documentElement;
+		const width = Math.min(Math.max(items.some(item => item.recommended) ? 260 : 160, box.width), clientWidth - 16);
+		const height = Math.min(items.length * 30, clientHeight - 16);
+		menu.style.width = `${width}px`;
+		menu.style.maxHeight = `${height}px`;
+		menu.style.left = `${Math.max(8, Math.min(box.left, clientWidth - width - 8))}px`;
+		menu.style.top = `${Math.max(8, Math.min(box.bottom + 4, clientHeight - height - 8))}px`;
+		(rows[items.findIndex(item => item.id === current)] ?? rows[0]).focus({ preventScroll: true });
+		const signal = ended.signal;
+		doc.addEventListener('pointerdown', event => {
+			if (!menu.contains(event.target as Node) && !anchor.contains(event.target as Node)) {
+				close(false);
+			}
+		}, { capture: true, signal });
+		win.addEventListener('scroll', event => {
+			if (event.target !== menu) {
+				close(false);
+			}
+		}, { capture: true, signal });
+		win.addEventListener('resize', () => close(false), { signal });
+		win.addEventListener('blur', () => close(false), { signal });
+	}
+
+	function dropdown(label: string, items: readonly IChoice[], current: () => string, pick: (id: string) => void): HTMLButtonElement {
+		const node = el('button', 'volt-dropdown');
+		node.type = 'button';
+		node.setAttribute('aria-haspopup', 'menu');
+		node.setAttribute('aria-expanded', 'false');
+		const refresh = () => {
+			const item = items.find(choice => choice.id === current()) ?? items[0];
+			const chevron = icon('down');
+			chevron.classList.add('volt-dropdown-chevron');
+			node.replaceChildren(...(item.letter ? [el('span', 'mk-letter', item.letter)] : item.icon ? [icon(item.icon)] : []), el('span', 'volt-dropdown-label', item.label), chevron);
+			node.setAttribute('aria-label', `${label}: ${item.label}`);
+		};
 		refreshers.push(refresh);
 		refresh();
-		return group;
+		const toggle = () => closeMenu && node.getAttribute('aria-expanded') === 'true' ? closeMenu(true) : showMenu(node, label, items, current(), pick);
+		node.addEventListener('click', toggle);
+		node.addEventListener('keydown', event => {
+			if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+				event.preventDefault();
+				event.stopPropagation();
+				toggle();
+			}
+		});
+		return node;
 	}
 
 	const voltLight = (volt?.theme ?? (doc.body.classList.contains('vscode-light') ? 'light' : 'dark')) === 'light';
@@ -439,6 +644,7 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		look: (data.theme === 'both' ? (voltLight ? 'light' : 'dark') : data.theme) as GalleryTheme | 'both',
 		viewport: 0,
 		selected: new Set<string>(),
+		pair: undefined as [number, number] | undefined,
 		chosen: undefined as string | undefined,
 		detail: -1,
 	};
@@ -454,7 +660,8 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		contentHeight: number;
 	}
 
-	const panesByScreen = new Map<Element, IPane>();
+	// A discarded detail view must not keep its frames alive.
+	const panesByScreen = new WeakMap<Element, IPane>();
 	function fit(pane: IPane): void {
 		const width = pane.screen.clientWidth;
 		if (!width) {
@@ -470,12 +677,15 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		pane.screen.style.height = `${Math.ceil(height * scale)}px`;
 	}
 	const resizes = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(entries => {
-		for (const entry of entries) {
-			const pane = panesByScreen.get(entry.target);
-			if (pane) {
-				fit(pane);
+		// fit writes the observed screen's height. Do that outside the observer delivery cycle.
+		win.requestAnimationFrame(() => {
+			for (const entry of entries) {
+				const pane = panesByScreen.get(entry.target);
+				if (pane) {
+					fit(pane);
+				}
 			}
-		}
+		});
 	}) : undefined;
 
 	/** Components are as tall as their content: read it from the frame (same origin) as it changes. */
@@ -500,7 +710,7 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		try {
 			const body = pane.frame.contentDocument?.body;
 			if (body && typeof win.ResizeObserver === 'function') {
-				new win.ResizeObserver(measure).observe(body);
+				new win.ResizeObserver(() => win.requestAnimationFrame(measure)).observe(body);
 			}
 		} catch {
 			// not readable
@@ -513,7 +723,8 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		const rootNode = el('div', 'mk-pane');
 		rootNode.dataset.kind = vp.kind;
 		rootNode.dataset.theme = theme;
-		if (interactive && vp.height && (vp.kind === 'phone' || vp.kind === 'tablet')) {
+		// Never drawn larger than life: a component is judged at its own size.
+		if (!vp.height || (interactive && (vp.kind === 'phone' || vp.kind === 'tablet'))) {
 			rootNode.style.maxWidth = `${vp.width}px`;
 		}
 		const device = el('div', `mk-device ${vp.kind}`);
@@ -559,20 +770,63 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 	//#region Header
 
 	const head = el('header', 'vg-head');
-	const heading = el('div', 'vg-heading');
-	heading.append(el('h2', 'vg-title', data.title));
-	if (data.subtitle) {
-		heading.append(el('p', 'vg-sub', data.subtitle));
+	// The chat already shows the page title above its webview.
+	if (!volt || volt.preview) {
+		head.append(el('h2', 'vg-title', data.title));
 	}
-	const tools = el('div', 'vg-tools');
+	if (data.subtitle) {
+		head.append(el('p', 'vg-sub', data.subtitle));
+	}
+	head.hidden = !head.childElementCount;
+
+	const tools = el('div', 'mk-bar');
+	if (options.length > 1) {
+		const tabs = el('div', 'mk-tabs');
+		const tab = (label: string, iconName: string, active: () => boolean, run: () => void) => {
+			const node = el('button', 'mk-tab');
+			node.type = 'button';
+			node.append(icon(iconName), doc.createTextNode(label));
+			node.addEventListener('click', () => {
+				if (!active()) {
+					run();
+				}
+			});
+			refreshers.push(() => node.setAttribute('aria-pressed', String(active())));
+			tabs.append(node);
+		};
+		tab(S.compare, 'compare', () => state.detail < 0 && !!state.pair, () => showGrid(comparePair()));
+		tab(S.grid, 'grid', () => state.detail < 0 && !state.pair, () => showGrid());
+		tab(S.focus, 'focus', () => state.detail >= 0, () => openDetail(state.pair?.[0] ?? cards.find(card => state.selected.has(card.option.id))?.index ?? preferredIndex()));
+		const combine = button('', 'outline', 'merge', () => {
+			if (state.pair) {
+				sendCombine(state.pair.map(index => options[index]));
+			}
+		});
+		const swap = button(S.swap, 'action', 'swap', () => {
+			if (state.pair) {
+				state.pair.reverse();
+				updateLayout();
+			}
+		});
+		swap.classList.add('mk-swap');
+		const separator = el('span', 'mk-sep');
+		tools.append(tabs, combine, swap, separator);
+		refreshers.push(() => {
+			const pair = state.detail < 0 ? state.pair : undefined;
+			combine.hidden = swap.hidden = separator.hidden = !pair;
+			if (pair) {
+				combine.replaceChildren(icon('merge'), fmt(S.combineCount, pair.map(index => options[index].id).join(' + ')));
+			}
+		});
+	}
 	if (data.viewports.length > 1) {
-		tools.append(segmented(data.viewports.map((vp, index) => ({ id: String(index), label: vp.label, icon: vp.kind })), () => String(state.viewport), id => {
+		tools.append(dropdown(S.size, data.viewports.map((vp, index) => ({ id: String(index), label: vp.label, icon: vp.kind })), () => String(state.viewport), id => {
 			state.viewport = Number(id);
 			sync();
 		}));
 	}
 	if (data.theme === 'both') {
-		tools.append(segmented([{ id: 'light', label: S.light, icon: 'sun' }, { id: 'dark', label: S.dark, icon: 'moon' }, { id: 'both', label: S.both, icon: 'both' }], () => state.look, id => {
+		tools.append(dropdown(S.theme, [{ id: 'light', label: S.light, icon: 'sun' }, { id: 'dark', label: S.dark, icon: 'moon' }, { id: 'both', label: S.both, icon: 'both' }], () => state.look, id => {
 			state.look = id as GalleryTheme | 'both';
 			sync();
 		}));
@@ -580,9 +834,9 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 	// The options as a design canvas beside the chat: a board to pan, compare at full size, comment on and choose from.
 	if (S.openCanvas && volt?.channel && !volt.preview) {
 		const channel = volt.channel.bind(volt);
-		tools.append(button(S.openCanvas, '', 'canvas', () => channel('canvas', { op: 'import', id: 'new', mockups: { title: data.title, subtitle: data.subtitle, head: data.head, css: data.css, template: data.template, viewports: data.viewports, theme: data.theme, options: data.options, recommended: data.recommended } })));
+		tools.append(button(S.openCanvas, 'action', 'canvas', () => channel('canvas', { op: 'import', id: 'new', mockups: { title: data.title, subtitle: data.subtitle, head: data.head, css: data.css, template: data.template, viewports: data.viewports, theme: data.theme, options: data.options, recommended: data.recommended } })));
 	}
-	head.append(heading, tools);
+	tools.hidden = !tools.childElementCount;
 
 	//#endregion
 
@@ -594,14 +848,22 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		readonly option: IMockupOption;
 		readonly index: number;
 		readonly box?: HTMLInputElement;
-		readonly chosenChip: HTMLElement;
+		readonly open: HTMLButtonElement;
+		readonly chooseButton: HTMLButtonElement;
 		readonly cache: Map<string, IPane>;
 	}
 
+	function recommendation(): HTMLElement {
+		const badge = el('span', 'mk-recommended');
+		badge.title = S.recommended;
+		badge.append(icon('star'), el('span', 'mk-caption', S.recommended));
+		return badge;
+	}
+
+	const choices: readonly IChoice[] = options.map((option, index) => ({ id: String(index), label: option.label, letter: option.id, recommended: data.recommended === option.id }));
 	const grid = el('div', 'vg-grid');
-	grid.style.alignItems = 'stretch';
 	const cards: ICard[] = options.map((option, index) => {
-		const node = el('article', 'vg-card mk-card');
+		const node = el('article', 'mk-card');
 		node.dataset.option = option.id;
 		const stage = el('div', 'mk-stage');
 		const panes = el('div', 'mk-panes');
@@ -609,22 +871,18 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		open.type = 'button';
 		open.setAttribute('aria-label', fmt(S.openOption, option.id, option.label));
 		const hint = el('span');
-		hint.append(icon('expand'), doc.createTextNode(S.open));
+		open.title = S.open;
+		hint.append(icon('expand'));
 		open.append(hint);
 		open.addEventListener('click', () => openDetail(index));
 		stage.append(panes, open);
 		const meta = el('div', 'mk-meta');
 		const row = el('div', 'mk-row');
-		row.append(el('span', 'mk-letter', option.id), el('span', 'mk-label', option.label));
-		if (data.recommended === option.id) {
-			row.append(el('span', 'vg-chip', S.recommended));
-		}
-		const chosenChip = el('span', 'vg-chip good', S.chosen);
-		chosenChip.hidden = true;
-		row.append(chosenChip);
+		const pick = el(options.length > 1 ? 'label' : 'div', 'mk-pick');
+		const name = `${option.id}: ${option.label}`;
+		pick.title = options.length > 1 ? `${S.select} ${name}` : name;
 		let box: HTMLInputElement | undefined;
 		if (options.length > 1) {
-			const pick = el('label', 'mk-pick');
 			box = el('input');
 			box.type = 'checkbox';
 			const input = box;
@@ -636,20 +894,85 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 				}
 				syncSelection();
 			});
-			pick.append(input, doc.createTextNode(S.select));
-			row.append(pick);
+			input.setAttribute('aria-label', `${S.select} ${name}`);
+			const check = el('span', 'mk-check');
+			check.append(icon('check'));
+			pick.append(input, check);
 		}
+		pick.append(el('span', 'mk-letter', option.id), el('span', 'mk-label', option.label));
+		if (data.recommended === option.id) {
+			pick.append(recommendation());
+		}
+		const actions = el('div', 'mk-actions');
+		const edit = button(`${S.refine} ${name}`, 'action', 'edit', () => refine(option));
+		const chooseButton = button(S.choose, 'secondary', undefined, () => choose(option));
+		actions.append(edit, chooseButton);
+		row.append(pick, actions);
 		meta.append(row);
 		if (option.note) {
 			meta.append(el('p', 'mk-note', option.note));
 		}
-		const actions = el('div', 'mk-actions');
-		actions.append(button(S.choose, 'primary', 'check', () => choose(option)), button(S.refine, '', 'edit', () => refine(option)));
-		meta.append(actions);
+		if (options.length > 1) {
+			const side = el('div', 'mk-side');
+			side.append(dropdown(S.compare, choices, () => String(index), id => setSide(index, Number(id))));
+			if (data.recommended === option.id) {
+				side.append(recommendation());
+			}
+			node.append(side);
+		}
 		node.append(stage, meta);
 		grid.append(node);
-		return { node, panes, option, index, box, chosenChip, cache: new Map() };
+		return { node, panes, option, index, box, open, chooseButton, cache: new Map() };
 	});
+
+	function preferredIndex(): number {
+		return Math.max(0, options.findIndex(option => option.id === (state.chosen ?? data.recommended)));
+	}
+
+	/** The pair to compare: the options picked in the grid, else the one in front (or the recommendation) and its neighbour. */
+	function comparePair(): [number, number] {
+		const selected = cards.filter(card => state.selected.has(card.option.id)).map(card => card.index);
+		const first = state.detail >= 0 ? state.detail : selected[0] ?? preferredIndex();
+		if (state.pair?.includes(first)) {
+			return state.pair;
+		}
+		return [first, selected.find(index => index !== first) ?? (first + 1) % options.length];
+	}
+
+	/** Puts another option on the side `from` is on; the one already on the other side trades places. */
+	function setSide(from: number, to: number): void {
+		if (!state.pair) {
+			return;
+		}
+		if (state.pair.includes(to)) {
+			state.pair.reverse();
+		} else {
+			state.pair[state.pair.indexOf(from)] = to;
+		}
+		updateLayout();
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the dropdown createVoltDropdown put in the card
+		cards[to].node.querySelector<HTMLButtonElement>('.mk-side .volt-dropdown')?.focus();
+	}
+
+	// Keep frames mounted across layouts: moving an iframe reloads its document.
+	function updateLayout(): void {
+		const focused = state.detail >= 0;
+		const pair = focused ? undefined : state.pair;
+		grid.classList.toggle('mk-pair', !!pair);
+		grid.classList.toggle('mk-strip', focused);
+		grid.hidden = focused && options.length === 1;
+		for (const card of cards) {
+			card.node.hidden = !!pair && !pair.includes(card.index);
+			card.node.style.order = pair ? String(pair.indexOf(card.index)) : '';
+			card.node.classList.toggle('current', card.index === state.detail);
+			card.open.setAttribute('aria-current', String(card.index === state.detail));
+		}
+		refreshers.forEach(refresh => refresh());
+		if (focused) {
+			const current = cards[state.detail].node;
+			grid.scrollLeft = current.offsetLeft - (grid.clientWidth - current.offsetWidth) / 2;
+		}
+	}
 
 	function syncCard(card: ICard): void {
 		const vp = viewport();
@@ -692,47 +1015,71 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 
 	const tray = el('div', 'mk-tray');
 	const trayCount = el('span', 'vg-count');
-	const trayGo = button('', 'primary', 'merge', () => {
+	trayCount.setAttribute('role', 'status');
+	const trayGo = button('', 'primary', undefined, () => {
 		const picked = options.filter(option => state.selected.has(option.id));
 		if (picked.length === 1) {
 			choose(picked[0]);
 		} else if (picked.length > 1) {
-			volt?.send(fmt(S.combineMessage, picked.map(option => `${option.id} "${option.label}"`).join(', '), data.title));
+			clearSelection();
+			sendCombine(picked);
 		}
 	});
-	const trayButtons = el('div', 'vg-bar');
-	trayButtons.append(button(S.clear, '', undefined, () => {
-		state.selected.clear();
-		for (const card of cards) {
-			if (card.box) {
-				card.box.checked = false;
-			}
-		}
-		syncSelection();
-	}), trayGo);
+	const trayButtons = el('div');
+	trayButtons.append(button(S.clear, 'ghost', undefined, clearSelection), trayGo);
 	tray.append(trayCount, trayButtons);
+
+	function sendCombine(picked: readonly IMockupOption[]): void {
+		volt?.send(fmt(S.combineMessage, picked.map(option => `${option.id} "${option.label}"`).join(', '), data.title));
+	}
+
+	function clearSelection(): void {
+		if (tray.contains(doc.activeElement)) {
+			cards.find(card => card.box?.checked)?.open.focus();
+		}
+		state.selected.clear();
+		syncSelection();
+	}
 
 	function syncSelection(): void {
 		const count = state.selected.size;
-		tray.hidden = !count || state.detail >= 0;
+		tray.hidden = !count || state.detail >= 0 || !!state.pair;
 		trayCount.textContent = fmt(S.selectedCount, count);
 		const only = count === 1 ? options.find(option => state.selected.has(option.id)) : undefined;
-		trayGo.lastChild!.textContent = only ? fmt(S.chooseOption, only.id) : fmt(S.combineCount, count);
+		trayGo.replaceChildren(only ? fmt(S.chooseOption, only.id) : fmt(S.combineCount, count));
+		trayGo.disabled = !!only && only.id === state.chosen;
 		for (const card of cards) {
-			card.node.classList.toggle('selected', state.selected.has(card.option.id));
+			const selected = state.selected.has(card.option.id);
+			card.node.classList.toggle('selected', selected);
+			if (card.box) {
+				card.box.checked = selected;
+			}
 		}
-		if (count) {
-			volt?.setContext(fmt(S.selectedContext, data.title, options.filter(option => state.selected.has(option.id)).map(option => `${option.id} "${option.label}"`).join(', ')));
+		volt?.setContext(count ? fmt(S.selectedContext, data.title, options.filter(option => state.selected.has(option.id)).map(option => `${option.id} "${option.label}"`).join(', ')) : '');
+	}
+
+	/** One primary button at most: the recommendation's, until the user has chosen. */
+	function syncChosen(): void {
+		for (const card of cards) {
+			const id = card.option.id;
+			const chosen = id === state.chosen;
+			const primary = !state.chosen && id === data.recommended;
+			card.node.classList.toggle('chosen', chosen);
+			card.chooseButton.className = `volt-button volt-button-${primary ? 'primary' : 'secondary'}${chosen ? ' mk-chosen' : ''}`;
+			card.chooseButton.disabled = chosen;
+			card.chooseButton.replaceChildren(...(chosen ? [icon('check')] : []), chosen ? S.chosen : S.choose);
+			card.chooseButton.setAttribute('aria-label', chosen ? `${S.chosen} ${id}` : fmt(S.chooseOption, id));
 		}
 	}
 
 	function choose(option: IMockupOption, notes?: string): void {
-		state.chosen = option.id;
-		for (const card of cards) {
-			const chosen = card.option.id === option.id;
-			card.node.classList.toggle('chosen', chosen);
-			card.chosenChip.hidden = !chosen;
+		if (state.detail >= 0) {
+			drafts.delete(option.id);
+			closeDetail();
 		}
+		state.chosen = option.id;
+		syncChosen();
+		clearSelection();
 		volt?.send(fmt(S.chooseMessage, option.id, option.label, data.title) + (notes ? `\n\n${notes}` : ''));
 	}
 
@@ -744,23 +1091,25 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 
 	//#region Detail
 
+	const drafts = new Map<string, string>();
 	let detail: HTMLElement | undefined;
 	function buildDetail(index: number): HTMLElement {
 		const option = options[index];
 		const node = el('section', 'mk-detail');
 		node.tabIndex = -1;
 		node.setAttribute('aria-label', `${option.id} ${option.label}`);
-		const bar = el('div', 'vg-bar');
-		const title = el('div', 'vg-bar-title');
-		const name = el('span', 'vg-text', option.label);
-		title.append(el('span', 'mk-letter', option.id), name, el('span', 'vg-count', `${index + 1} / ${options.length}`));
-		if (data.recommended === option.id) {
-			title.append(el('span', 'vg-chip', S.recommended));
+		const bar = el('div', 'mk-title');
+		if (options.length === 1) {
+			bar.append(button(S.allOptions, 'action', 'back', closeDetail));
 		}
-		const prev = button(S.previous, '', 'left', () => step(-1), true);
-		const next = button(S.next, '', 'right', () => step(1), true);
-		prev.disabled = next.disabled = options.length < 2;
-		bar.append(button(S.allOptions, '', 'back', closeDetail), prev, next, title, button(S.fullscreen, '', 'expand', () => volt?.fullscreen(true), true));
+		bar.append(el('span', 'mk-letter', option.id), el('span', 'mk-label', option.label), el('span', 'vg-count', options.length > 1 ? `${index + 1} / ${options.length}` : ''));
+		if (data.recommended === option.id) {
+			bar.append(recommendation(), el('span', 'vg-action-gap'));
+		}
+		if (options.length > 1) {
+			bar.append(button(S.previous, 'action', 'left', () => step(-1)), button(S.next, 'action', 'right', () => step(1)));
+		}
+		bar.append(button(S.fullscreen, 'action', 'expand', () => volt?.fullscreen(true)));
 		const stage = el('div', 'mk-stage');
 		const panes = el('div', 'mk-panes');
 		const themes = shownThemes();
@@ -771,43 +1120,81 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		}
 		stage.append(panes);
 		node.append(bar, stage);
-		if (option.note) {
-			node.append(el('p', 'mk-note', option.note));
-		}
 		const foot = el('div', 'mk-foot');
+		if (option.note) {
+			foot.append(el('p', 'mk-note', option.note));
+		}
 		const notes = el('input', 'mk-notes');
 		notes.type = 'text';
 		notes.placeholder = S.notesPlaceholder;
+		notes.setAttribute('aria-label', S.notesPlaceholder);
+		notes.value = drafts.get(option.id) ?? '';
+		notes.addEventListener('input', () => drafts.set(option.id, notes.value));
 		notes.addEventListener('keydown', event => {
 			if (event.key === 'Enter' && !event.isComposing) {
 				event.preventDefault();
 				choose(option, notes.value.trim());
 			}
 		});
-		foot.append(notes, button(fmt(S.chooseOption, option.id), 'primary', 'check', () => choose(option, notes.value.trim())));
+		foot.append(notes, button(S.refine, 'secondary', undefined, () => refine(option)), button(fmt(S.chooseOption, option.id), 'primary', undefined, () => choose(option, notes.value.trim())));
 		node.append(foot);
 		return node;
 	}
 
 	function openDetail(index: number): void {
 		state.detail = (index + options.length) % options.length;
-		grid.hidden = true;
 		tray.hidden = true;
 		detail?.remove();
 		detail = buildDetail(state.detail);
-		root!.append(detail);
+		grid.before(detail);
+		updateLayout();
 		detail.focus({ preventScroll: true });
+	}
+
+	function showGrid(pair?: [number, number]): void {
+		state.detail = -1;
+		state.pair = pair;
+		detail?.remove();
+		detail = undefined;
+		updateLayout();
+		syncSelection();
 	}
 
 	function closeDetail(): void {
 		const index = state.detail;
-		state.detail = -1;
-		detail?.remove();
-		detail = undefined;
-		grid.hidden = false;
-		syncSelection();
-		cards[index]?.node.querySelector<HTMLElement>('.mk-open')?.focus({ preventScroll: true });
+		showGrid(state.pair?.includes(index) ? state.pair : undefined);
+		cards[index]?.open.focus();
 	}
+
+	grid.addEventListener('keydown', event => {
+		if (state.detail >= 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+			return;
+		}
+		if (event.key === 'Escape' && state.selected.size && !state.pair) {
+			event.preventDefault();
+			clearSelection();
+			return;
+		}
+		const card = cards.find(item => item.open === event.target);
+		if (!card) {
+			return;
+		}
+		if (event.key === ' ' && card.box && !state.pair) {
+			event.preventDefault();
+			if (!event.repeat) {
+				card.box.click();
+			}
+			return;
+		}
+		// Follow the rendered grid when a narrow chat or a theme change alters the column count.
+		if (event.key.startsWith('Arrow')) {
+			const columns = win.getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+			const offsets: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -columns, ArrowDown: columns };
+			event.preventDefault();
+			const visible = state.pair ? state.pair.map(index => cards[index]) : cards;
+			visible[visible.indexOf(card) + offsets[event.key]]?.open.focus();
+		}
+	});
 
 	function step(delta: number): void {
 		if (state.detail >= 0 && options.length > 1) {
@@ -843,13 +1230,26 @@ export function mockupsRuntime(win: Window & typeof globalThis, documentFor: (sh
 		grid.style.setProperty('--vg-min', `${minWidth()}px`);
 		cards.forEach(syncCard);
 		if (state.detail >= 0) {
+			// Rebuilt in the new look: the toolbar keeps the focus it had.
+			const active = doc.activeElement as HTMLElement | null;
 			openDetail(state.detail);
+			if (active && tools.contains(active)) {
+				active.focus();
+			}
 		}
 	}
 
 	tray.hidden = true;
-	root.append(head, grid, tray);
+	const frame = el('div', 'mk-frame');
+	frame.append(tools, grid, tray);
+	root.append(head, frame);
+	syncChosen();
+	// Side by side first: the alternatives are there to be compared.
+	if (options.length > 1) {
+		state.pair = comparePair();
+	}
 	sync();
+	updateLayout();
 }
 
 /**
