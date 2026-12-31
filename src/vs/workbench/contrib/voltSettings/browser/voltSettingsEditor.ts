@@ -19,6 +19,7 @@ import { openVoltSurface } from '../../../../base/browser/ui/voltMobile/voltSurf
 import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../base/common/codicons.js';
+import { Emitter } from '../../../../base/common/event.js';
 import { isMacintosh, isWeb } from '../../../../base/common/platform.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { AnchorAlignment, AnchorPosition } from '../../../../base/browser/ui/contextview/contextview.js';
@@ -86,7 +87,9 @@ import { PermissionsSummarySection } from '../../voltSecurity/browser/permission
 import { IDevicesPage, IDevicesPageHost, IVoltRemoteDevicesModule, REMOTE_DEVICES_FEATURE_ID, VoltConnectionKind } from '../../voltRemoteDevices/common/voltRemoteDevices.js';
 import { createSettingsIcon } from './settingsIcons.js';
 import { USAGE_FEATURE_ID, USAGE_SECTION_ID } from '../../voltUsage/common/voltUsage.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource, VoltBreadcrumbs } from '../../voltAgent/browser/chrome/voltBreadcrumbs.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
+import { agentPageCrumb } from '../../voltAgent/browser/chrome/voltPageCrumbs.js';
 import { createAccessIcon } from '../../voltAgent/browser/chrome/accessIcons.js';
 import { createVoltDropdown, IVoltDropdownOption } from '../../voltAgent/browser/ui/dropdown/voltDropdown.js';
 import { createAgentHeaderSeparatorIcon } from '../../voltAgent/browser/chrome/agentTitlebarHeader.js';
@@ -219,9 +222,12 @@ const MODE_COPY: Record<VoltMode, { title: string; body: string }> = {
 };
 
 
-export class VoltSettingsEditor extends EditorPane {
+export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = VoltSettingsEditorInput.EditorID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private container!: HTMLElement;
 	private content!: HTMLElement;
@@ -459,9 +465,17 @@ export class VoltSettingsEditor extends EditorPane {
 		detailBack.appendChild(renderIcon(Codicon.chevronLeft));
 		detailBack.setAttribute('aria-label', localize('voltSettings.allSettings', "All Settings"));
 		this._register(addDisposableListener(detailBack, 'click', () => this.setPhoneDetail(false)));
-		append(topbar, $('span.volt-settings-crumb.root')).textContent = localize('voltSettings.title', "Settings");
-		createAgentHeaderSeparatorIcon(append(topbar, $('span.volt-settings-crumb-sep')));
+		// The overlay covers the title bar, so it draws the same breadcrumbs (Settings > section, each with its picker).
+		const root = append(topbar, $('span.volt-settings-crumb.root'));
+		root.textContent = localize('voltSettings.title', "Settings");
+		const sep = append(topbar, $('span.volt-settings-crumb-sep'));
+		createAgentHeaderSeparatorIcon(sep);
 		this.crumb = append(topbar, $('span.volt-settings-crumb'));
+		root.hidden = sep.hidden = this.crumb.hidden = true;
+		const crumbs = this._register(this.instantiationService.createInstance(VoltBreadcrumbs, topbar));
+		const paintCrumbs = () => crumbs.setCrumbs(this.voltCrumbs());
+		this._register(this.onDidChangeCrumbs(paintCrumbs));
+		paintCrumbs();
 		// Under the top bar: a list pane on some pages, then the page (or the hosted Customize page,
 		// or a settings category's list and inspector).
 		this.body = append(main, $('.volt-settings-body'));
@@ -754,6 +768,7 @@ export class VoltSettingsEditor extends EditorPane {
 		}
 		this.nav.setNodes(nodes, needle.length > 0);
 		this.nav.setActive(navSection(this.section));
+		this._onDidChangeCrumbs.fire();
 	}
 
 	/** Builds the settings catalog, and rebuilds it when extensions add or remove settings. */
@@ -843,21 +858,89 @@ export class VoltSettingsEditor extends EditorPane {
 
 	/** The top bar's section name, and which footer icon is lit (Usage on Usage, else Settings). */
 	private syncCrumb(): void {
-		this.crumb.textContent = this.section === 'customize'
-			? localize('voltSettings.skillsPlugins', "Skills & Plugins")
-			: this.section === 'automations'
-				? localize('voltSettings.automations', "Automations")
-				: isCatalogSection(this.section)
-					? this.catalog.find(entry => entry.id === this.section)?.label ?? ''
-					: this.section === 'pluginLayout'
-						? localize('voltSettings.pluginLayout', "Plugin Layout")
-						: isPluginSection(this.section)
-							? this.pluginUi()?.settingsPages().find(entry => `plugin:${entry.id}` === this.section)?.label ?? ''
-							: SECTIONS.find(entry => entry.id === this.section)?.label ?? '';
+		this.crumb.textContent = this.shownSectionLabel();
 		this.footerActions.settings.classList.toggle('active', this.section !== 'usage' && this.section !== 'customize' && this.section !== 'automations');
 		this.footerActions.usage.classList.toggle('active', this.section === 'usage');
 		this.footerActions.automations.classList.toggle('active', this.section === 'automations');
 		this.footerActions.customize.classList.toggle('active', this.section === 'customize');
+		this._onDidChangeCrumbs.fire();
+	}
+
+	private shownSectionLabel(): string {
+		const section = this.section;
+		if (section === 'customize') {
+			return localize('voltSettings.skillsPlugins', "Skills & Plugins");
+		}
+		if (section === 'automations') {
+			return localize('voltSettings.automations', "Automations");
+		}
+		if (section === 'pluginLayout') {
+			return localize('voltSettings.pluginLayout', "Plugin Layout");
+		}
+		if (isCatalogSection(section)) {
+			return this.catalog.find(entry => entry.id === section)?.label ?? '';
+		}
+		if (isPluginSection(section)) {
+			return this.pluginUi()?.settingsPages().find(entry => `plugin:${entry.id}` === section)?.label ?? '';
+		}
+		return SECTIONS.find(entry => entry.id === section)?.label ?? '';
+	}
+
+	/** Settings, then the section shown, with every section in its picker. */
+	voltCrumbs(): readonly IVoltCrumb[] {
+		const commands = this.instantiationService.invokeFunction(accessor => accessor.get(ICommandService));
+		const crumbs: IVoltCrumb[] = [agentPageCrumb(commands, 'settings', () => this.showSection('general'))];
+		const label = this.shownSectionLabel();
+		// A plugin's page has no name until its plugin is read.
+		if (label) {
+			crumbs.push({ id: 'settings:section', label, choices: () => this.sectionChoices() });
+		}
+		return crumbs;
+	}
+
+	/** Every section in the nav's order and groups, whatever the nav's search holds. */
+	private sectionChoices(): IVoltCrumbChoice[] {
+		const choice = (id: string, label: string, icon?: () => Element | undefined): IVoltCrumbChoice => ({
+			id,
+			label,
+			renderIcon: container => {
+				const node = icon?.();
+				if (node) {
+					container.appendChild(node);
+				}
+			},
+			current: id === this.section,
+			run: () => this.showSection(id),
+		});
+		const page = (section: typeof SECTIONS[number]) => choice(section.id, section.label, () => createSettingsIcon(section.id) ?? renderIcon(section.icon));
+		const category = (entry: ISettingsCatalogCategory) => choice(entry.id, entry.label, () => createSettingsIcon(entry.id) ?? (CATALOG_ICONS[entry.id] ? renderIcon(CATALOG_ICONS[entry.id]) : undefined));
+
+		const choices = [
+			...SECTIONS.filter(section => section.group === 0 && !NAV_ABOVE_VOLT.has(section.id)).map(page),
+			choice('automations', localize('voltSettings.automations', "Automations"), () => createHomeAutomationsIcon()),
+			choice('customize', localize('voltSettings.skillsPlugins', "Skills & Plugins"), () => renderIcon(Codicon.extensions)),
+			...SECTIONS.filter(section => NAV_ABOVE_VOLT.has(section.id)).map(page),
+		];
+		const pluginUi = this.pluginUi();
+		const plugins: IVoltCrumbChoice[] = [];
+		if (pluginUi) {
+			choices.push(choice('pluginLayout', localize('voltSettings.pluginLayout', "Plugin Layout"), () => renderIcon(Codicon.layoutPanelLeft)));
+			const icons = this.instantiationService.invokeFunction(accessor => accessor.get(IVoltIconService));
+			plugins.push(...pluginUi.settingsPages().map(entry => choice(`plugin:${entry.id}`, entry.label, () => icons.render(entry.icon, entry.extensionLocation))));
+		}
+		const shown = choices.filter(entry => this.sectionOn(entry.id));
+		const group = (id: string, label: string, children: readonly IVoltCrumbChoice[]) => {
+			if (children.length) {
+				shown.push({ id: `group:${id}`, label, children });
+			}
+		};
+		group('volt', localize('voltSettings.crumbVolt', "Volt"), SECTIONS.filter(section => section.group > 0 && this.sectionOn(section.id)).map(page));
+		group('plugins', localize('voltSettings.plugins', "Plugins"), plugins);
+		// Volt's own category opens on its first page, which the Volt group lists.
+		group('all', localize('voltSettings.allSettings', "All Settings"), this.catalog
+			.filter(entry => (entry.group === 'settings' && entry.id !== 'cat:volt') || entry.id === EXTENSIONS_CATEGORY)
+			.map(category));
+		return shown;
 	}
 
 	private setSection(section: SettingsSection): void {

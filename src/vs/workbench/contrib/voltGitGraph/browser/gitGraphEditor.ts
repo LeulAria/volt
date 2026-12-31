@@ -17,6 +17,7 @@ import { ActionRunner, IAction } from '../../../../base/common/actions.js';
 import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../base/common/codicons.js';
+import { Emitter } from '../../../../base/common/event.js';
 import { KeyCode, KeyMod } from '../../../../base/common/keyCodes.js';
 import { combinedDisposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { presentContextViewAsSheet } from '../../../../base/browser/ui/voltMobile/voltContextSheet.js';
@@ -46,6 +47,7 @@ import { IVoltAgentWindowService, IVoltChatPane, IVoltToolsPanel } from '../../.
 import { ContextKeys } from '../../scm/browser/scmViewPane.js';
 import { ISCMHistoryItemRef } from '../../scm/common/history.js';
 import { ISCMRepository, ISCMService, ISCMViewService } from '../../scm/common/scm.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbContext, IVoltCrumbSource } from '../../voltAgent/browser/chrome/voltBreadcrumbs.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 import { createVoltDropdown, IVoltDropdown, IVoltDropdownOption } from '../../voltAgent/browser/ui/dropdown/voltDropdown.js';
 import { DateRangePicker, IDateRange } from './gitGraphDatePicker.js';
@@ -94,9 +96,12 @@ const PAGE_AHEAD = 40;
  * activity strip, search with date presets, and a commit inspector. Git work goes through the
  * SCM history provider and git's own commands; nothing here runs git itself.
  */
-export class GitGraphEditor extends EditorPane implements IGitGraphInspectorHost {
+export class GitGraphEditor extends EditorPane implements IGitGraphInspectorHost, IVoltCrumbSource {
 
 	static readonly ID = GIT_GRAPH_EDITOR_ID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private frame!: HTMLElement;
 	private root!: HTMLElement;
@@ -411,10 +416,51 @@ export class GitGraphEditor extends EditorPane implements IGitGraphInspectorHost
 			}
 		}
 		this.renderToolbar();
+		this._onDidChangeCrumbs.fire();
+	}
+
+	/** The project, Git Graph, then the repository, with every open repository in its picker. */
+	voltCrumbs(context: IVoltCrumbContext): readonly IVoltCrumb[] {
+		const crumbs: IVoltCrumb[] = context.project ? [context.project] : [];
+		crumbs.push({ id: 'gitGraph', label: localize('voltGitGraph.crumb', "Git Graph"), icon: Codicon.gitCommit });
+		const root = this.repository?.provider.rootUri;
+		if (root) {
+			crumbs.push({
+				id: 'gitGraph:repository',
+				label: basename(root),
+				icon: Codicon.repo,
+				tooltip: root.fsPath,
+				choices: () => this.repositoryChoices(),
+			});
+		}
+		return crumbs;
+	}
+
+	private repositoryChoices(): IVoltCrumbChoice[] {
+		const choices: IVoltCrumbChoice[] = [];
+		for (const repository of this.scmService.repositories) {
+			const root = repository.provider.rootUri;
+			if (root) {
+				choices.push({
+					id: root.toString(),
+					label: basename(root),
+					description: root.fsPath,
+					icon: Codicon.repo,
+					current: repository === this.repository,
+					run: () => {
+						if (repository !== this.repository) {
+							this.setRepository(repository);
+						}
+					},
+				});
+			}
+		}
+		return choices.sort((a, b) => a.label.localeCompare(b.label));
 	}
 
 	private setRepository(repository: ISCMRepository | undefined): void {
 		this.repository = repository;
+		this._onDidChangeCrumbs.fire();
 		this.modelStore.clear();
 		this.model.clear();
 		this.selectedIds = [];

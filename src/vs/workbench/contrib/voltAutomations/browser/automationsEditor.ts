@@ -8,12 +8,14 @@ import { $, append, clearNode, Dimension } from '../../../../base/browser/dom.js
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../base/common/codicons.js';
+import { fromNow } from '../../../../base/common/date.js';
 import { Emitter } from '../../../../base/common/event.js';
 import { MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../base/common/network.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IEditorOptions } from '../../../../platform/editor/common/editor.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { IStorageService } from '../../../../platform/storage/common/storage.js';
@@ -23,12 +25,15 @@ import { EditorPane } from '../../../browser/parts/editor/editorPane.js';
 import { IEditorOpenContext, IEditorSerializer, IUntypedEditorInput } from '../../../common/editor.js';
 import { EditorInput } from '../../../common/editor/editorInput.js';
 import { IEditorGroup } from '../../../services/editor/common/editorGroupsService.js';
-import { IAutomationService } from '../../../services/voltRuntime/common/automations/automations.js';
+import { IAutomationService, isActiveRun } from '../../../services/voltRuntime/common/automations/automations.js';
+import { IWorkflowService } from '../../../services/voltRuntime/common/workflows/workflowTypes.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource } from '../../voltAgent/browser/chrome/voltBreadcrumbs.js';
+import { agentPageCrumb } from '../../voltAgent/browser/chrome/voltPageCrumbs.js';
 import { createAgentScrollable } from '../../voltAgent/browser/editor/agentScrollable.js';
 import { AutomationDetailView } from './automationDetailView.js';
 import { AutomationListView } from './automationListView.js';
 import { AllRunsView } from './automationRunsView.js';
-import { AutomationsRoute, IAutomationsHost, IAutomationsPage } from '../../voltAgent/browser/automations/automationRoutes.js';
+import { AutomationsRoute, AutomationsView, IAutomationsHost, IAutomationsPage } from '../../voltAgent/browser/automations/automationRoutes.js';
 import { WorkflowBuilderPage } from '../../voltAgent/browser/workflows/workflowBuilderPage.js';
 import { WorkflowLibraryPage } from '../../voltAgent/browser/workflows/workflowLibraryPage.js';
 import { AUTOMATIONS_EDITOR_ID, AUTOMATIONS_EDITOR_INPUT_TYPE_ID, IAutomationsTrail } from '../common/voltAutomations.js';
@@ -125,12 +130,26 @@ export class AutomationsEditorInputSerializer implements IEditorSerializer {
 	}
 }
 
+type AutomationPlace = AutomationsView | 'runs' | 'workflows';
+
+/** The pages beside each other at the top of Automations, for the breadcrumb's picker. */
+function automationPlaces(): readonly { readonly id: AutomationPlace; readonly label: string; readonly icon: ThemeIcon; readonly route: AutomationsRoute }[] {
+	return [
+		{ id: 'list', label: localize('voltAutomations.crumbList', "List"), icon: Codicon.listUnordered, route: { page: 'list' } },
+		{ id: 'day', label: localize('voltAutomations.crumbDay', "Day"), icon: Codicon.calendar, route: { page: 'list', view: 'day' } },
+		{ id: 'week', label: localize('voltAutomations.crumbWeek', "Week"), icon: Codicon.calendar, route: { page: 'list', view: 'week' } },
+		{ id: 'month', label: localize('voltAutomations.crumbMonth', "Month"), icon: Codicon.calendar, route: { page: 'list', view: 'month' } },
+		{ id: 'runs', label: localize('voltAutomations.allRuns', "All Runs"), icon: Codicon.history, route: { page: 'runs' } },
+		{ id: 'workflows', label: localize('voltAutomations.crumbWorkflows', "Workflows"), icon: Codicon.typeHierarchy, route: { page: 'workflows' } },
+	];
+}
+
 /**
  * Automations, in Cursor's layout: the list (with Volt's built-in agents and templates), one
  * automation (Settings, Run History), and every run. One editor tab; pages swap inside it and the
  * route lives on the input, so the tab reopens where it was.
  */
-export class AutomationsEditor extends EditorPane {
+export class AutomationsEditor extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = AUTOMATIONS_EDITOR_ID;
 
@@ -144,6 +163,8 @@ export class AutomationsEditor extends EditorPane {
 	private readonly onDidLayoutStage = this._register(new Emitter<{ readonly width: number; readonly height: number }>());
 	private readonly page = this._register(new MutableDisposable<IAutomationsPage>());
 	private navigating = false;
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	constructor(
 		group: IEditorGroup,
@@ -152,6 +173,8 @@ export class AutomationsEditor extends EditorPane {
 		@IStorageService storageService: IStorageService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IAutomationService private readonly automations: IAutomationService,
+		@IWorkflowService private readonly workflows: IWorkflowService,
+		@ICommandService private readonly commands: ICommandService,
 	) {
 		super(AutomationsEditor.ID, group, telemetryService, themeService, storageService);
 	}
@@ -226,11 +249,13 @@ export class AutomationsEditor extends EditorPane {
 			setRoute: next => {
 				if (this.input instanceof AutomationsEditorInput) {
 					this.input.route = next;
+					this._onDidChangeCrumbs.fire();
 				}
 			},
 			setCrumbs: crumbs => {
 				if (this.input instanceof AutomationsEditorInput) {
 					this.input.setCrumbs(crumbs, crumbs.length ? () => void this.navigate({ page: 'list' }) : undefined);
+					this._onDidChangeCrumbs.fire();
 				}
 			},
 			relayout: () => this.scroll.scanDomNode(),
@@ -256,7 +281,114 @@ export class AutomationsEditor extends EditorPane {
 		this.container.classList.toggle('uses-stage', !!this.page.value?.usesStage);
 		host.scrollToTop();
 		this.scroll.scanDomNode();
+		this._onDidChangeCrumbs.fire();
 	}
+
+	//#region Breadcrumbs
+
+	/** Automations, then the view, the automation and its tab, or the workflows and the one open. */
+	voltCrumbs(): readonly IVoltCrumb[] | undefined {
+		const input = this.input instanceof AutomationsEditorInput ? this.input : undefined;
+		if (!input) {
+			return undefined;
+		}
+		const route = input.route;
+		const go = (next: AutomationsRoute) => () => void this.navigate(next);
+		const crumbs: IVoltCrumb[] = [agentPageCrumb(this.commands, 'automations', go({ page: 'list' }))];
+		switch (route.page) {
+			case 'list':
+			case 'runs': {
+				const place = automationPlaces().find(candidate => candidate.id === (route.page === 'runs' ? 'runs' : route.view ?? 'list'))!;
+				crumbs.push({ id: 'automations:place', label: place.label, icon: place.icon, choices: () => this.placeChoices(place.id) });
+				break;
+			}
+			case 'detail': {
+				// The page's own label follows the name as it is typed.
+				const label = input.crumbs[0]?.label ?? (route.id ? this.automations.get(route.id)?.name : undefined) ?? localize('voltAutomations.crumbNew', "New Automation");
+				crumbs.push({ id: 'automations:automation', label, icon: Codicon.zap, choices: () => this.automationChoices(route.id) });
+				if (route.id) {
+					const id = route.id;
+					const settings = route.tab === 'settings';
+					const runs = localize('voltAutomations.crumbRuns', "Run History");
+					const config = localize('voltAutomations.crumbSettings', "Settings");
+					crumbs.push({
+						id: 'automations:tab',
+						label: settings ? config : runs,
+						choices: () => [
+							{ id: 'runs', label: runs, icon: Codicon.history, current: !settings, run: go({ page: 'detail', id, tab: 'runs' }) },
+							{ id: 'settings', label: config, icon: Codicon.settingsGear, current: settings, run: go({ page: 'detail', id, tab: 'settings' }) },
+						],
+					});
+				}
+				break;
+			}
+			case 'workflows': {
+				const templates = route.tab === 'templates';
+				const mine = localize('voltAutomations.crumbMyWorkflows', "My Workflows");
+				const gallery = localize('voltAutomations.crumbTemplates', "Templates");
+				crumbs.push(
+					{ id: 'automations:place', label: localize('voltAutomations.crumbWorkflows', "Workflows"), icon: Codicon.typeHierarchy, choices: () => this.placeChoices('workflows') },
+					{
+						id: 'automations:workflowsTab',
+						label: templates ? gallery : mine,
+						choices: () => [
+							{ id: 'mine', label: mine, icon: Codicon.typeHierarchy, current: !templates, run: go({ page: 'workflows', tab: 'mine' }) },
+							{ id: 'templates', label: gallery, icon: Codicon.library, current: templates, run: go({ page: 'workflows', tab: 'templates' }) },
+						],
+					},
+				);
+				break;
+			}
+			case 'workflow': {
+				const label = input.crumbs[1]?.label ?? (route.id ? this.workflows.get(route.id)?.name : undefined) ?? localize('voltAutomations.crumbNewWorkflow', "New Workflow");
+				crumbs.push(
+					{ id: 'automations:place', label: localize('voltAutomations.crumbWorkflows', "Workflows"), icon: Codicon.typeHierarchy, run: go({ page: 'workflows' }), choices: () => this.placeChoices(undefined) },
+					{ id: 'automations:workflow', label, icon: Codicon.typeHierarchySub, choices: () => this.workflowChoices(route.id) },
+				);
+				break;
+			}
+		}
+		return crumbs;
+	}
+
+	private placeChoices(current: AutomationPlace | undefined): IVoltCrumbChoice[] {
+		return automationPlaces().map(place => ({ id: place.id, label: place.label, icon: place.icon, current: place.id === current, run: () => void this.navigate(place.route) }));
+	}
+
+	private automationChoices(current: string | undefined): IVoltCrumbChoice[] {
+		return [
+			...[...this.automations.list()].sort((a, b) => a.name.localeCompare(b.name)).map((automation): IVoltCrumbChoice => {
+				const running = automation.runs.some(isActiveRun);
+				return {
+					id: automation.id,
+					label: automation.name,
+					description: running
+						? localize('voltAutomations.crumbRunning', "Running")
+						: automation.enabled ? localize('voltAutomations.crumbActive', "Active") : localize('voltAutomations.crumbPaused', "Paused"),
+					icon: running ? ThemeIcon.modify(Codicon.loading, 'spin') : automation.enabled ? Codicon.zap : Codicon.debugPause,
+					current: automation.id === current,
+					run: () => void this.navigate({ page: 'detail', id: automation.id, tab: 'runs' }),
+				};
+			}),
+			{ id: 'new', label: localize('voltAutomations.crumbNew', "New Automation"), icon: Codicon.add, current: !current, run: () => void this.navigate({ page: 'detail', tab: 'settings' }) },
+		];
+	}
+
+	private workflowChoices(current: string | undefined): IVoltCrumbChoice[] {
+		return [
+			...[...this.workflows.list()].sort((a, b) => b.updatedAt - a.updatedAt).map((workflow): IVoltCrumbChoice => ({
+				id: workflow.id,
+				label: workflow.name,
+				description: fromNow(workflow.updatedAt, true),
+				icon: Codicon.typeHierarchySub,
+				current: workflow.id === current,
+				run: () => void this.navigate({ page: 'workflow', id: workflow.id }),
+			})),
+			{ id: 'new', label: localize('voltAutomations.crumbNewWorkflow', "New Workflow"), icon: Codicon.add, current: !current, run: () => void this.navigate({ page: 'workflow' }) },
+		];
+	}
+
+	//#endregion
 
 	override layout(dimension: Dimension): void {
 		this.container.style.height = `${dimension.height}px`;

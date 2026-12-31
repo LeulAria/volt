@@ -625,17 +625,24 @@ export class VoltCrumbPicker extends Disposable {
 
 		this.layout();
 		const current = findCurrent(choices);
-		if (this.input) {
-			this.input.focus();
-		} else {
-			tree.domFocus();
-		}
 		if (current) {
 			tree.reveal(current);
 			tree.setFocus([current]);
 		} else if (choices.length) {
 			tree.focusFirst();
 		}
+		// Focus once the picker is in its place, and without scrolling: focusing it earlier made the
+		// browser scroll the whole window to wherever the picker was before it was placed.
+		getWindow(this.domNode).requestAnimationFrame(() => {
+			if (this._store.isDisposed) {
+				return;
+			}
+			if (this.input) {
+				this.input.inputElement.focus({ preventScroll: true });
+			} else {
+				tree.domFocus();
+			}
+		});
 	}
 
 	/** Fuzzy over the label (its letters highlighted), plain words over the description; groups show what matches in them. */

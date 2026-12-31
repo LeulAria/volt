@@ -130,6 +130,41 @@ With the list focused:
 | **IDE** | **Switch to IDE Layout**. See [IDE mode](/docs/get-started/ide-mode). |
 | Panel toggles | **Show Chat Side Toolbar**, **Open Right Panel**, **Open Bottom Panel** and **Show Explorer Sidebar**. |
 
+### Breadcrumbs
+
+The title bar shows where you are as breadcrumbs, the way VS Code shows a file's path above the editor. Each crumb is
+one level, and clicking one lists the places beside it: the other projects, the other chats, the other tabs of a page.
+The place you're on is checked. Pick another to go there. Long lists have a **Type to filter** field, so a few letters
+and <kbd>Enter</kbd> are enough.
+
+<Screenshot src="/docs/shots/get-started/window-tour-3.webp" alt="Volt Settings with the breadcrumbs Settings, General at the top and the General crumb's picker open: a Type to filter field, then General (checked), Usage, Automations, Skills & Plugins, Providers & Models, Appearance, Customize Volt and Plugin Layout, then a VOLT group with Modes, Composer, Tab & Prediction, Voice, Code Intelligence, Canvas & Scratch and Beta" caption="Click a crumb to list the places beside it." />
+
+| Where you are | Crumbs |
+| --- | --- |
+| A chat | The project (lists your projects), then the chat (lists the project's chats, newest first, and **New Agent in This Project**). |
+| A chat on a ticket | The project, **Tracker**, the ticket (lists this project's tickets that have chats), then the chat. The chat's crumb lists every agent on that ticket, so you can switch between them in one click. |
+| A subagent or side chat | The project, the chat that started it, then the subagent (lists the other subagents and side chats of that chat). |
+| Fleet | **Fleet**, the tab (**Tracker**, **Agents** or **Machines**), then for an issue open on its own page: the issue (lists the issues of the list you came from), the work panel's tab, and the issue's agents. |
+| Settings | **Settings**, then the section. |
+| Pull Requests | **Pull Requests**, the repository, the view, then the open pull request. |
+| Automations | **Automations**, then the view, or an automation and its **Run History** or **Settings**, or **Workflows** and the open workflow. |
+| Skills & Plugins | **Library**, then the section. Skills, subagents and commands unfold to their files. |
+| Agent Resources | **Library**, **Agent Resources**, then the section. |
+| Scratch, Notes, Canvas, Studio | The page, then the open board, note, canvas or project. |
+| Git Graph | **Git Graph**, then the repository. |
+| Volt Client | **Volt Client**, then the open tab. |
+
+The first crumb of a page (**Fleet**, **Settings**, **Pull Requests**, **Automations**, **Library**) lists the other
+pages, so you can go from Settings to Fleet without the icon column.
+
+**Focus Breadcrumbs** is <kbd>⇧</kbd><kbd>⌘</kbd><kbd>;</kbd> (<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>;</kbd>), and
+**Focus and Select Breadcrumbs**, which also opens the last crumb's list, is <kbd>⇧</kbd><kbd>⌘</kbd><kbd>.</kbd>
+(<kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>.</kbd>). In the breadcrumbs, <kbd>←</kbd> and <kbd>→</kbd> move between crumbs,
+<kbd>Enter</kbd> or <kbd>↓</kbd> opens one, and <kbd>Esc</kbd> goes back to the page.
+
+For example, three agents worked on "Crud for unit" and you're reading the first one's chat. Click the chat's crumb: the
+list shows all three, newest first, with what each is doing. Pick the second to read it, without going back to Fleet.
+
 ## Composer
 
 Where you write. In the text box, `@` mentions a file, folder, terminal, chat or branch, `#` tags a pull request and `/`
