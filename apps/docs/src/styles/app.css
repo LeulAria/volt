@@ -1510,7 +1510,7 @@ html:has(body[data-scroll-locked]) {
 }
 .docs-shot-frame {
   display: block;
-  width: fit-content;
+  /* width is set inline from the shot's size (screenshot.tsx) */
   max-width: 100%;
   margin-inline: auto;
   overflow: hidden;
@@ -1520,11 +1520,8 @@ html:has(body[data-scroll-locked]) {
 }
 .docs-shot-frame img {
   display: block;
-  width: auto;
-  max-width: 100%;
+  width: 100%;
   height: auto;
-  /* a tall crop (a menu, a panel) stays a readable size instead of filling the column */
-  max-height: 620px;
   margin: 0;
 }
 .docs-shot figcaption {
