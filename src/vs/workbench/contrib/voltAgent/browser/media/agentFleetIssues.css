@@ -1511,10 +1511,11 @@
 .volt-fleet-issue-page-title,
 .volt-fleet-issue-page-title-input {
 	display: block;
-	width: 100%;
-	margin: 0 0 4px -6px;
+	/* The same box at rest and while editing: the text stays where it is, and the box reaches 6px past the column each side. */
+	width: calc(100% + 12px);
+	margin: 0 -6px 4px;
 	padding: 2px 6px;
-	box-sizing: content-box;
+	box-sizing: border-box;
 	border: 0;
 	border-radius: 6px;
 	background: transparent;
@@ -1539,8 +1540,15 @@
 }
 
 .volt-fleet-issue-page-title-input {
+	min-height: 0;
 	background: var(--volt-fi-hover);
 	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+/* One ring: the workbench's own focus outline on text fields would draw a second one. */
+.volt-fleet-issue-page-title-input:focus,
+.volt-fleet-issue-page-title-input:focus-visible {
+	outline: none !important;
 }
 
 .volt-fleet-issue-page-byline {
