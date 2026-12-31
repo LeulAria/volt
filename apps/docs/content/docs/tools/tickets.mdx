@@ -33,9 +33,9 @@ chats, branches and pull requests.
 
 ## Connect a tracker
 
-Run **Volt: Connect Issue Tracker** from the command palette, or pick a tracker under **Connect a tracker** on
-[Fleet](/docs/tools/fleet#tracker)'s **Tracker** tab. It opens where the command palette opens: a search line over the
-trackers, each with its logo. Type to narrow the list, then press <kbd>Enter</kbd>. The gear at the right of the line
+Run **Volt: Connect Issue Tracker** from the command palette. It opens where the command palette opens: a search line
+over the trackers, each with its logo. **Connect a Tracker** on [Fleet](/docs/tools/fleet#tracker)'s **Tracker** tab
+opens **Settings > Integrations**, where each tracker has a **Connect** button that opens its form directly. Type to narrow the list, then press <kbd>Enter</kbd>. The gear at the right of the line
 opens **Settings > Integrations**.
 
 <Screenshot src="/docs/shots/tools/tickets.webp" alt="The Connect a tracker list in the command palette's place: a search line, then Linear, Jira, GitHub Issues, GitLab Issues, Sentry, Asana, ClickUp, Shortcut, Trello, YouTrack and Merge, each with its logo and what it signs in with" caption="Every tracker, with its logo and what it signs in with." />
@@ -105,7 +105,7 @@ Your shop's checkout throws a `TypeError` in production and Sentry has grouped i
 | --- | --- |
 | **Volt: Connect Issue Tracker** | Adds a connection. |
 | **Volt: Issue Tracker Integrations** | Lists your connections. |
-| **Volt: Choose Projects to Show in Issues** | Picks which projects, teams or boards of a tracker Volt lists. |
+| **Volt: Choose Projects to Show in Tracker** | Picks which projects, teams or boards of a tracker Volt lists. |
 | **Volt: Refresh Issues** | Reads the trackers again. |
 | **Volt: Disconnect Issue Tracker** | Removes a connection. |
 
@@ -132,25 +132,15 @@ or **Not checked yet**.
 [Fleet](/docs/tools/fleet#tracker)'s **Tracker** tab lists the issues of every connected tracker and where each stands
 with its agent, as a [table](/docs/tools/fleet#the-table) you can sort, a list or a board. Its
 [**New Issue**](/docs/tools/fleet#new-issue) box reads `p1`-`p4`, `#label` and `@person` from the title line; Fleet
-describes its filters, board and keys. For one project, team or board, run **Volt: Open Issues**
-and pick it on the left of the Issues page.
+describes its filters, board and keys. **Ask about your issues** opens the
+[Ask panel](/docs/tools/fleet#ask-about-the-fleet).
 
-| Control | What it does |
-| --- | --- |
-| **Filter issues** | Narrows the list as you type. |
-| **List**, **Board** | Shows issues as a list, or as a board with a column per status. |
-| **Group by** | Groups the list. |
-| **Sort by** | **Updated**, **Created** or **Priority**. |
-| **Filters** | **Anyone**, **Assigned to Me** or **Unassigned**; **Open** or **All, Including Closed**. |
-| New issue | Type a title and press <kbd>Enter</kbd>. With **Start agent** on, a chat opens with the new issue. |
-| **Refresh** | Reads the tracker again. |
-
-A row says "An agent is working on it" or "An agent is waiting on you", and counts its agent sessions. **Ask about your
-issues** opens the [Ask panel](/docs/tools/fleet#ask-about-the-fleet).
+Issues are browsed in this one place: Volt has no separate Issues page and no tracker item in the status bar.
+**Volt: Open Issues**, a ticket link and a chat's ticket all open Fleet on the **Tracker** tab.
 
 ## Start an agent on a ticket
 
-Click an issue to open its page, then use one of these:
+Click an issue on the **Tracker** tab to open it, then use one of these:
 
 | Button | What it does |
 | --- | --- |
@@ -168,7 +158,6 @@ Click an issue to open its page, then use one of these:
 | **Chats** | The chats on this ticket, or "No agent works on this ticket yet". |
 | **Pull Requests** | Pull requests of this ticket's chats. |
 | **Branches** | Branches of this ticket's chats, with **Copy branch name** and **Create Branch**. |
-| **Progress** | Where the work stands. |
 
 Click a field to change it: status, assignee (**Assign to me**), priority, labels or due date (`YYYY-MM-DD`; empty
 clears it). A field you cannot change says to connect the tracker first. The page's menu has **Open in** the tracker and
@@ -206,17 +195,6 @@ You want to fix "Crud for category" yourself before you give the rest to an agen
 3. Press <kbd>Enter</kbd>. Volt checks out the new branch in the repository of the issue and says
    "Checked out volt/feature/12-crud-for-category for #12."
 
-### Progress
-
-| State | Meaning |
-| --- | --- |
-| **Not started** | No agent works on it. |
-| **In progress** | No pull request yet. |
-| **In review** | A pull request is open. |
-| **Merged** | Close the ticket when it is shipped. |
-
-The page also says when a chat is waiting on you or has a reply you have not read, with **Open Chat**.
-
 ## Link a ticket to a chat
 
 1. Run **Volt: Link Ticket to Chat**, or click **Link a ticket** in the chat.
@@ -226,7 +204,7 @@ The ticket shows on the chat, and the agent can read it with the `read_ticket` t
 
 | Action | What it does |
 | --- | --- |
-| Open the ticket | Opens the issue page in Volt. |
+| Open the ticket | Opens the issue on Fleet's **Tracker** tab. |
 | **Open in Tracker** | Opens it in the tracker's own site. |
 | **Read Again** | Reads the ticket again, after it changed. |
 | **Copy Branch Name** | Copies a branch name for the ticket. |
@@ -271,11 +249,11 @@ Build only the export button for this ticket. Expect GET /api/orders/export to r
 and mock it until the endpoint is merged.
 ```
 
-Each chat shows the other with its state. The ticket's page lists both branches and both pull requests.
+Each chat shows the other with its state. The issue lists both branches and both pull requests.
 
 ## Example: from a bug report to a pull request
 
-1. On the **Tracker** tab, set **Filters** to **Assigned to Me** and **Sort by** to **Priority**.
+1. Open Fleet's **Tracker** tab and find the most urgent issue assigned to you.
 2. Open the top issue, "Dates are one day off for users in Sydney", and choose **Start Agent**.
 3. The chat knows the ticket, so say how to work, not what the bug is:
 
@@ -284,8 +262,8 @@ Write a failing test that shows the bug from the ticket first. Then fix it. If t
 mistake exists elsewhere, list the places, but don't change them.
 ```
 
-4. Review the changes and choose **Commit, Push & PR**. The issue page moves to **In review** and lists the pull request.
-5. After the merge it reads **Merged**. Set the **Status** to done once the fix is live.
+4. Review the changes and choose **Commit, Push & PR**. The issue moves to the **Review** step and lists the pull request.
+5. After the merge, set the **Status** to done once the fix is live.
 
 ## Next steps
 

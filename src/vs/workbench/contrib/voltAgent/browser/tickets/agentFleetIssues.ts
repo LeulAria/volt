@@ -1490,7 +1490,7 @@ export class AgentFleetIssues extends Disposable {
 			return { text: localize('voltFleetIssues.failed', "Your issues could not be read: {0}", problem), ...retry };
 		}
 		if (!this.trackers.connections.length && !this.tickets.knownProjectTickets.some(project => project.tickets.length)) {
-			return { text: localize('voltFleetIssues.none', "Connect Linear, Jira, GitHub, GitLab, Trello or a unified API account and the issues assigned to you show here, ready to hand to an agent.") };
+			return { text: localize('voltFleetIssues.none', "Connect a tracker and the issues assigned to you show here, ready to hand to an agent.") };
 		}
 		return { text: localize('voltFleetIssues.allClear', "Nothing assigned to you is open. Press C to create an issue.") };
 	}

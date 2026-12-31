@@ -50,7 +50,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: PICK_TRACKER_CONTAINERS_COMMAND_ID, title: localize2('voltTrackers.pickContainersCommand', "Choose Projects to Show in Issues"), category: VOLT_CATEGORY, f1: true });
+		super({ id: PICK_TRACKER_CONTAINERS_COMMAND_ID, title: localize2('voltTrackers.pickContainersTrackerCommand', "Choose Projects to Show in Tracker"), category: VOLT_CATEGORY, f1: true });
 	}
 	override async run(accessor: ServicesAccessor, connectionId?: unknown): Promise<void> {
 		const instantiation = accessor.get(IInstantiationService);
