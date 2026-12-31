@@ -347,7 +347,7 @@ export async function configureTrackerTrigger(accessor: ServicesAccessor, provid
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: CONFIGURE_TRACKER_TRIGGER_COMMAND_ID, title: localize2('voltTriggers.configureCommand', "Configure Tracker Trigger"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.zap });
+		super({ id: CONFIGURE_TRACKER_TRIGGER_COMMAND_ID, visibility: 'internal', title: localize2('voltTriggers.configureCommand', "Configure Tracker Trigger"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.zap });
 	}
 	override run(accessor: ServicesAccessor, provider?: unknown): Promise<void> {
 		return configureTrackerTrigger(accessor, typeof provider === 'string' ? provider as VoltTicketProvider : undefined);

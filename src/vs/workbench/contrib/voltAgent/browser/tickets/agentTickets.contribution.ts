@@ -5,7 +5,7 @@
 
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { URI } from '../../../../../base/common/uri.js';
-import { CommandsRegistry } from '../../../../../platform/commands/common/commands.js';
+import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { isTicketRef, IVoltTicketRef } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
@@ -16,13 +16,11 @@ import { InstantiationType, registerSingleton } from '../../../../../platform/in
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { visibleChatSession } from '../workspace/agentVisibleChat.js';
-import { CONNECT_TICKET_TRACKER_COMMAND_ID, connectTicketTracker, LINK_TICKET_COMMAND_ID, linkTicketToChat, OPEN_TICKET_COMMAND_ID, openTicket, SPIN_OFF_CHAT_COMMAND_ID, spinOffChat, START_TICKET_CHAT_COMMAND_ID, startChatOnTicket, UNLINK_TICKET_COMMAND_ID } from './agentTicketActions.js';
-import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { CONNECT_TICKET_TRACKER_COMMAND_ID, connectTicketTracker, LINK_TICKET_COMMAND_ID, linkTicketToChat, OPEN_TICKET_COMMAND_ID, openTicket, SPIN_OFF_CHAT_COMMAND_ID, spinOffChat, START_TICKET_CHAT_COMMAND_ID, startChatOnTicket, ticketStateIcon, UNLINK_TICKET_COMMAND_ID } from './agentTicketActions.js';
 import { IQuickInputService, IQuickPickItem } from '../../../../../platform/quickinput/common/quickInput.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { TICKET_ACTIVITY_RANK, ticketActivity } from '../../common/agentTickets.js';
-import { ticketStateIcon } from './agentTicketActions.js';
 import { AgentTicketCrumbs } from './agentTicketCrumbs.js';
 import { AgentTicketLogService, IAgentTicketLogService } from './agentTicketLog.js';
 import { AgentTicketService, IAgentTicketService } from './agentTicketService.js';
@@ -82,7 +80,7 @@ function chatFor(accessor: ServicesAccessor, sessionId: unknown): string | undef
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: LINK_TICKET_COMMAND_ID, title: localize2('voltTicket.linkCommand', "Link Ticket to Chat"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.issues });
+		super({ id: LINK_TICKET_COMMAND_ID, visibility: 'internal', title: localize2('voltTicket.linkCommand', "Link Ticket to Chat"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.issues });
 	}
 	override async run(accessor: ServicesAccessor, sessionId?: unknown): Promise<void> {
 		const chat = chatFor(accessor, sessionId);
@@ -94,7 +92,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: UNLINK_TICKET_COMMAND_ID, title: localize2('voltTicket.unlinkCommand', "Unlink Ticket from Chat"), category: localize2('volt', "Volt"), f1: true });
+		super({ id: UNLINK_TICKET_COMMAND_ID, visibility: 'internal', title: localize2('voltTicket.unlinkCommand', "Unlink Ticket from Chat"), category: localize2('volt', "Volt"), f1: true });
 	}
 	override run(accessor: ServicesAccessor, sessionId?: unknown): void {
 		const chat = chatFor(accessor, sessionId);
@@ -106,7 +104,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: OPEN_TICKET_COMMAND_ID, title: localize2('voltTicket.openCommand', "Open Chat's Ticket in Tracker"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.linkExternal });
+		super({ id: OPEN_TICKET_COMMAND_ID, visibility: 'internal', title: localize2('voltTicket.openCommand', "Open Chat's Ticket in Tracker"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.linkExternal });
 	}
 	override async run(accessor: ServicesAccessor, sessionId?: unknown): Promise<void> {
 		const chat = chatFor(accessor, sessionId);
@@ -118,7 +116,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: SPIN_OFF_CHAT_COMMAND_ID, title: localize2('voltTicket.spinOffCommand', "Spin Off a Linked Chat"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.add });
+		super({ id: SPIN_OFF_CHAT_COMMAND_ID, visibility: 'internal', title: localize2('voltTicket.spinOffCommand', "Spin Off a Linked Chat"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.add });
 	}
 	override async run(accessor: ServicesAccessor, sessionId?: unknown, preset?: { readonly task?: string; readonly ownBranch?: boolean }): Promise<string | undefined> {
 		const chat = chatFor(accessor, sessionId);
@@ -128,7 +126,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: CONNECT_TICKET_TRACKER_COMMAND_ID, title: localize2('voltTicket.connectCommand', "Connect Ticket Tracker (Linear, Jira, Trello)"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.plug });
+		super({ id: CONNECT_TICKET_TRACKER_COMMAND_ID, visibility: 'internal', title: localize2('voltTicket.connectCommand', "Connect Ticket Tracker (Linear, Jira, Trello)"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.plug });
 	}
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		await accessor.get(IInstantiationService).invokeFunction(connectTicketTracker);
@@ -137,17 +135,17 @@ registerAction2(class extends Action2 {
 
 /** Starts a chat on a ticket: `{ root, projectName, ref }` from the Fleet page's Tickets group. */
 CommandsRegistry.registerCommand(START_TICKET_CHAT_COMMAND_ID, (accessor, target: { readonly root: URI; readonly projectName: string; readonly ref: IVoltTicketRef; readonly draft?: boolean; readonly background?: boolean; readonly summary?: { readonly label: string; readonly title: string } }) =>
-	accessor.get(IInstantiationService).invokeFunction(startChatOnTicket, URI.revive(target.root), target.projectName, target.ref, { draft: target.draft === true, background: target.background === true, summary: target.summary }));
+	accessor.get(IInstantiationService).invokeFunction(startChatOnTicket, URI.revive(target.root), target.projectName, target.ref, { draft: target.draft === true, background: target.background === true, summary: target.summary }), 'internal');
 
 /** Opens Fleet's Tracker tab on a ticket (`{ ref, root?, projectName? }`); without one, on the tab as it is. */
 CommandsRegistry.registerCommand(OPEN_TICKET_PAGE_COMMAND_ID, async (accessor, target?: Partial<IAgentTicketPageTarget>) => {
 	const issue: IAgentTicketPageTarget | undefined = !isTicketRef(target?.ref) ? undefined : { ref: target.ref, ...(target.root ? { root: URI.revive(target.root) } : {}), ...(target.projectName ? { projectName: target.projectName } : {}) };
 	await accessor.get(ICommandService).executeCommand(OPEN_FLEET_COMMAND_ID, { tab: 'tickets', issue });
-});
+}, 'internal');
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: OPEN_ISSUE_EXPLORER_COMMAND_ID, title: localize2('voltTicket.openExplorer', "Open Issues"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.issues });
+		super({ id: OPEN_ISSUE_EXPLORER_COMMAND_ID, visibility: 'internal', title: localize2('voltTicket.openExplorer', "Open Issues"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.issues });
 	}
 	override async run(accessor: ServicesAccessor, target?: { readonly ref?: IVoltTicketRef }): Promise<void> {
 		await accessor.get(ICommandService).executeCommand(OPEN_TICKET_PAGE_COMMAND_ID, isTicketRef(target?.ref) ? { ref: target.ref } : {});
@@ -164,7 +162,7 @@ CommandsRegistry.registerCommand(OPEN_CHAT_TICKET_PAGE_COMMAND_ID, async (access
 		ref: linked.ref,
 		...(meta?.workspaceFolder ? { root: URI.file(meta.workspaceFolder), projectName: meta.workspaceLabel } : {}),
 	});
-});
+}, 'internal');
 
 export const GO_TO_TICKET_COMMAND_ID = 'volt.ticket.goTo';
 
@@ -174,7 +172,7 @@ export const GO_TO_TICKET_COMMAND_ID = 'volt.ticket.goTo';
  */
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: GO_TO_TICKET_COMMAND_ID, title: localize2('voltTicket.goTo', "Go to Ticket..."), category: localize2('volt', "Volt"), f1: true, icon: Codicon.issues });
+		super({ id: GO_TO_TICKET_COMMAND_ID, visibility: 'internal', title: localize2('voltTicket.goTo', "Go to Ticket..."), category: localize2('volt', "Volt"), f1: true, icon: Codicon.issues });
 	}
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const tickets = accessor.get(IAgentTicketService);

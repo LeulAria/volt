@@ -649,11 +649,13 @@ class AgentTitlebarHeaderContribution extends Disposable {
 	}
 
 	private mount(): void {
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the title bar part gives no access to its left container
 		const left = this.layoutService.mainContainer.querySelector('.part.titlebar > .titlebar-container > .titlebar-left');
 		if (!isHTMLElement(left)) {
 			return;
 		}
 		if (this.element.parentElement !== left) {
+			// eslint-disable-next-line eslint-js/no-restricted-syntax -- the title bar part gives no access to its left container
 			const toolbar = left.querySelector(':scope > .action-toolbar-container.left');
 			if (isHTMLElement(toolbar)) {
 				toolbar.insertAdjacentElement('afterend', this.element);
@@ -1192,6 +1194,7 @@ registerAction2(class FocusAgentBreadcrumbsAction extends Action2 {
 	constructor() {
 		super({
 			id: 'workbench.action.voltAgent.focusBreadcrumbs',
+			visibility: 'internal',
 			title: localize2('voltAgent.focusBreadcrumbs', "Focus Breadcrumbs"),
 			category: localize2('voltAgent.category', "Volt"),
 			f1: true,
@@ -1208,6 +1211,7 @@ registerAction2(class FocusAndPickAgentBreadcrumbsAction extends Action2 {
 	constructor() {
 		super({
 			id: 'workbench.action.voltAgent.focusAndSelectBreadcrumbs',
+			visibility: 'internal',
 			title: localize2('voltAgent.focusAndSelectBreadcrumbs', "Focus and Select Breadcrumbs"),
 			category: localize2('voltAgent.category', "Volt"),
 			f1: true,

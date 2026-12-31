@@ -766,7 +766,7 @@ export async function ticketProject(accessor: ServicesAccessor, ref: IVoltTicket
 }
 
 CommandsRegistry.registerCommand(START_TICKET_AGENT_COMMAND_ID, (accessor, target: { readonly ref: IVoltTicketRef; readonly draft?: boolean; readonly background?: boolean; readonly summary?: { readonly label: string; readonly title: string } }) =>
-	isTicketRef(target?.ref) ? accessor.get(IInstantiationService).invokeFunction(startAgentOnTicket, target.ref, { draft: target.draft === true, background: target.background === true, summary: target.summary }) : undefined);
+	isTicketRef(target?.ref) ? accessor.get(IInstantiationService).invokeFunction(startAgentOnTicket, target.ref, { draft: target.draft === true, background: target.background === true, summary: target.summary }) : undefined, 'internal');
 
 /**
  * Makes a branch for a ticket and checks it out in its project's repository. It asks for the name in
@@ -823,7 +823,7 @@ CommandsRegistry.registerCommand(CREATE_TICKET_BRANCH_COMMAND_ID, async (accesso
 		notifications.error(localize('voltTracker.branchFailed', "The branch was not made: {0}", err instanceof Error ? voltTicketErrorMessage(err) : String(err)));
 		return undefined;
 	}
-});
+}, 'internal');
 
 /** What git would make of a typed name: spaces become dashes, as Source Control's Create Branch does by default. */
 function cleanBranchName(name: string): string {

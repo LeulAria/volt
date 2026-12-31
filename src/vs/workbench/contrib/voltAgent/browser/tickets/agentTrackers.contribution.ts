@@ -28,7 +28,7 @@ function providerArg(value: unknown): VoltTicketProvider | undefined {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: CONNECT_TRACKER_COMMAND_ID, title: localize2('voltTrackers.connectCommand', "Connect Issue Tracker"), category: VOLT_CATEGORY, f1: true, icon: Codicon.plug });
+		super({ id: CONNECT_TRACKER_COMMAND_ID, visibility: 'internal', title: localize2('voltTrackers.connectCommand', "Connect Issue Tracker"), category: VOLT_CATEGORY, f1: true, icon: Codicon.plug });
 	}
 	override async run(accessor: ServicesAccessor, provider?: unknown): Promise<IVoltTrackerConnection | undefined> {
 		return accessor.get(IInstantiationService).invokeFunction(connectTracker, providerArg(provider));
@@ -37,7 +37,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: OPEN_TRACKER_INTEGRATIONS_COMMAND_ID, title: localize2('voltTrackers.integrationsCommand', "Issue Tracker Integrations"), category: VOLT_CATEGORY, f1: true, icon: Codicon.plug });
+		super({ id: OPEN_TRACKER_INTEGRATIONS_COMMAND_ID, visibility: 'internal', title: localize2('voltTrackers.integrationsCommand', "Issue Tracker Integrations"), category: VOLT_CATEGORY, f1: true, icon: Codicon.plug });
 	}
 	override async run(accessor: ServicesAccessor, provider?: unknown): Promise<void> {
 		const instantiation = accessor.get(IInstantiationService);
@@ -51,7 +51,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: PICK_TRACKER_CONTAINERS_COMMAND_ID, title: localize2('voltTrackers.pickContainersTrackerCommand', "Choose Projects to Show in Tracker"), category: VOLT_CATEGORY, f1: true });
+		super({ id: PICK_TRACKER_CONTAINERS_COMMAND_ID, visibility: 'internal', title: localize2('voltTrackers.pickContainersTrackerCommand', "Choose Projects to Show in Tracker"), category: VOLT_CATEGORY, f1: true });
 	}
 	override async run(accessor: ServicesAccessor, connectionId?: unknown): Promise<void> {
 		const instantiation = accessor.get(IInstantiationService);
@@ -64,7 +64,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: DISCONNECT_TRACKER_COMMAND_ID, title: localize2('voltTrackers.disconnectCommand', "Disconnect Issue Tracker"), category: VOLT_CATEGORY, f1: true });
+		super({ id: DISCONNECT_TRACKER_COMMAND_ID, visibility: 'internal', title: localize2('voltTrackers.disconnectCommand', "Disconnect Issue Tracker"), category: VOLT_CATEGORY, f1: true });
 	}
 	override async run(accessor: ServicesAccessor, connectionId?: unknown): Promise<void> {
 		const instantiation = accessor.get(IInstantiationService);
@@ -78,7 +78,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: REFRESH_TRACKERS_COMMAND_ID, title: localize2('voltTrackers.refreshCommand', "Refresh Issues"), category: VOLT_CATEGORY, f1: true, icon: Codicon.refresh });
+		super({ id: REFRESH_TRACKERS_COMMAND_ID, visibility: 'internal', title: localize2('voltTrackers.refreshCommand', "Refresh Issues"), category: VOLT_CATEGORY, f1: true, icon: Codicon.refresh });
 	}
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const trackers = accessor.get(IAgentTrackerService);
@@ -98,7 +98,7 @@ registerAction2(class extends Action2 {
 
 registerAction2(class extends Action2 {
 	constructor() {
-		super({ id: POLL_TRACKER_TRIGGERS_COMMAND_ID, title: localize2('voltTrackers.pollTriggersCommand', "Poll Tracker Triggers Now"), category: VOLT_CATEGORY, f1: true, icon: Codicon.refresh });
+		super({ id: POLL_TRACKER_TRIGGERS_COMMAND_ID, visibility: 'internal', title: localize2('voltTrackers.pollTriggersCommand', "Poll Tracker Triggers Now"), category: VOLT_CATEGORY, f1: true, icon: Codicon.refresh });
 	}
 	override async run(accessor: ServicesAccessor): Promise<void> {
 		const service = accessor.get(IAgentTrackerTriggerService);
