@@ -34,7 +34,7 @@ import { AgentIssueCommentBox } from './agentIssueCommentBox.js';
 import { AgentIssueFields } from './agentIssueFields.js';
 import { AgentFleetIssueActions, IFleetIssue, issueMeta, issuePlace } from './agentFleetIssueModel.js';
 import { appendIssueActions, appendIssueProgress } from './agentFleetIssueParts.js';
-import { AgentFleetIssueSidePanel } from './agentFleetIssueSidePanel.js';
+import { AgentFleetIssueSidePanel, SidePanelTab } from './agentFleetIssueSidePanel.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 import { CREATE_TICKET_BRANCH_COMMAND_ID, IAgentTrackerService } from './agentTrackers.js';
@@ -289,6 +289,14 @@ export class AgentFleetIssuePage extends Disposable {
 		this.sash.state = this.panelShown ? SashState.Enabled : SashState.Disabled;
 		this.sash.layout();
 		this.paintPanelToggle();
+	}
+
+	/** Shows the work panel (if hidden) on one of its tabs: what the list's View Context and Artifacts buttons open. */
+	revealPanel(tab: SidePanelTab): void {
+		if (!this.panelShown) {
+			this.togglePanel();
+		}
+		this.panel.showTab(tab);
 	}
 
 	private togglePanel(): void {

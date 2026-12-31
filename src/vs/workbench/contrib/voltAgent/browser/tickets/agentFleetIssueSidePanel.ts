@@ -51,7 +51,7 @@ import { FleetIssueWork, pullRequestIcon, pullRequestTone } from './agentFleetIs
 import { IAgentTicketLogService } from './agentTicketLog.js';
 import { IAgentTicketService } from './agentTicketService.js';
 
-type SidePanelTab = 'agents' | 'context' | 'artifacts';
+export type SidePanelTab = 'agents' | 'context' | 'artifacts';
 
 const TABS: readonly SidePanelTab[] = ['agents', 'context', 'artifacts'];
 const TAB_KEY = 'volt.fleet.issuePage.sidePanel.tab';
@@ -589,7 +589,7 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		}
 	}
 
-	private showTab(tab: SidePanelTab): void {
+	showTab(tab: SidePanelTab): void {
 		if (tab === this.tab) {
 			return;
 		}

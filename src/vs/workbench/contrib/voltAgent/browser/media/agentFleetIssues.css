@@ -3069,3 +3069,47 @@
 @media (max-width: 760px) {
 	.two-step > .preview { display: none; }
 }
+
+/* The Work card in the panel beside the list: counts, the newest recorded line, the way into the full history. */
+.volt-fleet-issue-work-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 12px 0 10px;
+}
+
+.volt-fleet-issue-work-summary .latest {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--vscode-foreground);
+	font-size: 13px;
+}
+
+.volt-fleet-issue-work-summary .latest > .codicon {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-fleet-issue-work-summary .latest .title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-issue-work-summary .latest .when,
+.volt-fleet-issue-work-summary .none {
+	flex: none;
+	margin: 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-fleet-issue-work-summary .actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}

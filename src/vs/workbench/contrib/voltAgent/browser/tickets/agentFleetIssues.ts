@@ -49,7 +49,11 @@ import { AgentFleetIssuePage, IFleetIssuePageHost } from './agentFleetIssuePage.
 import { AgentFleetIssueActions, drawAvatars, drawGlyph, drawPriority, fleetIssueFor, IFleetIssue, fleetIssueSearchText, issueMeta, issueNow, issuePlace, rowDate, shortTime, stageName } from './agentFleetIssueModel.js';
 import type { IFleetSearch } from '../fleet/agentFleetRows.js';
 import { appendIssueActions, appendIssueProgress, appendIssueProperties, drawLabels, FleetIssueBody, FleetIssueWork, issueLabels } from './agentFleetIssueParts.js';
-import { createFleetBar, createFleetChipBar, createFleetIconButton, createFleetStatStrip, createFleetViewTabs } from '../fleet/fleetKit.js';
+import { appendFleetSection, createFleetBar, createFleetChipBar, createFleetIconButton, createFleetStatStrip, createFleetViewTabs } from '../fleet/fleetKit.js';
+import { fromNow } from '../../../../../base/common/date.js';
+import { TicketLogKind } from '../../common/agentTicketContext.js';
+import { SidePanelTab } from './agentFleetIssueSidePanel.js';
+import { IAgentTicketLogService } from './agentTicketLog.js';
 import { FLEET_DONE_WINDOW_MS, FLEET_ISSUE_CHIPS, fleetGroupSummary, FleetIssueChip, fleetIssueStats, IFleetIssueFilters, isBugLabel, isFleetIssueListed, matchesFleetIssueChip, matchesFleetIssueFilters, NO_FLEET_ISSUE_FILTERS } from '../../common/agentFleetIssueStats.js';
 import { AgentFleetIssueComposer, IFleetIssueCreated } from './agentFleetIssueComposer.js';
 import { AgentFleetIssueTable } from './agentFleetIssueTable.js';
@@ -498,6 +502,16 @@ interface IBoardColumn {
  * tracker, ticket, history and pull request services, so a change anywhere (a status picked here,
  * an agent's tool call, a pull request merged) moves the ticket at once.
  */
+
+/** The icon of each kind an agent records, as the work panel's Context tab shows it. */
+const WORK_KIND_ICONS: Readonly<Record<TicketLogKind, ThemeIcon>> = {
+	decision: Codicon.law,
+	step: Codicon.debugStepOver,
+	finding: Codicon.eye,
+	blocker: Codicon.warning,
+	handoff: Codicon.arrowSwap,
+};
+
 export class AgentFleetIssues extends Disposable {
 
 	private readonly _onDidChangeCounts = this._register(new Emitter<void>());
@@ -623,6 +637,7 @@ export class AgentFleetIssues extends Disposable {
 		@IStorageService private readonly storage: IStorageService,
 		@IAgentCloudMachinesService private readonly machines: IAgentCloudMachinesService,
 		@IContextKeyService contextKeyService: IContextKeyService,
+		@IAgentTicketLogService private readonly ticketLog: IAgentTicketLogService,
 	) {
 		super();
 		this.visibleContext = FleetIssuesVisibleContext.bindTo(contextKeyService);
@@ -774,6 +789,8 @@ export class AgentFleetIssues extends Disposable {
 			this.bind();
 		}));
 		this._register(this.trackers.onDidChangeIssues(() => this.repaint.schedule()));
+		// A line an agent recorded changes the Work card of the issue beside the list.
+		this._register(this.ticketLog.onDidChange(() => this.repaint.schedule()));
 		this._register(this.trackers.onDidChangeSyncing(() => this.filterMenu.value?.refresh()));
 		this._register(this.tickets.onDidChange(() => {
 			this.chatIndex.invalidate();
@@ -1999,7 +2016,7 @@ export class AgentFleetIssues extends Disposable {
 		const machine = issue ? this.machineOf(issue) : undefined;
 		const connection = issue ? this.trackers.connectionFor(issue.ref) : undefined;
 		const statuses = issue ? this.statusPills(issue) : undefined;
-		const signature = issue ? JSON.stringify([statuses?.map(status => status.id), issue.key, issue.title, issue.stateName, issue.workflow, issue.assignees, issue.labels, issue.updatedAt, issue.chats.map(chat => [chat.id, chat.status, chat.title, chat.model, chat.worktreeBranch, chat.attention]), issue.pullRequests.map(link => [link.key, link.snapshot?.state, link.snapshot?.checks.state, link.snapshot?.title, link.snapshot?.autoMerge]), issue.tracker?.priority?.id, this.pickedStep, [machine?.id, machine?.state], [connection?.health, connection?.problem, connection?.account?.login], Math.floor(now / CLOCK_MS)]) : '';
+		const signature = issue ? JSON.stringify([statuses?.map(status => status.id), issue.key, issue.title, issue.stateName, issue.workflow, issue.assignees, issue.labels, issue.updatedAt, issue.chats.map(chat => [chat.id, chat.status, chat.title, chat.model, chat.worktreeBranch, chat.attention]), issue.pullRequests.map(link => [link.key, link.snapshot?.state, link.snapshot?.checks.state, link.snapshot?.title, link.snapshot?.autoMerge]), issue.tracker?.priority?.id, this.pickedStep, [machine?.id, machine?.state], [connection?.health, connection?.problem, connection?.account?.login], this.ticketLog.entries(issue.key).length, Math.floor(now / CLOCK_MS)]) : '';
 		if (signature === this.detailShown) {
 			return;
 		}
@@ -2025,6 +2042,7 @@ export class AgentFleetIssues extends Disposable {
 			where.title = place.label;
 		}
 		append(head, $('span.spacer'));
+		createFleetIconButton(head, store, Codicon.history, localize('voltFleetIssues.viewContext', "View Context"), () => this.open(issue, 'context'));
 		createFleetIconButton(head, store, Codicon.screenFull, localize('voltFleetIssues.openAsPage', "Open as Page"), () => this.open(issue), 'Enter');
 		createFleetIconButton(head, store, Codicon.linkExternal, localize('voltFleetIssues.openIn', "Open in {0}", VOLT_TICKET_PROVIDER_LABELS[provider]), () => void this.opener.open(URI.parse(issue.url), { openExternal: true }));
 		createFleetIconButton(head, store, Codicon.close, localize('voltFleetIssues.closeDetails', "Close Details"), () => {
@@ -2047,6 +2065,7 @@ export class AgentFleetIssues extends Disposable {
 			}
 		});
 		appendIssueActions(scroll, store, issue, this.actions);
+		this.appendWorkSummary(scroll, store, issue);
 		const live = !!machine && isLiveMachine(machine.state);
 		appendIssueProperties(scroll, store, issue, this.actions, machine && {
 			label: machineLabel(machine),
@@ -2060,6 +2079,49 @@ export class AgentFleetIssues extends Disposable {
 		this.detailWork.show(issue);
 		this.detailWork.layout();
 		scroll.scrollTop = scrollTop;
+	}
+
+	/**
+	 * What the agents did on the issue, in short: how many worked on it, what they decided and touched,
+	 * the newest line one of them recorded, and the way into the full history (the page's work panel).
+	 * Left out while nothing has happened on the issue.
+	 */
+	private appendWorkSummary(parent: HTMLElement, store: DisposableStore, issue: IFleetIssue): void {
+		const entries = this.ticketLog.entries(issue.key);
+		const agents = issue.chats.length;
+		const prs = issue.pullRequests.length;
+		if (!agents && !prs && !entries.length) {
+			return;
+		}
+		const decisions = entries.filter(entry => entry.kind === 'decision').length;
+		const files = new Set(entries.flatMap(entry => entry.files ?? [])).size;
+		const parts = [
+			agents && (agents === 1 ? localize('voltFleetIssues.work.oneAgent', "1 agent") : localize('voltFleetIssues.work.agents', "{0} agents", agents)),
+			prs && (prs === 1 ? localize('voltFleetIssues.work.onePr', "1 pull request") : localize('voltFleetIssues.work.prs', "{0} pull requests", prs)),
+			decisions && (decisions === 1 ? localize('voltFleetIssues.work.oneDecision', "1 decision") : localize('voltFleetIssues.work.decisions', "{0} decisions", decisions)),
+			files && (files === 1 ? localize('voltFleetIssues.work.oneFile', "1 file") : localize('voltFleetIssues.work.files', "{0} files", files)),
+		].filter((part): part is string => !!part);
+		const card = append(parent, $('.volt-fleet-issue-work-summary'));
+		appendFleetSection(card, localize('voltFleetIssues.work', "Work"), parts.join(' \u00b7 '));
+		const latest = [...entries].sort((a, b) => b.at - a.at)[0];
+		if (latest) {
+			const line = append(card, $('.latest'));
+			line.appendChild(renderIcon(WORK_KIND_ICONS[latest.kind]));
+			append(line, $('span.title')).textContent = latest.title;
+			append(line, $('span.when')).textContent = fromNow(latest.at, true);
+			setAgentTooltip(line, [latest.title, latest.detail].filter(Boolean).join('\n\n'));
+		} else {
+			append(card, $('p.none')).textContent = localize('voltFleetIssues.work.noneRecorded', "Nothing recorded yet. Agents record decisions as they work.");
+		}
+		const buttons = append(card, $('.actions'));
+		const context = store.add(createVoltButton(buttons, 'secondary', { supportIcons: true }));
+		context.label = `$(${Codicon.history.id}) ${localize('voltFleetIssues.work.viewContext', "View Context")}`;
+		setAgentTooltip(context.element, localize('voltFleetIssues.work.viewContextTip', "Open the issue with every agent's decisions, steps and runs"));
+		store.add(context.onDidClick(() => this.open(issue, 'context')));
+		const artifacts = store.add(createVoltButton(buttons, 'secondary', { supportIcons: true }));
+		artifacts.label = `$(${Codicon.files.id}) ${localize('voltFleetIssues.work.viewArtifacts', "Artifacts")}`;
+		setAgentTooltip(artifacts.element, localize('voltFleetIssues.work.viewArtifactsTip', "Open the issue with its pull requests, code changes and media"));
+		store.add(artifacts.onDidClick(() => this.open(issue, 'artifacts')));
 	}
 
 	/**
@@ -2159,14 +2221,17 @@ export class AgentFleetIssues extends Disposable {
 		return fleetIssueFor({ summary: tracker ?? summary, tracker, root, projectName }, this.tickets, this.history, this.pullRequests);
 	}
 
-	/** Opens the issue on its own page in the tab, as Linear does; Esc comes back. */
-	private open(issue: IFleetIssue): void {
+	/** Opens the issue on its own page in the tab, as Linear does; Esc comes back. With `tab`, its work panel opens there. */
+	private open(issue: IFleetIssue, tab?: SidePanelTab): void {
 		this.askedSeq++;
 		// A menu anchored to the list's bar would float over the page once the bar hides.
 		this.filterMenu.clear();
 		this.select(issue.key);
 		this.root.classList.add('page-open');
 		this.page.show(issue.key);
+		if (tab) {
+			this.page.revealPanel(tab);
+		}
 		this.page.focus();
 		this.layout();
 	}
