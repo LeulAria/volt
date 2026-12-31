@@ -91,8 +91,32 @@
 }
 
 .volt-issue-panel-filter {
+	display: flex;
 	flex: none;
+	align-items: center;
+	gap: 4px;
 	padding: 8px 12px;
+}
+
+.volt-issue-panel-filter > .monaco-inputbox {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.volt-issue-panel-filter[hidden] {
+	display: none;
+}
+
+/* The filter button beside the field: lit while a filter is on, as VS Code's views mark theirs. */
+.volt-issue-panel-filter > .volt-fleet-kit-icon {
+	flex: none;
+}
+
+.volt-issue-panel-filter > .volt-fleet-kit-icon.active {
+	background: var(--vscode-inputOption-activeBackground);
+	color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+	outline: 1px solid var(--vscode-inputOption-activeBorder, transparent);
+	outline-offset: -1px;
 }
 
 .volt-issue-panel-filter-line {
@@ -224,17 +248,4 @@
 .volt-issue-panel-tree .monaco-list:focus .monaco-list-row.selected :is(.volt-issue-panel-entry, .volt-issue-panel-text, .volt-issue-panel-pr, .volt-issue-panel-group),
 .volt-issue-panel-tree .monaco-list:focus .monaco-list-row.selected :is(.icon, .note, .when, .count, .additions, .deletions) {
 	color: inherit;
-}
-
-/* The Artifacts tab's kinds: Fleet's one-click chips, wrapping in the narrow panel. */
-.volt-issue-panel .volt-fleet-kit-chips.volt-issue-panel-chips {
-	flex: none;
-	flex-wrap: wrap;
-	row-gap: 6px;
-	padding: 0 12px 8px;
-	border-bottom: 0;
-}
-
-.volt-issue-panel .volt-fleet-kit-chips.volt-issue-panel-chips[hidden] {
-	display: none;
 }

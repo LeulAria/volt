@@ -180,20 +180,21 @@ itself when the page is narrower than 900 pixels.
 | **Artifacts** | What the work produced, grouped by kind: **Pull requests** (with their lines added and removed), **Code changes**, **Documents**, **Images**, **Video**, **Audio** and **Other files**. Click one to open it. |
 
 The line above the Context list sums it up, for example "3 agents · 2 pull requests · 14 decisions · 6 files".
-Type in **Filter context** to find words, or use **Filter** in the panel's bar to narrow it by chat, by time (**Last 24
-hours**, **Last 7 days**, **Last 30 days**) or by kind. The list then says how many lines show, such as "3 of 17", and
+Type in **Filter context** to find words, or click the filter button beside it to narrow the list by chat, by time
+(**Last 24 hours**, **Last 7 days**, **Last 30 days**) or by kind. The list then says how many lines show, such as "3 of 17", and
 **Clear** shows them all again.
 
-On **Artifacts**, click a kind such as **Code changes** or **Images** to show only that kind (click more than one to
-combine them), and type in **Filter artifacts** to find a file or pull request by name. Only kinds the work has show
-as buttons, and the line beside them says how many show, such as "1 of 8".
+On **Artifacts**, type in **Filter artifacts** to find a file or pull request by name, or click the filter button
+beside it and check the kinds to show, such as **Code changes** or **Images**. The menu lists only the kinds the work
+has, each with how many there are. While a filter is on, the button is filled and a line under the field says how many
+show, such as "1 of 8", with **Clear**.
 
 #### Example: catch up on an issue three agents worked on
 
 "Crud for unit" had one agent add the model, a second write the API and a third start the admin form.
 
 1. Open the issue as a page. The panel opens on **Context**.
-2. Choose **Filter > Kinds > Decisions**. Three lines are left: store units in their own table, soft-delete units that
+2. Click the filter button beside **Filter context** and choose **Kinds > Decisions**. Three lines are left: store units in their own table, soft-delete units that
    items still use, and reuse the category form.
 3. Click "Soft-delete units that items still use" to read why and see that it changed `src/routes/units.ts`.
 4. Open **Artifacts** to see every file the work touched.

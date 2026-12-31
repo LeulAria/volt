@@ -6,7 +6,6 @@
 import '../media/agentFleetIssueSidePanel.css';
 import { $, addDisposableListener, append, EventHelper, EventType, getWindow } from '../../../../../base/browser/dom.js';
 import { ActionBar } from '../../../../../base/browser/ui/actionbar/actionbar.js';
-import { BaseActionViewItem } from '../../../../../base/browser/ui/actionbar/actionViewItems.js';
 import { Button } from '../../../../../base/browser/ui/button/button.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
@@ -39,7 +38,7 @@ import { IAgentHistoryService, IAgentSessionMeta } from '../../../../services/vo
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { IAgentPrLink } from '../../common/agentPullRequests.js';
 import { compileTicketContext, filterTicketContext, ITicketContextItem, TicketContextKind } from '../../common/agentTicketContext.js';
-import { createFleetChipBar, IFleetChipBar } from '../fleet/fleetKit.js';
+import { createFleetIconButton } from '../fleet/fleetKit.js';
 import { IAgentArtifactActions } from '../artifacts/agentArtifactActions.js';
 import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
 import { createVoltButton } from '../chrome/voltButton.js';
@@ -332,7 +331,6 @@ export class AgentFleetIssueSidePanel extends Disposable {
 	private readonly tabsRow: HTMLElement;
 	private readonly indicator: HTMLElement;
 	private readonly toolbar: ActionBar;
-	private readonly filterAction: Action;
 	private readonly collapseAction: Action;
 	private readonly refreshAction: Action;
 
@@ -356,8 +354,14 @@ export class AgentFleetIssueSidePanel extends Disposable {
 	private readonly artifactsEmpty: HTMLElement;
 	private readonly artifactsFilterBox: HTMLElement;
 	private readonly artifactsInput: InputBox;
-	private readonly artifactsChips: IFleetChipBar<ArtifactCategory>;
+	private readonly artifactsFilterButton: HTMLButtonElement;
+	private readonly artifactsFilterLine: HTMLElement;
+	private readonly artifactsFilterCount: HTMLElement;
 	private readonly artifactKinds = new Set<ArtifactCategory>();
+	/** Which kinds the shown issue has, with how many of each, for the filter menu. */
+	private artifactCounts = new Map<ArtifactCategory, number>();
+	private readonly contextFilterButton: HTMLButtonElement;
+	private readonly buttonStore = this._register(new DisposableStore());
 
 	private readonly filterMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private readonly filterChats = new Set<string>();
@@ -410,7 +414,6 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		this._register(toDisposable(() => tabsObserver.disconnect()));
 
 		this.toolbar = this._register(new ActionBar(append(header, $('.volt-issue-panel-toolbar')), { ariaLabel: localize('voltIssuePanel.actionsAria', "Work actions") }));
-		this.filterAction = this._register(new Action('voltIssuePanel.filter', localize('voltIssuePanel.filter', "Filter"), ThemeIcon.asClassName(Codicon.filter), true, async () => this.showFilterMenu()));
 		this.collapseAction = this._register(new Action('voltIssuePanel.collapseAll', localize('voltIssuePanel.collapseAll', "Collapse All"), ThemeIcon.asClassName(Codicon.collapseAll), true, async () => this.contextTree.collapseAll()));
 		this.refreshAction = this._register(new Action('voltIssuePanel.refresh', localize('voltIssuePanel.refresh', "Refresh"), ThemeIcon.asClassName(Codicon.refresh), true, () => this.refresh()));
 
@@ -436,6 +439,8 @@ export class AgentFleetIssueSidePanel extends Disposable {
 			ariaLabel: localize('voltIssuePanel.filterContext', "Filter context"),
 			inputBoxStyles: defaultInputBoxStyles,
 		}));
+		// Filter by chat, time and kind: a menu from the button beside the field, as VS Code's views filter.
+		this.contextFilterButton = createFleetIconButton(this.filterBox, this.buttonStore, Codicon.filter, localize('voltIssuePanel.filterBy', "Filter by Chat, Time or Kind"), anchor => this.showFilterMenu(anchor));
 		this._register(this.filterInput.onDidChange(() => this.paintContext()));
 		this._register(addDisposableListener(this.filterInput.inputElement, EventType.KEY_DOWN, e => {
 			if (e.key === 'Escape' && this.filterInput.value) {
@@ -479,21 +484,18 @@ export class AgentFleetIssueSidePanel extends Disposable {
 				}
 			}
 		}));
-		const chipStore = this._register(new DisposableStore());
-		this.artifactsChips = createFleetChipBar<ArtifactCategory>(artifactsBody, chipStore, {
-			ariaLabel: localize('voltIssuePanel.artifactKindsAria', "Show only"),
-			chips: ARTIFACT_CATEGORIES.map(category => ({ id: category.id, label: category.label, icon: category.icon, tooltip: category.tooltip })),
-			onToggle: id => {
-				toggle(this.artifactKinds, id);
-				this.repaintArtifacts();
-			},
-			onClear: () => {
-				this.artifactKinds.clear();
-				this.artifactsInput.value = '';
-				this.repaintArtifacts();
-			},
-		});
-		this.artifactsChips.element.classList.add('volt-issue-panel-chips');
+		this.artifactsFilterButton = createFleetIconButton(this.artifactsFilterBox, this.buttonStore, Codicon.filter, localize('voltIssuePanel.filterKinds', "Filter by Kind"), anchor => this.showArtifactsMenu(anchor));
+		this.artifactsFilterLine = append(artifactsBody, $('.volt-issue-panel-filter-line'));
+		this.artifactsFilterCount = append(this.artifactsFilterLine, $('span.count'));
+		this.artifactsFilterCount.setAttribute('role', 'status');
+		const clearArtifacts = this._register(createVoltButton(this.artifactsFilterLine, 'ghost'));
+		clearArtifacts.label = localize('voltIssuePanel.clear', "Clear");
+		this._register(clearArtifacts.onDidClick(() => {
+			this.artifactKinds.clear();
+			this.artifactsInput.value = '';
+			this.repaintArtifacts();
+			this.artifactsInput.focus();
+		}));
 		this.artifactsHost = append(artifactsBody, $('.volt-issue-panel-tree.show-file-icons'));
 		this.artifactsTree = this.createTree(this.artifactsHost, labels, localize('voltIssuePanel.artifactsAria', "Artifacts of this issue"));
 		this.artifactsEmpty = append(artifactsBody, $('p.volt-issue-panel-empty'));
@@ -608,7 +610,7 @@ export class AgentFleetIssueSidePanel extends Disposable {
 			body.hidden = !active;
 		}
 		this.toolbar.clear();
-		this.toolbar.push(this.tab === 'context' ? [this.filterAction, this.collapseAction, this.refreshAction] : [this.refreshAction], { icon: true, label: false });
+		this.toolbar.push(this.tab === 'context' ? [this.collapseAction, this.refreshAction] : [this.refreshAction], { icon: true, label: false });
 		this.placeIndicator();
 	}
 
@@ -792,9 +794,10 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		this.hint.hidden = !items.length || items.some(item => item.source === 'agent');
 		this.filterBox.hidden = !items.length;
 		this.filterLine.hidden = !filtering;
+		this.contextFilterButton.classList.toggle('active', picked);
+		this.contextFilterButton.setAttribute('aria-pressed', String(picked));
 		this.filterCount.textContent = localize('voltIssuePanel.filtered', "{0} of {1}", shown.length, items.length);
-		this.filterAction.class = ThemeIcon.asClassName(picked ? Codicon.filterFilled : Codicon.filter);
-		this.filterAction.enabled = items.length > 0;
+		this.contextFilterButton.replaceChildren(renderIcon(picked ? Codicon.filterFilled : Codicon.filter));
 		this.collapseAction.enabled = shown.length > 0;
 		this.contextHost.hidden = !shown.length;
 		this.contextEmpty.hidden = shown.length > 0;
@@ -910,13 +913,12 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		}
 		this.shownArtifacts = signature;
 
-		for (const category of ARTIFACT_CATEGORIES) {
-			this.artifactsChips.setChipHidden(category.id, !present.has(category.id));
-		}
-		this.artifactsChips.setPressed(this.artifactKinds);
-		this.artifactsChips.setCount(filtering ? localize('voltIssuePanel.nOfM', "{0} of {1}", shown.length, all.length) : '');
-		// Nothing to sort with one kind, or nothing at all.
-		this.artifactsChips.element.hidden = present.size < 2 && !filtering;
+		this.artifactCounts = new Map(ARTIFACT_CATEGORIES.map(category => [category.id, all.filter(entry => entry.category === category.id).length] as const).filter(([, n]) => n > 0));
+		this.artifactsFilterButton.classList.toggle('active', this.artifactKinds.size > 0);
+		this.artifactsFilterButton.replaceChildren(renderIcon(this.artifactKinds.size ? Codicon.filterFilled : Codicon.filter));
+		this.artifactsFilterButton.setAttribute('aria-pressed', String(this.artifactKinds.size > 0));
+		this.artifactsFilterLine.hidden = !filtering;
+		this.artifactsFilterCount.textContent = localize('voltIssuePanel.nOfM', "{0} of {1}", shown.length, all.length);
 		this.artifactsFilterBox.hidden = all.length === 0;
 
 		const groups = ARTIFACT_CATEGORIES
@@ -940,6 +942,36 @@ export class AgentFleetIssueSidePanel extends Disposable {
 
 	//#region Filtering
 
+	private showArtifactsMenu(anchor: HTMLElement): void {
+		type Pick = { readonly kind?: ArtifactCategory; readonly clear?: boolean };
+		const handle = showVoltMenu<Pick>(this.contextViewService, {
+			anchor,
+			align: 'right',
+			width: 220,
+			ariaLabel: localize('voltIssuePanel.artifactsMenuAria', "Show only these kinds"),
+			sections: () => [
+				{
+					id: 'kinds',
+					items: ARTIFACT_CATEGORIES.filter(category => this.artifactCounts.has(category.id)).map((category): IVoltMenuItem<Pick> => ({
+						id: category.id, label: category.label, icon: category.icon, description: String(this.artifactCounts.get(category.id)),
+						checked: this.artifactKinds.has(category.id), keepOpen: true, tooltip: category.tooltip, data: { kind: category.id },
+					})),
+				},
+				...(this.artifactKinds.size ? [{ id: 'clear', items: [{ id: 'clear', label: localize('voltIssuePanel.showAll', "Show All Kinds"), icon: Codicon.clearAll, data: { clear: true } } satisfies IVoltMenuItem<Pick>] }] : []),
+			],
+			onPick: picked => {
+				if (picked.data.clear) {
+					this.artifactKinds.clear();
+				} else if (picked.data.kind) {
+					toggle(this.artifactKinds, picked.data.kind);
+				}
+				this.repaintArtifacts();
+				handle.refresh();
+			},
+		});
+		this.filterMenu.value = handle;
+	}
+
 	private resetFilters(): void {
 		this.artifactKinds.clear();
 		this.artifactsInput.value = '';
@@ -955,11 +987,9 @@ export class AgentFleetIssueSidePanel extends Disposable {
 		this.filterInput.focus();
 	}
 
-	private showFilterMenu(): void {
+	private showFilterMenu(anchor: HTMLElement): void {
 		const issue = this.issue;
-		const item = this.toolbar.viewItems[0];
-		const anchor = item instanceof BaseActionViewItem ? item.element : undefined;
-		if (!issue || !anchor) {
+		if (!issue) {
 			return;
 		}
 		type Pick = { readonly run?: () => void };
