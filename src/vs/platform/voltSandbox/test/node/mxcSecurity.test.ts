@@ -224,6 +224,7 @@ suite('Volt sandbox security: Windows MXC (adversarial, real containers)', funct
 		const child = spawn(f.helper, ['prologue', control], { stdio: 'ignore', windowsHide: true });
 		try {
 			for (let i = 0; i < 100 && !parseMxcStatus(await fs.readFile(status, 'utf8').catch(() => '')).ready; i++) {
+				// eslint-disable-next-line local/code-no-timeout-polling-loop -- the state is another process's, which signals nothing
 				await new Promise(resolve => setTimeout(resolve, 50));
 			}
 			const ready = parseMxcStatus(await fs.readFile(status, 'utf8'));
@@ -300,7 +301,8 @@ suite('Volt sandbox security: Windows MXC (adversarial, real containers)', funct
 			console.log('public', await connect('1.1.1.1', 443));
 			await new Promise(res => require('dns').lookup('example.com', (e, a) => { console.log('dns', e ? e.code : 'resolved ' + a); res(); }));
 		})();`);
-		assert.match(r.stdout, /^loop EACCES@/m, r.stdout);
+		// Newer Windows builds drop the loopback connection instead of refusing it; assertHostUnchanged checks that it never arrived.
+		assert.match(r.stdout, /^loop (EACCES|ETIMEDOUT)@/m, r.stdout);
 		assert.match(r.stdout, /^public EACCES@/m, r.stdout);
 		assert.match(r.stdout, /^dns (ENOTFOUND|EAI_AGAIN|ESERVFAIL)/m, r.stdout);
 		await assertHostUnchanged();
@@ -501,6 +503,7 @@ suite('Volt sandbox security: Windows MXC (adversarial, real containers)', funct
 		const controller = new AbortController();
 		const running = node(workspace(), `const cp = require('child_process'); const c = cp.spawn(process.execPath, ['-e', ${JSON.stringify(child)}], { detached: true, stdio: 'ignore' }); c.unref(); console.log('grandchild', c.pid); setInterval(() => {}, 1000);`, { signal: controller.signal });
 		for (let i = 0; i < 100 && !await exists(beat); i++) {
+			// eslint-disable-next-line local/code-no-timeout-polling-loop -- the state is another process's, which signals nothing
 			await new Promise(resolve => setTimeout(resolve, 100));
 		}
 		assert.ok(await exists(beat), 'the detached grandchild started');

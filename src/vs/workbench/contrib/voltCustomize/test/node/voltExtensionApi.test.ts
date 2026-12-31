@@ -18,6 +18,9 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { declarationsOutsideCeiling, FIRST_PARTY_CEILINGS } from '../../../../../platform/voltPlugins/common/firstPartyCeilings.js';
 import { pickVoltContributes, validateVoltContributes } from '../../../../services/voltPlugins/common/voltContributions.js';
 
+/** Built-ins that use none of Volt's capabilities: the first check keeps it that way, as anything they declare is beyond a missing ceiling. */
+const WITHOUT_CEILING = ['volt.machine-resolver'];
+
 suite('Volt extension API: CI checks', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -47,7 +50,7 @@ suite('Volt extension API: CI checks', () => {
 		}
 		assert.deepStrictEqual(problems, [], 'widening a built-in needs its ceiling in firstPartyCeilings.ts (a core change)');
 		assert.deepStrictEqual(Object.keys(FIRST_PARTY_CEILINGS).filter(id => !manifests.has(id)), [], 'ceilings for extensions that do not ship');
-		assert.deepStrictEqual([...manifests.keys()].filter(id => !Object.prototype.hasOwnProperty.call(FIRST_PARTY_CEILINGS, id)), [], 'built-ins without a ceiling');
+		assert.deepStrictEqual([...manifests.keys()].filter(id => !WITHOUT_CEILING.includes(id) && !Object.prototype.hasOwnProperty.call(FIRST_PARTY_CEILINGS, id)), [], 'built-ins without a ceiling');
 	});
 
 	test('EXT-DTS-1: the publishable d.ts is the source d.ts', () => {

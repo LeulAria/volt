@@ -24,8 +24,11 @@ const agentsTarget = join(root, 'src/vs/workbench/services/voltPlugins/common/vo
 /** Keep in sync with `VOLT_CONTRIBUTION_POINTS` (voltContributions.ts); the test compares them. */
 const POINTS = ['voltTools', 'voltSlotItems', 'voltViews', 'voltSettingsPages', 'voltSurfaces', 'voltDock', 'voltAgents', 'voltCapabilities', 'voltModule'];
 
+/** Built-ins that are plain extensions, not features (`voltFeatureExtensions.test.ts` has the same list). */
+const NOT_FEATURES = ['volt-machine-resolver'];
+
 function manifests() {
-	const folders = readdirSync(join(root, 'extensions')).filter(name => name.startsWith('volt-')).sort();
+	const folders = readdirSync(join(root, 'extensions')).filter(name => name.startsWith('volt-') && !NOT_FEATURES.includes(name)).sort();
 	const out = [];
 	for (const folder of folders) {
 		const file = join(root, 'extensions', folder, 'package.json');

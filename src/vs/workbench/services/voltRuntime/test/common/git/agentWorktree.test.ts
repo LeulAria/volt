@@ -34,8 +34,8 @@ suite('Agent worktrees', () => {
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('run target defaults to the same branch and offers that, a new worktree, or the cloud', () => {
-		assert.deepStrictEqual([...AGENT_RUN_ON_OPTIONS], ['same-branch', 'worktree', 'cloud']);
+	test('run target defaults to the same branch and offers that, a new worktree, the cloud, or a machine', () => {
+		assert.deepStrictEqual([...AGENT_RUN_ON_OPTIONS], ['same-branch', 'worktree', 'cloud', 'machine']);
 		assert.strictEqual(normalizeAgentRunOn(undefined), 'same-branch');
 		assert.strictEqual(normalizeAgentRunOn('cloud'), 'cloud');
 		assert.strictEqual(normalizeAgentRunOn('nowhere'), 'same-branch');

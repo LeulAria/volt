@@ -77,7 +77,7 @@ suite('Volt features', () => {
 
 	test('M1 catalog parity: the catalog generated from the manifests deep-equals the hand-written one', () => {
 		assert.deepStrictEqual(VOLT_FEATURES_SOURCE, { source: 'manifests' });
-		assert.strictEqual(VOLT_FEATURE_MANIFESTS.length, 35);
+		assert.strictEqual(VOLT_FEATURE_MANIFESTS.length, 36);
 		assert.deepStrictEqual(VOLT_FEATURES, VOLT_FEATURES_HAND_WRITTEN);
 	});
 
@@ -165,8 +165,8 @@ suite('Volt features', () => {
 				assert.strictEqual(tool.class, HOST_TOOL_SANDBOX_CLASSES[tool.name], `${name}: ${tool.name}`);
 			}
 		}
-		assert.strictEqual(HOST_TOOL_SANDBOX_CLASSES['machine_run'], 'escapes');
-		assert.strictEqual(HOST_TOOL_SANDBOX_CLASSES['tests'], 'sandboxed');
+		assert.strictEqual(HOST_TOOL_SANDBOX_CLASSES.machine_run, 'escapes');
+		assert.strictEqual(HOST_TOOL_SANDBOX_CLASSES.tests, 'sandboxed');
 		assert.ok(checked > 100, `checked ${checked} tools`);
 	});
 

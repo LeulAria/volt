@@ -13,6 +13,13 @@ import { VOLT_BUILTIN_AGENTS } from '../../../../services/voltPlugins/common/vol
 import { VOLT_FEATURE_MANIFESTS } from '../../common/voltFeatureManifests.generated.js';
 import { VOLT_FEATURES } from '../../common/voltFeatures.js';
 
+/** Volt's built-ins that are plain extensions, not features: no switch, no catalog entry (`NOT_FEATURES` in the generator). */
+const NOT_FEATURES = ['volt-machine-resolver'];
+
+function isFeatureFolder(name: string): boolean {
+	return name.startsWith('volt-') && !NOT_FEATURES.includes(name);
+}
+
 /** The manifests under `extensions/volt-*` and the catalog name the same extensions. */
 suite('Volt feature extensions', () => {
 
@@ -22,7 +29,7 @@ suite('Volt feature extensions', () => {
 
 	function manifests(): Map<string, { publisher: string; name: string; main?: string; browser?: string }> {
 		const byId = new Map<string, { publisher: string; name: string; main?: string; browser?: string }>();
-		for (const folder of readdirSync(extensionsFolder).filter(name => name.startsWith('volt-'))) {
+		for (const folder of readdirSync(extensionsFolder).filter(isFeatureFolder)) {
 			const file = join(extensionsFolder, folder, 'package.json');
 			if (existsSync(file)) {
 				const manifest = JSON.parse(readFileSync(file, 'utf8'));
@@ -46,7 +53,7 @@ suite('Volt feature extensions', () => {
 	});
 
 	test('M1: every manifest\'s Volt contribution points validate', () => {
-		for (const folder of readdirSync(extensionsFolder).filter(name => name.startsWith('volt-'))) {
+		for (const folder of readdirSync(extensionsFolder).filter(isFeatureFolder)) {
 			const manifest = JSON.parse(readFileSync(join(extensionsFolder, folder, 'package.json'), 'utf8'));
 			assert.deepStrictEqual(validateVoltContributes(manifest.contributes), [], folder);
 			assert.ok(manifest.contributes.voltModule, `${folder} has no voltModule`);
@@ -55,19 +62,20 @@ suite('Volt feature extensions', () => {
 	});
 
 	test('M1: the generated catalog data is current (node scripts/volt-generate-features.mjs)', () => {
-		const onDisk = readdirSync(extensionsFolder).filter(name => name.startsWith('volt-')).sort().map(folder => {
+		const onDisk = readdirSync(extensionsFolder).filter(isFeatureFolder).sort().map(folder => {
 			const manifest = JSON.parse(readFileSync(join(extensionsFolder, folder, 'package.json'), 'utf8'));
 			return { publisher: manifest.publisher, name: manifest.name, ...(manifest.engines?.volt ? { engines: { volt: manifest.engines.volt } } : {}), contributes: pickVoltContributes(manifest.contributes) };
 		});
 		assert.deepStrictEqual(VOLT_FEATURE_MANIFESTS, onDisk);
-		// The generator picks the same points the platform defines.
+		// The generator picks the same points the platform defines, and leaves out the same extensions.
 		const script = readFileSync(join(extensionsFolder, '..', 'scripts', 'volt-generate-features.mjs'), 'utf8');
+		assert.ok(script.includes(`const NOT_FEATURES = ['${NOT_FEATURES.join('\', \'')}'];`));
 		const points = /const POINTS = \[([^\]]*)\]/.exec(script)?.[1].split(',').map(point => point.trim().replace(/'/g, '')).filter(Boolean);
 		assert.deepStrictEqual(points, [...VOLT_CONTRIBUTION_POINTS]);
 	});
 
 	test('M2: the generated agent data is current and holds every built-in\'s voltAgents', () => {
-		const onDisk = readdirSync(extensionsFolder).filter(name => name.startsWith('volt-')).sort().flatMap(folder => {
+		const onDisk = readdirSync(extensionsFolder).filter(isFeatureFolder).sort().flatMap(folder => {
 			const manifest = JSON.parse(readFileSync(join(extensionsFolder, folder, 'package.json'), 'utf8'));
 			return manifest.contributes.voltAgents ? [{ extensionId: `${manifest.publisher}.${manifest.name}`, agents: manifest.contributes.voltAgents }] : [];
 		});
