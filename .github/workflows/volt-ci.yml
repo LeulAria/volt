@@ -231,6 +231,10 @@ jobs:
           ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get update
           ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get install -y xvfb libgbm1 libxkbfile1
 
+      # The icon font is a build output; layout tests measure real icons.
+      - name: Copy the codicon font
+        run: pnpm run gulp copy-codicons
+
       - name: Transpile src/
         run: pnpm run transpile-client
 
