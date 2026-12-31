@@ -1,3 +1,4 @@
+import { remarkMdxMermaid } from "fumadocs-core/mdx-plugins";
 import {
   defineConfig,
   defineDocs,
@@ -20,6 +21,8 @@ export const docs = defineDocs({
 
 export default defineConfig({
   mdxOptions: {
+    // ```mermaid code blocks become <Mermaid chart="..." /> (components/docs/mermaid.tsx), drawn as diagrams.
+    remarkPlugins: [remarkMdxMermaid],
     // Search text comes from prose and headings. Without this, a self-closing component such as
     // <Card title=... href=... /> is indexed as one block of its attributes ("card title: ... href: ...").
     remarkStructureOptions: { mdxTypes: () => false },

@@ -1,5 +1,5 @@
 "use client";
-import { usePathname } from "fumadocs-core/framework";
+import { useRouterState } from "@tanstack/react-router";
 import Link from "fumadocs-core/link";
 import type * as PageTree from "fumadocs-core/page-tree";
 import {
@@ -11,10 +11,9 @@ import {
   useFolderDepth,
 } from "fumadocs-ui/components/sidebar/base";
 import type { SidebarPageTreeComponents } from "fumadocs-ui/components/sidebar/page-tree";
-import { useTreePath } from "fumadocs-ui/contexts/tree";
-import { ArrowUpLeft, Home, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 import { appVersion, docsRoute } from "@/lib/shared";
+import { NavIcon } from "./navIcon";
 
 /**
  * The docs sidebar's rows. fumadocs lays the sidebar out (scroll area, footer, the mobile drawer)
@@ -29,8 +28,37 @@ function trimSlash(url: string): string {
   return url.length > 1 && url.endsWith("/") ? url.slice(0, -1) : url;
 }
 
+function normalize(url: string): string {
+  let path = url.split(/[?#]/)[0] ?? url;
+  try {
+    path = decodeURI(path);
+  } catch {
+    // A malformed escape: compare it as written.
+  }
+  return trimSlash(path);
+}
+
 function isCurrent(url: string, pathname: string): boolean {
-  return trimSlash(url) === trimSlash(pathname);
+  return normalize(url) === normalize(pathname);
+}
+
+/**
+ * The address the router is on now. fumadocs' usePathname keeps answering the previous page for
+ * as long as the router reports a load in progress, so the open page's row could stay unlit
+ * (Fleet, after moving to it) until something else re-rendered the sidebar.
+ */
+function useCurrentPath(): string {
+  return useRouterState({ select: (state) => state.location.pathname });
+}
+
+/** Whether the open page is this folder's index or anywhere inside it. */
+function folderHolds(folder: PageTree.Folder, pathname: string): boolean {
+  if (folder.index && isCurrent(folder.index.url, pathname)) return true;
+  return folder.children.some((node) =>
+    node.type === "page"
+      ? isCurrent(node.url, pathname)
+      : node.type === "folder" && folderHolds(node, pathname),
+  );
 }
 
 /** A fixed 16px slot, so labels line up whether or not a page has an icon. */
@@ -43,7 +71,7 @@ function IconSlot({ children }: { children?: ReactNode }) {
 }
 
 function Item({ item }: { item: PageTree.Item }) {
-  const pathname = usePathname();
+  const pathname = useCurrentPath();
   const depth = useFolderDepth();
   const active = isCurrent(item.url, pathname);
   // The docs home is with the site links on top (DocsSidebarLinks).
@@ -70,10 +98,9 @@ function Folder({
   item: PageTree.Folder;
   children: ReactNode;
 }) {
-  const pathname = usePathname();
-  const path = useTreePath();
+  const pathname = useCurrentPath();
   const depth = useFolderDepth();
-  const inPath = path.includes(item);
+  const inPath = folderHolds(item, pathname);
 
   if (depth === 0) {
     return (
@@ -141,12 +168,12 @@ export const docsSidebarComponents: SidebarPageTreeComponents = {
 
 /** Above the sections: back to the site, and the docs home. */
 export function DocsSidebarLinks() {
-  const onHome = isCurrent(usePathname(), docsRoute);
+  const onHome = isCurrent(useCurrentPath(), docsRoute);
   return (
     <div className="docs-nav-list">
       <Link href="/" className="docs-nav-item">
         <IconSlot>
-          <ArrowUpLeft />
+          <NavIcon name="ArrowLeft" />
         </IconSlot>
         <span className="docs-nav-label">Volt home</span>
       </Link>
@@ -157,7 +184,7 @@ export function DocsSidebarLinks() {
         aria-current={onHome ? "page" : undefined}
       >
         <IconSlot>
-          <Home />
+          <NavIcon name="House" />
         </IconSlot>
         <span className="docs-nav-label">Docs home</span>
       </Link>
@@ -169,9 +196,18 @@ export function DocsSidebarLinks() {
 export function DocsSidebarFooter() {
   return (
     <a href="/changelog" className="docs-nav-version">
-      <Tag aria-hidden="true" />
-      <span>Volt {appVersion}</span>
-      <span className="docs-nav-version-hint">Changelog</span>
+      <span className="docs-nav-version-mark" aria-hidden="true">
+        <NavIcon name="Sparkles" />
+      </span>
+      <span className="docs-nav-version-text">
+        <span className="docs-nav-version-name">Volt {appVersion}</span>
+        <span className="docs-nav-version-hint">What changed</span>
+      </span>
+      <NavIcon
+        name="ChevronRight"
+        tone={false}
+        className="docs-nav-version-arrow"
+      />
     </a>
   );
 }

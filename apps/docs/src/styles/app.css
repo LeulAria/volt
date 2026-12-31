@@ -1099,9 +1099,10 @@ html:has(body[data-scroll-locked]) {
 }
 
 /*
- * Tables: a card with rounded corners, the header on a faint band, hairlines between rows and a
- * light on the row under the pointer. The first column names things, so it reads in the text's
- * own colour; the rest is softer. fumadocs wraps each table in a scrolling div: that is the card.
+ * Tables: a card with rounded corners, the header on a faint band, hairlines between rows and
+ * columns, every even row on a faint band of its own and a light on the row under the pointer.
+ * The first column names things, so it reads in the text's own colour; the rest is softer.
+ * fumadocs wraps each table in a scrolling div: that is the card.
  */
 .docs-body :where(div:has(> table)):not(:where(.not-prose, .not-prose *)) {
   margin-block: 1.25rem 1.75rem;
@@ -1146,6 +1147,11 @@ html:has(body[data-scroll-locked]) {
   transition: background-color 120ms ease;
 }
 
+/* a hairline between columns, in the header and the body alike (after the cells' `border: 0`) */
+.docs-body :where(thead th + th, tbody td + td):not(:where(.not-prose, .not-prose *)) {
+  border-inline-start: 1px solid var(--color-fd-border);
+}
+
 .docs-body :where(tbody td:first-child):not(:where(.not-prose, .not-prose *)) {
   min-width: 7.5rem;
   color: var(--color-fd-foreground);
@@ -1169,8 +1175,12 @@ html:has(body[data-scroll-locked]) {
   text-decoration-color: currentColor;
 }
 
+.docs-body :where(tbody tr:nth-child(even) td):not(:where(.not-prose, .not-prose *)) {
+  background: color-mix(in srgb, var(--color-fd-foreground) 3%, transparent);
+}
+
 .docs-body :where(tbody tr:hover td):not(:where(.not-prose, .not-prose *)) {
-  background: color-mix(in srgb, var(--color-fd-foreground) 2.5%, transparent);
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
 }
 
 .docs-body :where(tbody tr:last-child td):not(:where(.not-prose, .not-prose *)) {
@@ -1296,8 +1306,20 @@ html:has(body[data-scroll-locked]) {
   padding-top: 0.125rem;
 }
 
+/* A nested group hangs off a thin thread under its parent's icon */
 .docs-nav-nested {
-  padding-inline-start: 1.5rem;
+  position: relative;
+  margin-inline-start: 1.125rem;
+  padding-inline-start: 0.5rem;
+}
+
+.docs-nav-nested::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0;
+  width: 1px;
+  background: var(--color-fd-border);
 }
 
 /* Rows: pages and nested groups */
@@ -1331,14 +1353,15 @@ html:has(body[data-scroll-locked]) {
   background: color-mix(in srgb, var(--color-fd-foreground) 9%, transparent);
 }
 
+/* The open page: a flat fill, no ring or light */
 .docs-nav-item[data-active='true'] {
   font-weight: 500;
   color: var(--docs-nav-active);
-  background: color-mix(in srgb, var(--docs-nav-active) 9%, transparent);
+  background: color-mix(in srgb, var(--docs-nav-active) 8%, transparent);
 }
 
 .docs-nav-item[data-active='true']:hover {
-  background: color-mix(in srgb, var(--docs-nav-active) 12%, transparent);
+  background: color-mix(in srgb, var(--docs-nav-active) 11%, transparent);
 }
 
 :is(.docs-nav-item, .docs-nav-heading, .docs-nav-version):focus-visible {
@@ -1358,33 +1381,38 @@ html:has(body[data-scroll-locked]) {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 1rem;
-  height: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
   color: var(--color-fd-muted-foreground);
-  opacity: 0.85;
-  transition:
-    color 0.12s ease,
-    opacity 0.12s ease;
+  transition: color 0.12s ease;
 }
 
 .docs-nav-icon > span {
   display: contents;
 }
 
+/* The providers' and chat apps' marks keep their own colours (chatAppIcon.tsx sets each app's);
+   a mark with no fill of its own takes the row's text colour. */
 .docs-nav-icon svg {
-  width: 0.9375rem;
-  height: 0.9375rem;
-  stroke-width: 1.75;
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
 }
 
-.docs-nav-item:hover .docs-nav-icon {
-  color: var(--color-fd-foreground);
-  opacity: 1;
+/* Page icons (navIcon.tsx): lucide line icons, a 1.3px line in each icon's own colour. The open
+   page's icon gets a soft wash of that colour inside its shapes. */
+.docs-nav-glyph {
+  flex: none;
+  color: var(--docs-icon-tone, currentColor);
+  fill: none;
 }
 
-.docs-nav-item[data-active='true'] .docs-nav-icon {
-  color: var(--docs-nav-active);
-  opacity: 1;
+.docs-nav-icon svg.docs-nav-glyph {
+  fill: none;
+}
+
+.docs-nav-item[data-active='true'] .docs-nav-icon svg.docs-nav-glyph {
+  fill: color-mix(in srgb, var(--docs-icon-tone, currentColor) 18%, transparent);
 }
 
 /* The arrow of a row or label that folds */
@@ -1409,16 +1437,21 @@ html:has(body[data-scroll-locked]) {
   align-items: center;
   gap: 0.625rem;
   width: 100%;
-  min-height: 2rem;
+  min-height: 1.75rem;
   padding: 0.25rem 0.625rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  line-height: 1.125rem;
-  letter-spacing: -0.005em;
+  line-height: 1rem;
+  letter-spacing: 0.01em;
   text-align: start;
-  color: var(--color-fd-foreground);
+  color: color-mix(in srgb, var(--color-fd-foreground) 72%, var(--color-fd-muted-foreground));
   border-radius: 0.5rem;
   cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.docs-nav-heading:hover {
+  color: var(--color-fd-foreground);
 }
 
 /* A label's arrow shows when it is pointed at, focused, or folded shut */
@@ -1449,41 +1482,79 @@ html:has(body[data-scroll-locked]) {
   color: var(--color-fd-muted-foreground);
 }
 
-/* Footer: the version, under fumadocs' row of links and the theme switch */
+/* Footer: the version as a small card (icon tile, version, "What changed", an arrow), under
+   fumadocs' row of links and the theme switch */
 .docs-nav-version {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.625rem;
   margin-top: 0.375rem;
-  padding: 0.3125rem 0.5rem;
+  padding: 0.4375rem 0.5rem 0.4375rem 0.4375rem;
   font-size: 0.75rem;
-  line-height: 1.125rem;
+  line-height: 1rem;
   color: var(--color-fd-muted-foreground);
-  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--color-fd-foreground) 2.5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 8%, transparent);
+  border-radius: 0.625rem;
   transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .docs-nav-version:hover {
   color: var(--color-fd-foreground);
-  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--color-fd-foreground) 5%, transparent);
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 14%, transparent);
+}
+
+.docs-nav-version-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: #8b5cf6;
+  background: color-mix(in srgb, #8b5cf6 12%, transparent);
+  border-radius: 0.4375rem;
 }
 
 .docs-nav-version svg {
   flex: none;
-  width: 0.8125rem;
-  height: 0.8125rem;
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.docs-nav-version-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.docs-nav-version-name {
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .docs-nav-version-hint {
-  margin-inline-start: auto;
-  opacity: 0;
-  transition: opacity 0.12s ease;
+  font-size: 0.6875rem;
 }
 
-.docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-hint {
+.docs-nav-version svg.docs-nav-version-arrow {
+  width: 1rem;
+  height: 1rem;
+  opacity: 0.6;
+  transition:
+    transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.15s ease;
+}
+
+.docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-arrow {
   opacity: 1;
+  transform: translateX(2px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1491,8 +1562,13 @@ html:has(body[data-scroll-locked]) {
   .docs-nav-icon,
   .docs-nav-heading,
   .docs-nav-version,
+  .docs-nav-version-arrow,
   :is(.docs-nav-item, .docs-nav-heading) > svg[data-icon] {
     transition: none;
+  }
+
+  .docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-arrow {
+    transform: none;
   }
 }
 
@@ -1516,7 +1592,7 @@ html:has(body[data-scroll-locked]) {
   overflow: hidden;
   border-radius: 12px;
   background: #0c0e0d;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09), 0 24px 48px -28px rgb(0 0 0 / 0.8);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09);
 }
 .docs-shot-frame img {
   display: block;
@@ -1531,6 +1607,30 @@ html:has(body[data-scroll-locked]) {
   color: var(--color-fd-muted-foreground);
   text-align: center;
   text-wrap: balance;
+}
+
+/* Mermaid diagrams (components/docs/mermaid.tsx): the drawn chart in a hairline card, scrolling sideways on a
+   narrow screen instead of shrinking the labels out of reach. */
+.docs-mermaid {
+  margin: 1.5rem 0 1.75rem;
+  padding: 1.25rem;
+  overflow-x: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  background: var(--color-fd-card);
+}
+.docs-mermaid svg {
+  display: block;
+  min-width: 640px;
+  max-width: 100% !important;
+  height: auto;
+  margin-inline: auto;
+}
+.docs-mermaid-source {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-fd-muted-foreground);
+  white-space: pre;
 }
 
 /* Docs (Synara-inspired) */
@@ -1718,31 +1818,6 @@ html:not(.dark) .docs-bar-theme .lucide-moon {
   display: none;
 }
 
-/* Quick Try: the npm dialog, outlined beside Download */
-.docs-bar-quick {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 2.25rem;
-  margin-inline-start: 0.375rem;
-  padding-inline: 0.875rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--color-fd-foreground);
-  border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 18%, transparent);
-  border-radius: 6px;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-.docs-bar-quick:hover {
-  border-color: color-mix(in srgb, var(--color-fd-foreground) 32%, transparent);
-  background: color-mix(in srgb, var(--color-fd-foreground) 5%, transparent);
-}
-@media (max-width: 1100px) {
-  .docs-bar-quick {
-    display: none;
-  }
-}
-
 .docs-bar-download {
   display: inline-flex;
   align-items: center;
@@ -1864,7 +1939,20 @@ html.dark:has(.docs-shell) #nd-sidebar {
 
 #nd-sidebar .docs-nav-version {
   margin-top: 0;
-  padding: 0.4375rem 0.625rem;
+}
+
+/* The footer's top rule fades out at the ends instead of running edge to edge */
+#nd-sidebar > div:last-child {
+  border-top-color: transparent;
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        var(--color-fd-border) 12%,
+        var(--color-fd-border) 88%,
+        transparent
+      )
+      top / 100% 1px no-repeat;
 }
 
 #nd-sidebar-mobile {
@@ -1898,14 +1986,20 @@ html.dark:has(.docs-shell) #nd-sidebar {
   margin-top: 0.875rem;
 }
 
-/* The install page's way to /download, under its description */
+/* The install page's way to /download and the npm Quick Try, under its description */
+.docs-head-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1.375rem;
+}
+
 .docs-head-download {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
   gap: 0.5rem;
   height: 2.75rem;
-  margin-top: 1.375rem;
   padding-inline: 1.25rem;
   font-size: 0.9375rem;
   font-weight: 500;
@@ -1924,11 +2018,49 @@ html.dark:has(.docs-shell) #nd-sidebar {
   outline-offset: 2px;
 }
 
+/* Quick Try: outlined beside Download, opens the npm command dialog */
+.docs-head-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding-inline: 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 18%, transparent);
+  border-radius: 6px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.docs-head-quick:hover {
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 32%, transparent);
+  background: color-mix(in srgb, var(--color-fd-foreground) 5%, transparent);
+}
+
+/* Breadcrumb and title on the left, the page actions on the right */
+.docs-head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.docs-head-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
 .docs-actions {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 0.5rem;
-  margin-top: 1.375rem;
 }
 
 .docs-actions > button {
@@ -2220,414 +2352,16 @@ html.dark:has(.docs-shell) #nd-sidebar {
   border-color: var(--docs-strong-border);
 }
 
-/*
- * A white book of Volt screens on the page's own ground, like a print mock-up film: it rests shut,
- * the cover opens, the pages turn, then it riffles closed (homeBook.tsx). Two flat pages hold the
- * spread; a turning leaf is cut into strips that each turn a little more, so the paper bends. Paper
- * grain, a fold at the spine, page edges and a soft shadow make it read as an object. Sizes inside
- * the book are in cqw so everything scales with it.
- */
+/* The hero's picture: one still image beside the intro text, no frame and no motion. */
 .docs-home-stage {
   position: relative;
-  aspect-ratio: 21 / 17;
-  overflow: visible;
-  background: transparent;
+  min-width: 0;
 }
 
-.book-table {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  perspective: 2600px;
-  perspective-origin: 50% 38%;
-}
-
-.book {
-  position: relative;
-  width: 86%;
-  aspect-ratio: 3 / 2;
-  container-type: inline-size;
-  transform-style: preserve-3d;
-  translate: -25% 0;
-  transition: translate 1150ms cubic-bezier(0.45, 0.05, 0.25, 1);
-}
-
-.book.open {
-  translate: 0 0;
-}
-
-/* The shadow the book throws on the ground: soft, longer to the lower right. */
-.book-shadow {
-  position: absolute;
-  top: 3%;
-  bottom: -2%;
-  left: 51%;
-  right: -1%;
-  border-radius: 1cqw;
-  background: rgb(0 0 0 / 0.38);
-  filter: blur(3cqw);
-  transform: translate(1cqw, 1.4cqw);
-  transition: left 1150ms cubic-bezier(0.45, 0.05, 0.25, 1);
-}
-
-.book.open .book-shadow {
-  left: 1%;
-}
-
-.book-side {
-  position: absolute;
-  top: 0;
-  width: 50%;
-  height: 100%;
-}
-
-.book-side.left {
-  left: 0;
-}
-
-.book-side.right {
-  left: 50%;
-}
-
-/*
- * Page edges: the stack of leaves under the open spread shows as fine lines past the outer edge
- * and the foot. The closed cover sits on the whole block.
- */
-.book-side.right {
-  box-shadow:
-    0.08cqw 0.06cqw 0 #e9e8e4,
-    0.16cqw 0.12cqw 0 #d6d5d0,
-    0.24cqw 0.18cqw 0 #eceae6,
-    0.32cqw 0.24cqw 0 #cfcdc8;
-}
-
-.book-side.left.has-page {
-  box-shadow:
-    -0.08cqw 0.06cqw 0 #e9e8e4,
-    -0.16cqw 0.12cqw 0 #d6d5d0,
-    -0.24cqw 0.18cqw 0 #eceae6,
-    -0.32cqw 0.24cqw 0 #cfcdc8;
-}
-
-.book-side.right.closed {
-  box-shadow:
-    0.1cqw 0.08cqw 0 #ecebe7,
-    0.2cqw 0.16cqw 0 #d7d6d1,
-    0.3cqw 0.24cqw 0 #e9e8e4,
-    0.4cqw 0.32cqw 0 #cecdc8,
-    0.5cqw 0.4cqw 0 #e4e3df;
-}
-
-/* The lifted page's shadow on the page under it (drawn per frame). */
-.book-cast {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  pointer-events: none;
-}
-
-/* The turning leaf, over the right page; its strips nest one in the next. */
-.book-leaf {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 50%;
-  height: 100%;
-  z-index: 5;
-  transform-style: preserve-3d;
-}
-
-.book-strip {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: calc(100% / var(--book-strips));
-  height: 100%;
-  transform-origin: 0 50%;
-  transform-style: preserve-3d;
-}
-
-.book-strip .book-strip {
-  left: 100%;
-  width: 100%;
-}
-
-.book-slice {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  backface-visibility: hidden;
-  /* A hair wider, so no seam of light shows between strips. */
-  margin-right: -0.6px;
-}
-
-.book-slice.back {
-  transform: rotateY(180deg);
-}
-
-.book-slice-page {
-  position: absolute;
-  top: 0;
-  width: calc(var(--book-strips) * 100%);
-  height: 100%;
-}
-
-.book-slice-shade {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-}
-
-/* Paper */
-.book-page {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  color: #161616;
-  background: #fbfbf9;
-  font-family: var(--font-sans, system-ui), sans-serif;
-}
-
-/* The grain of the sheet, over everything printed on it. */
-.book-page::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0.5;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.48 0 0 0 0 0.45 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* The fold: every inside page darkens toward the spine and catches light at its outer edge. */
-.book-page::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.book-side.right .book-page::before,
-.book-slice.front .book-page::before {
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.2) 0%, rgb(0 0 0 / 0.06) 4%, transparent 11%, transparent 88%, rgb(255 255 255 / 0.08) 100%);
-}
-
-.book-side.left .book-page::before,
-.book-slice.back .book-page::before {
-  background: linear-gradient(270deg, rgb(0 0 0 / 0.22) 0%, rgb(0 0 0 / 0.07) 4%, transparent 12%, transparent 88%, rgb(255 255 255 / 0.06) 100%);
-}
-
-.book-page img {
+.docs-home-stage img {
   display: block;
-  max-width: none;
-  /* Ink on paper: a touch less contrast and colour than a screen. */
-  filter: saturate(0.9) contrast(0.94) brightness(1.02);
-}
-
-/* The bolt is printed in solid ink. */
-.book-page img:is(.book-cover-mark, .book-inside-mark) {
-  filter: brightness(0);
-}
-
-/* The cover: white board, the bolt in the corner, the title down the edge. */
-.book-cover {
-  background: linear-gradient(100deg, #f4f4f1 0%, #fbfbf9 6%, #ffffff 60%, #f6f6f3 100%);
-}
-
-.book-side.right .book-cover::before,
-.book-slice.front .book-cover::before {
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.1) 0%, rgb(0 0 0 / 0.02) 2.5%, transparent 5%);
-}
-
-.book-cover-mark {
-  position: absolute;
-  top: 3.4cqw;
-  left: 3.4cqw;
-  width: auto;
-  height: 3cqw;
-  filter: brightness(0);
-}
-
-.book-cover-title {
-  position: absolute;
-  top: 3cqw;
-  right: 2.4cqw;
-  margin: 0;
-  writing-mode: vertical-rl;
-  font-family: Rockwell, "Roboto Slab", "Courier New", Georgia, serif;
-  font-size: 5.2cqw;
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: #9a9a96;
-}
-
-.book-cover-title .book-ink {
-  color: #141414;
-}
-
-.book-cover-title .book-sky {
-  color: #4aa3d6;
-}
-
-.book-cover-foot {
-  position: absolute;
-  left: 3.4cqw;
-  bottom: 3cqw;
-  font-size: 0.85cqw;
-  letter-spacing: 0.02em;
-  color: rgb(0 0 0 / 0.45);
-}
-
-.book-inside-mark {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: auto;
-  height: 2.4cqw;
-  translate: -50% -50%;
-  filter: brightness(0);
-  opacity: 0.85;
-}
-
-.book-contents ul {
-  position: absolute;
-  top: 38%;
-  left: 46%;
-  right: 8%;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 1.05cqw;
-  line-height: 1.9;
-}
-
-.book-contents li {
-  display: flex;
-  justify-content: space-between;
-  border-bottom: 0.08cqw solid rgb(0 0 0 / 0.1);
-}
-
-.book-contents li span:last-child {
-  color: #4aa3d6;
-}
-
-.book-folio {
-  position: absolute;
-  bottom: 2.2cqw;
-  right: 2.6cqw;
-  font-size: 0.85cqw;
-  color: rgb(0 0 0 / 0.45);
-}
-
-.book-bleed img {
   width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.book-plate-shot {
-  position: absolute;
-  top: 18%;
-  left: 12%;
-  right: 12%;
-  height: 52%;
-  overflow: hidden;
-}
-
-.book-plate-shot img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 0 0;
-}
-
-.book-plate-caption {
-  position: absolute;
-  top: 74%;
-  left: 12%;
-  right: 12%;
-  margin: 0;
-  font-size: 0.95cqw;
-  line-height: 1.5;
-  color: rgb(0 0 0 / 0.55);
-}
-
-.book-inset-shot {
-  position: absolute;
-  top: 3.4cqw;
-  left: 3.4cqw;
-  right: 3.4cqw;
-  height: 52%;
-  overflow: hidden;
-  background: #111;
-}
-
-.book-inset-shot img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: 0 0;
-}
-
-.book-label {
-  position: absolute;
-  top: 66%;
-  left: 3.4cqw;
-  margin: 0;
-  font-size: 0.95cqw;
-  color: #4aa3d6;
-}
-
-.book-title,
-.book-note-title {
-  position: absolute;
-  left: 3.4cqw;
-  right: 3.4cqw;
-  margin: 0;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.book-title {
-  top: 70%;
-  font-size: 2.1cqw;
-}
-
-.book-text {
-  position: absolute;
-  left: 3.4cqw;
-  right: 9cqw;
-  margin: 0;
-  font-size: 1.05cqw;
-  line-height: 1.5;
-  color: rgb(0 0 0 / 0.6);
-}
-
-.book-inset .book-text {
-  top: 76%;
-}
-
-.book-note-number {
-  position: absolute;
-  top: 3.4cqw;
-  left: 3.4cqw;
-  margin: 0;
-  font-size: 1cqw;
-  color: #4aa3d6;
-}
-
-.book-note-title {
-  top: 40%;
-  font-size: 4.4cqw;
-  line-height: 1;
-}
-
-.book-note .book-text {
-  top: 50%;
+  height: auto;
 }
 
 .docs-home-heading {
@@ -2664,6 +2398,7 @@ html.dark:has(.docs-shell) #nd-sidebar {
 }
 
 .docs-path-stage {
+  position: relative;
   display: block;
   aspect-ratio: 16 / 9;
   overflow: hidden;
@@ -2682,6 +2417,36 @@ html.dark:has(.docs-shell) #nd-sidebar {
 
 .docs-path:hover .docs-path-stage img {
   transform: scale(1.025);
+}
+
+/*
+ * Shade over each screen: the corners fall off into a soft vignette, the bottom sinks into a deep
+ * fade toward the card, and a hairline of light catches the top edge. Hover lifts it a little.
+ */
+.docs-path-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.05) 0%,
+      transparent 18%,
+      transparent 52%,
+      rgb(8 8 10 / 0.45) 80%,
+      rgb(8 8 10 / 0.82) 100%
+    ),
+    radial-gradient(
+      120% 95% at 30% 0%,
+      transparent 55%,
+      rgb(0 0 0 / 0.38) 100%
+    );
+  transition: opacity 0.4s ease;
+}
+
+.docs-path:hover .docs-path-stage::after {
+  opacity: 0.7;
 }
 
 .docs-path-body {
@@ -2981,19 +2746,20 @@ html {
   font-optical-sizing: auto;
 }
 
-/* Chat apps' own marks in the docs sidebar (components/docs/chatAppIcon.tsx) */
-.docs-nav-icon img.docs-chat-icon {
-  width: 0.9375rem;
-  height: 0.9375rem;
-  object-fit: contain;
-}
-html.dark .docs-chat-icon-mono {
-  filter: invert(1);
+/* Chat apps' marks in the docs sidebar (components/docs/chatAppIcon.tsx): one colour, the text's.
+   A mark Boxicons lacks is the app's own SVG used as a mask over currentColor. */
+.docs-chat-icon-mask {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  background-color: currentColor;
+  -webkit-mask: var(--docs-chat-mark) center / contain no-repeat;
+  mask: var(--docs-chat-mark) center / contain no-repeat;
 }
 
 /* ---------------------------------------------------------------------------------------------
    Docs home (components/docs/homeSections.tsx): section cards, first steps, provider chips and
-   the task finder. Colours are fumadocs tokens plus one accent per card (--docs-tone).
+   the task finder. Colours are fumadocs tokens; the section cards are monochrome (--docs-tone).
    --------------------------------------------------------------------------------------------- */
 
 /* Section cards: 3 × 3; at 2 columns the last card spans both, so none is left alone */
@@ -3005,7 +2771,7 @@ html.dark .docs-chat-icon-mono {
 .docs-sc-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.875rem;
+  gap: 0.625rem;
   margin: 1.75rem 0 2.5rem;
 }
 @container (min-width: 460px) {
@@ -3025,15 +2791,16 @@ html.dark .docs-chat-icon-mono {
   }
 }
 
+/* One colour for every card: the foreground (white in dark mode), no per-section accents. */
 .docs-sc {
-  --docs-tone: #3b82f6;
+  --docs-tone: var(--color-fd-foreground);
   position: relative;
   display: flex;
   flex-direction: column;
   padding: 1.125rem 1.125rem 1rem;
   background: var(--color-fd-card);
   border: 1px solid var(--color-fd-border);
-  border-radius: 14px;
+  border-radius: 5px;
   transition:
     transform 180ms ease,
     border-color 180ms ease;
@@ -3136,9 +2903,8 @@ html:not(.dark) .docs-beta-badge {
   margin-top: 2.5rem;
 }
 
-/* Hover: the border takes the section's colour and the card lifts a little; no shadow. */
+/* Hover: the border takes the section's colour; flat, no lift or shadow. */
 .docs-sc:hover {
-  transform: translateY(-2px);
   border-color: color-mix(in srgb, var(--docs-tone) 45%, var(--color-fd-border));
 }
 .docs-sc-title:focus-visible::after {
@@ -3151,16 +2917,20 @@ html:not(.dark) .docs-beta-badge {
   justify-content: space-between;
   margin-bottom: 0.875rem;
 }
-/* Just the glyph in the section's colour: no tile, no ring around it. */
+/* Just the glyph (Hugeicons, lib/hugeIcons.ts): no tile, no ring around it. */
 .docs-sc-icon {
   display: inline-flex;
   align-items: center;
-  color: var(--docs-tone);
+  color: var(--color-fd-foreground);
 }
 .docs-sc-icon svg {
   width: 1.375rem;
   height: 1.375rem;
-  stroke-width: 1.75;
+}
+/* a 1.5px line on screen at any icon size */
+.docs-sc svg * {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
 }
 .docs-sc-arrow {
   width: 1.05rem;
@@ -3801,7 +3571,6 @@ html:not(.dark) .nf-eyebrow {
   background: color-mix(in srgb, var(--color-fd-card) 85%, transparent);
   border: 1px solid var(--color-fd-border);
   border-radius: 10px;
-  box-shadow: 0 24px 60px -30px rgb(0 0 0 / 0.6);
   backdrop-filter: blur(8px);
 }
 

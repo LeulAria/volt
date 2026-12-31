@@ -1,6 +1,4 @@
-import { TryVoltButton } from "@/components/download/tryVolt";
-
-("use client");
+"use client";
 
 import { Link } from "@tanstack/react-router";
 import { useSearchContext } from "fumadocs-ui/contexts/search";
@@ -114,7 +112,6 @@ export function DocsTopBar() {
           )}
         </a>
         <ThemeSwitch className="docs-bar-theme" />
-        <TryVoltButton bare className="docs-bar-quick" />
         <Link to="/download" className="docs-bar-download">
           Download
         </Link>

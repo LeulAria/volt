@@ -15,6 +15,7 @@ import {
   StartSteps,
   TaskFinder,
 } from "@/components/docs/homeSections";
+import { Mermaid } from "@/components/docs/mermaid";
 import { ProviderGrid } from "@/components/docs/providerGrid";
 import { Screenshot } from "@/components/docs/screenshot";
 
@@ -35,6 +36,7 @@ export function getMDXComponents(components?: MDXComponents) {
     BetaNote,
     Files,
     Folder,
+    Mermaid,
     ProviderChips,
     ProviderGrid,
     Screenshot,

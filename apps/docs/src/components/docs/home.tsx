@@ -1,19 +1,17 @@
 import Link from "fumadocs-core/link";
-import { HomeBook } from "@/components/docs/homeBook";
 import { DocsSearchButton } from "@/components/docs/topBar";
 import { appVersion } from "@/lib/shared";
 
-/** Pages people open most, under the search box. */
+/**
+ * Pages people open most, under the search box. Kept to two rows of chips: three short ones, then
+ * three longer ones, so the first row wraps after "Git worktrees".
+ */
 const SHORTCUTS: readonly { label: string; href: string }[] = [
   { label: "Quickstart", href: "/docs/get-started/quickstart" },
   { label: "Chats", href: "/docs/agents/chats" },
   { label: "Git worktrees", href: "/docs/agents/worktrees-and-run-groups" },
   { label: "Cloud machines", href: "/docs/remote/cloud-machines" },
   { label: "MCP servers", href: "/docs/customize/mcp-servers" },
-  {
-    label: "Keyboard shortcuts",
-    href: "/docs/get-started/keyboard-shortcuts",
-  },
   { label: "Troubleshooting", href: "/docs/reference/troubleshooting" },
 ];
 
@@ -48,7 +46,7 @@ const PATHS: readonly {
     text: "Give each chat its own Git worktree, so agents never overwrite each other.",
     link: "Worktrees and run groups",
     href: "/docs/agents/worktrees-and-run-groups",
-    image: "/showcase/paths/parallel.webp",
+    image: "/showcase/paths/parallel-agents.webp",
   },
 ];
 
@@ -82,7 +80,14 @@ export function DocsHomeIntro() {
           </ul>
         </div>
         <div className="docs-home-stage" aria-hidden="true">
-          <HomeBook />
+          <img
+            src="/showcase/home-hero.webp"
+            alt=""
+            width={1254}
+            height={1034}
+            decoding="async"
+            fetchPriority="high"
+          />
         </div>
       </section>
 

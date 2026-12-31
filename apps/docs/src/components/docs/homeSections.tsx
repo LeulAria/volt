@@ -41,8 +41,9 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { type CSSProperties, type ReactNode, useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { cn } from "@/lib/cn";
+import { HUGE_ICONS } from "@/lib/hugeIcons";
 import { appVersion, gitConfig } from "@/lib/shared";
 import { BrandIcon } from "./providerGrid";
 import { providerById } from "./providerLogos";
@@ -86,28 +87,24 @@ const ICONS: Record<string, LucideIcon> = {
   Wrench,
 };
 
-/** Accent hues for the section cards; each reads on both the light and the dark background. */
-const TONES = {
-  blue: "#3b82f6",
-  violet: "#8b5cf6",
-  green: "#10b981",
-  amber: "#f59e0b",
-  pink: "#ec4899",
-  cyan: "#06b6d4",
-  orange: "#f97316",
-  red: "#ef4444",
-  indigo: "#6366f1",
-} as const;
-
-type Tone = keyof typeof TONES;
-
 function Icon({ name, className }: { name: string; className?: string }) {
   const Glyph = ICONS[name] ?? BookOpen;
   return <Glyph aria-hidden className={className} />;
 }
 
-const toneStyle = (tone: Tone = "blue") =>
-  ({ "--docs-tone": TONES[tone] ?? TONES.blue }) as CSSProperties;
+/** A Hugeicons glyph from lib/hugeIcons.ts (1.5px stroke, currentColor); unknown names fall back to BookOpen. */
+function HugeGlyph({ name, className }: { name: string; className?: string }) {
+  const body = HUGE_ICONS[name] ?? HUGE_ICONS.BookOpen;
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      className={className}
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: static Hugeicons body from hugeIcons.ts
+      dangerouslySetInnerHTML={{ __html: body }}
+    />
+  );
+}
 
 /* ------------------------------------------------------------------------------------------- */
 /* Section cards                                                                                */
@@ -130,24 +127,22 @@ export function SectionCard({
   title,
   href,
   icon,
-  tone,
   description,
   links = [],
 }: {
   title: string;
   href: string;
   icon: string;
-  tone?: Tone;
   description: string;
   links?: readonly (readonly [string, string])[];
 }) {
   return (
-    <div className="docs-sc" style={toneStyle(tone)}>
+    <div className="docs-sc">
       <div className="docs-sc-head">
         <span className="docs-sc-icon">
-          <Icon name={icon} />
+          <HugeGlyph name={icon} />
         </span>
-        <ArrowUpRight aria-hidden className="docs-sc-arrow" />
+        <HugeGlyph name="ArrowUpRight" className="docs-sc-arrow" />
       </div>
       <Link
         href={href}
