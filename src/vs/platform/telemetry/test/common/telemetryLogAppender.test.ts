@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 import assert from 'assert';
 import { Event } from '../../../../base/common/event.js';
+import { URI } from '../../../../base/common/uri.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { IEnvironmentService } from '../../../environment/common/environment.js';
 import { TestInstantiationService } from '../../../instantiation/test/common/instantiationServiceMock.js';
@@ -20,31 +21,31 @@ class TestTelemetryLogger extends AbstractLogger implements ILogger {
 		this.setLevel(logLevel);
 	}
 
-	trace(message: string, ...args: any[]): void {
+	trace(message: string, ...args: unknown[]): void {
 		if (this.canLog(LogLevel.Trace)) {
 			this.logs.push(message + JSON.stringify(args));
 		}
 	}
 
-	debug(message: string, ...args: any[]): void {
+	debug(message: string, ...args: unknown[]): void {
 		if (this.canLog(LogLevel.Debug)) {
 			this.logs.push(message);
 		}
 	}
 
-	info(message: string, ...args: any[]): void {
+	info(message: string, ...args: unknown[]): void {
 		if (this.canLog(LogLevel.Info)) {
 			this.logs.push(message);
 		}
 	}
 
-	warn(message: string | Error, ...args: any[]): void {
+	warn(message: string | Error, ...args: unknown[]): void {
 		if (this.canLog(LogLevel.Warning)) {
 			this.logs.push(message.toString());
 		}
 	}
 
-	error(message: string, ...args: any[]): void {
+	error(message: string, ...args: unknown[]): void {
 		if (this.canLog(LogLevel.Error)) {
 			this.logs.push(message);
 		}
@@ -56,14 +57,21 @@ export class TestTelemetryLoggerService implements ILoggerService {
 	_serviceBrand: undefined;
 
 	logger?: TestTelemetryLogger;
+	loggerId?: string | URI;
 
 	constructor(private readonly logLevel: LogLevel) { }
 
-	getLogger() {
+	getLogger(id?: string | URI) {
+		if (id) {
+			this.loggerId = id;
+		}
 		return this.logger;
 	}
 
-	createLogger() {
+	createLogger(id?: string | URI) {
+		if (id) {
+			this.loggerId = id;
+		}
 		if (!this.logger) {
 			this.logger = new TestTelemetryLogger(this.logLevel);
 		}
@@ -111,6 +119,17 @@ suite('TelemetryLogAdapter', () => {
 				isTrue: 1, numberBetween1And3: 2
 			}
 		}]));
+		testObject.dispose();
+		testInstantiationService.dispose();
+	});
+
+	test('Use custom logger id', () => {
+		const testLoggerService = new TestTelemetryLoggerService(LogLevel.Trace);
+		const testInstantiationService = new TestInstantiationService();
+		const testObject = new TelemetryLogAppender({ prefix: '', loggerId: 'agentHostTelemetry' }, false, testLoggerService, testInstantiationService.stub(IEnvironmentService, {}), testInstantiationService.stub(IProductService, {}));
+
+		assert.strictEqual(testLoggerService.loggerId, 'agentHostTelemetry');
+
 		testObject.dispose();
 		testInstantiationService.dispose();
 	});

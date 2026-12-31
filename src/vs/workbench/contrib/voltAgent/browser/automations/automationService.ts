@@ -1383,7 +1383,7 @@ export class AutomationService extends Disposable implements IAutomationService 
 	}
 
 	private async postJson(url: string, body: unknown): Promise<void> {
-		const context = await this.requestService.request({ type: 'POST', url, headers: { 'Content-Type': 'application/json' }, data: JSON.stringify(body) }, CancellationToken.None);
+		const context = await this.requestService.request({ callSite: 'volt.automationService', type: 'POST', url, headers: { 'Content-Type': 'application/json' }, data: JSON.stringify(body) }, CancellationToken.None);
 		const status = context.res.statusCode ?? 0;
 		if (status < 200 || status >= 300) {
 			throw new Error(`The webhook answered ${status}: ${(await asText(context))?.slice(0, 300) ?? ''}`);
@@ -1392,7 +1392,7 @@ export class AutomationService extends Disposable implements IAutomationService 
 
 	private async readSlack(token: string, channel: string, limit: number): Promise<string> {
 		const url = `https://slack.com/api/conversations.history?channel=${encodeURIComponent(channel.replace(/^#/, ''))}&limit=${Math.min(200, Math.max(1, Math.round(limit)))}`;
-		const context = await this.requestService.request({ type: 'GET', url, headers: { Authorization: `Bearer ${token}` } }, CancellationToken.None);
+		const context = await this.requestService.request({ callSite: 'volt.automationService', type: 'GET', url, headers: { Authorization: `Bearer ${token}` } }, CancellationToken.None);
 		const reply = await asJson<{ ok?: boolean; error?: string; messages?: { user?: string; username?: string; text?: string; ts?: string }[] }>(context);
 		if (!reply?.ok) {
 			throw new Error(`Slack: ${reply?.error ?? 'no answer'}`);
@@ -1407,7 +1407,7 @@ export class AutomationService extends Disposable implements IAutomationService 
 			throw new Error('The Teams channel is teamId/channelId.');
 		}
 		const url = `https://graph.microsoft.com/v1.0/teams/${encodeURIComponent(team)}/channels/${encodeURIComponent(id)}/messages?$top=${Math.min(50, Math.max(1, Math.round(limit)))}`;
-		const context = await this.requestService.request({ type: 'GET', url, headers: { Authorization: `Bearer ${token}` } }, CancellationToken.None);
+		const context = await this.requestService.request({ callSite: 'volt.automationService', type: 'GET', url, headers: { Authorization: `Bearer ${token}` } }, CancellationToken.None);
 		const reply = await asJson<{ error?: { message?: string }; value?: { createdDateTime?: string; from?: { user?: { displayName?: string } }; body?: { content?: string } }[] }>(context);
 		if (!reply || reply.error) {
 			throw new Error(`Microsoft Graph: ${reply?.error?.message ?? 'no answer'}`);

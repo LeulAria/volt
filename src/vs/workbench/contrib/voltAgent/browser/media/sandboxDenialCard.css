@@ -9,11 +9,12 @@
  */
 .volt-agent-run-tray.sandbox {
 	gap: 0;
-	padding: 10px 10px 10px 12px;
 }
 
+/* Volt Guard keeps the trays' neutral stroke; its shield carries the warning tone. */
+
 .volt-agent-run-tray.sandbox .volt-agent-run-tray-icon {
-	color: color-mix(in srgb, var(--vscode-editorWarning-foreground) 85%, var(--vscode-foreground));
+	color: var(--vscode-editorWarning-foreground);
 }
 
 .volt-agent-run-tray.sandbox .volt-agent-run-tray-icon svg {
@@ -24,11 +25,12 @@
 .volt-agent-run-tray.sandbox .volt-agent-run-tray-title {
 	font-size: 12px;
 	font-weight: 500;
-	color: var(--volt-md-fg-secondary, var(--vscode-descriptionForeground));
+	letter-spacing: 0.01em;
+	color: var(--vscode-descriptionForeground);
 }
 
 .volt-sandbox-denial-title {
-	padding-top: 6px;
+	padding-top: 2px;
 	font-size: 13px;
 	font-weight: 600;
 	line-height: 18px;

@@ -10,12 +10,14 @@ import * as objects from '../../../base/common/objects.js';
 import * as platform from '../../../base/common/platform.js';
 import { ScrollbarVisibility } from '../../../base/common/scrollable.js';
 import { Constants } from '../../../base/common/uint.js';
-import { FontInfo } from './fontInfo.js';
+import { EDITOR_FONT_DEFAULTS, FONT_VARIATION_OFF, FONT_VARIATION_TRANSLATE, FontInfo } from './fontInfo.js';
 import { EDITOR_MODEL_DEFAULTS } from '../core/misc/textModelDefaults.js';
 import { USUAL_WORD_SEPARATORS } from '../core/wordHelper.js';
 import * as nls from '../../../nls.js';
 import { AccessibilitySupport } from '../../../platform/accessibility/common/accessibility.js';
 import { IConfigurationPropertySchema } from '../../../platform/configuration/common/configurationRegistry.js';
+import { Emitter } from '../../../base/common/event.js';
+import { markAsSingleton } from '../../../base/common/lifecycle.js';
 
 //#region typed options
 
@@ -33,6 +35,8 @@ export type EditorAutoSurroundStrategy = 'languageDefined' | 'quotes' | 'bracket
  * Configuration options for typing over closing quotes or brackets
  */
 export type EditorAutoClosingEditStrategy = 'always' | 'auto' | 'never';
+
+type Unknown<T> = { [K in keyof T]: unknown };
 
 /**
  * Configuration options for auto indentation in the editor
@@ -340,6 +344,11 @@ export interface IEditorOptions {
 	 */
 	wordWrap?: 'off' | 'on' | 'wordWrapColumn' | 'bounded';
 	/**
+	 * Control whether an indicator is rendered at the wrapping column of soft wrapped lines.
+	 * Defaults to false.
+	 */
+	wordWrapIndicator?: boolean;
+	/**
 	 * Override the `wordWrap` setting.
 	 */
 	wordWrapOverride1?: 'off' | 'on' | 'inherit';
@@ -395,6 +404,11 @@ export interface IEditorOptions {
 	 * Configure the editor's hover.
 	 */
 	hover?: IEditorHoverOptions;
+	/**
+	 * Controls which remote images Markdown rendered by the editor may load,
+	 * for example in hovers, suggestion details and parameter hints.
+	 */
+	markdownImages?: IEditorMarkdownImagesOptions;
 	/**
 	 * Enable detecting links and making them clickable.
 	 * Defaults to true.
@@ -456,7 +470,7 @@ export interface IEditorOptions {
 	 */
 	multiCursorMergeOverlapping?: boolean;
 	/**
-	 * Configure the behaviour when pasting a text with the line count equal to the cursor count.
+	 * Configure the behaviour when pasting text with a line count equal to the cursor count or when pasting column selections into a single cursor.
 	 * Defaults to 'spread'.
 	 */
 	multiCursorPaste?: 'spread' | 'full';
@@ -494,7 +508,7 @@ export interface IEditorOptions {
 	 * Enable quick suggestions (shadow suggestions)
 	 * Defaults to true.
 	 */
-	quickSuggestions?: boolean | IQuickSuggestionsOptions;
+	quickSuggestions?: boolean | QuickSuggestionsValue | IQuickSuggestionsOptions;
 	/**
 	 * Quick suggestions show delay (in ms)
 	 * Defaults to 10 (ms)
@@ -565,6 +579,16 @@ export interface IEditorOptions {
 	 */
 	formatOnPaste?: boolean;
 	/**
+	 * Controls the width used to render full-width characters.
+	 * Defaults to 'font'.
+	 */
+	fullwidthCharacterWidth?: 'font' | 'twoCells';
+	/**
+	 * Controls whether double-clicking next to a bracket or quote selects the content inside.
+	 * Defaults to true.
+	 */
+	doubleClickSelectsBlock?: boolean;
+	/**
 	 * Controls if the editor should allow to move selections via drag and drop.
 	 * Defaults to false.
 	 */
@@ -630,6 +654,11 @@ export interface IEditorOptions {
 	 */
 	selectionHighlightMaxLength?: number;
 	/**
+	 * Controls how occurrences of selected text are matched for occurrence selection and highlighting.
+	 * Defaults to 'findOptions', which uses the Find widget's match case and whole word settings.
+	 */
+	selectedTextMatchMode?: 'findOptions' | 'caseSensitive' | 'caseInsensitive';
+	/**
 	 * Enable semantic occurrences highlight.
 	 * Defaults to 'singleFile'.
 	 * 'off' disables occurrence highlighting
@@ -644,6 +673,11 @@ export interface IEditorOptions {
 	 * Maximum value is 2000
 	 */
 	occurrencesHighlightDelay?: number;
+	/**
+	 * Merge single-document highlights from all matching providers.
+	 * Defaults to false.
+	 */
+	occurrencesHighlightFromAllProviders?: boolean;
 	/**
 	 * Show code lens
 	 * Defaults to true.
@@ -709,7 +743,7 @@ export interface IEditorOptions {
 	 * Enable experimental rendering using WebGPU.
 	 * Defaults to 'off'.
 	 */
-	experimentalGpuAcceleration?: 'on' | 'off';
+	experimentalGpuAcceleration?: 'on' | 'off' | 'editorView';
 	/**
 	 * Enable experimental whitespace rendering.
 	 * Defaults to 'svg'.
@@ -856,6 +890,8 @@ export interface IEditorOptions {
  */
 export const MINIMAP_GUTTER_WIDTH = 8;
 
+export type DiffEditorViewMode = 'inline' | 'sideBySide' | 'automatic';
+
 export interface IDiffEditorBaseOptions {
 	/**
 	 * Allow the user to resize the diff editor split view.
@@ -893,6 +929,13 @@ export interface IDiffEditorBaseOptions {
 	 * Defaults to `false`.
 	*/
 	compactMode?: boolean;
+
+	/**
+	 * If set, the original editor's line numbers are hidden in the inline view.
+	 * Defaults to `false`.
+	 * @internal
+	*/
+	hideOriginalLineNumbers?: boolean;
 
 	/**
 	 * Timeout in milliseconds after which diff computation is cancelled.
@@ -955,7 +998,7 @@ export interface IDiffEditorBaseOptions {
 	/**
 	 * Diff Algorithm
 	*/
-	diffAlgorithm?: 'legacy' | 'advanced';
+	diffAlgorithm?: 'legacy' | 'advanced' | 'advanced-external' | 'advanced-wasm';
 
 	/**
 	 * Whether the diff editor aria label should be verbose.
@@ -1081,7 +1124,7 @@ export interface IEditorOption<K extends EditorOption, V> {
 	/**
 	 * @internal
 	 */
-	validate(input: any): V;
+	validate(input: unknown): V;
 	/**
 	 * @internal
 	 */
@@ -1123,7 +1166,7 @@ abstract class BaseEditorOption<K extends EditorOption, T, V> implements IEditor
 		return applyUpdate(value, update);
 	}
 
-	public abstract validate(input: any): V;
+	public abstract validate(input: unknown): V;
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, value: V): V {
 		return value;
@@ -1147,7 +1190,7 @@ function applyUpdate<T>(value: T | undefined, update: T): ApplyUpdateResult<T> {
 	}
 	let didChange = false;
 	for (const key in update) {
-		if ((update as T & object).hasOwnProperty(key)) {
+		if (update.hasOwnProperty(key)) {
 			const result = applyUpdate(value[key], update[key]);
 			if (result.didChange) {
 				value[key] = result.newValue;
@@ -1168,24 +1211,27 @@ abstract class ComputedEditorOption<K extends EditorOption, V> implements IEdito
 	public readonly defaultValue: V;
 	public readonly schema: IConfigurationPropertySchema | undefined = undefined;
 
-	constructor(id: K) {
+	constructor(id: K, defaultValue: V) {
 		this.id = id;
 		this.name = '_never_';
-		this.defaultValue = <any>undefined;
+		this.defaultValue = defaultValue;
 	}
 
 	public applyUpdate(value: V | undefined, update: V): ApplyUpdateResult<V> {
 		return applyUpdate(value, update);
 	}
 
-	public validate(input: any): V {
+	public validate(input: unknown): V {
 		return this.defaultValue;
 	}
 
 	public abstract compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, value: V): V;
 }
 
-class SimpleEditorOption<K extends EditorOption, V> implements IEditorOption<K, V> {
+/**
+ * @internal
+ */
+abstract class SimpleEditorOption<K extends EditorOption, V> implements IEditorOption<K, V> {
 
 	public readonly id: K;
 	public readonly name: PossibleKeyName<V>;
@@ -1203,12 +1249,7 @@ class SimpleEditorOption<K extends EditorOption, V> implements IEditorOption<K, 
 		return applyUpdate(value, update);
 	}
 
-	public validate(input: any): V {
-		if (typeof input === 'undefined') {
-			return this.defaultValue;
-		}
-		return input as any;
-	}
+	public abstract validate(input: unknown): V;
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, value: V): V {
 		return value;
@@ -1218,7 +1259,7 @@ class SimpleEditorOption<K extends EditorOption, V> implements IEditorOption<K, 
 /**
  * @internal
  */
-export function boolean(value: any, defaultValue: boolean): boolean {
+export function boolean(value: unknown, defaultValue: boolean): boolean {
 	if (typeof value === 'undefined') {
 		return defaultValue;
 	}
@@ -1239,7 +1280,7 @@ class EditorBooleanOption<K extends EditorOption> extends SimpleEditorOption<K, 
 		super(id, name, defaultValue, schema);
 	}
 
-	public override validate(input: any): boolean {
+	public override validate(input: unknown): boolean {
 		return boolean(input, this.defaultValue);
 	}
 }
@@ -1247,14 +1288,14 @@ class EditorBooleanOption<K extends EditorOption> extends SimpleEditorOption<K, 
 /**
  * @internal
  */
-export function clampedInt<T>(value: any, defaultValue: T, minimum: number, maximum: number): number | T {
-	if (typeof value === 'undefined') {
+export function clampedInt<T = number>(value: unknown, defaultValue: T, minimum: number, maximum: number): number | T {
+	if (typeof value === 'string') {
+		value = parseInt(value, 10);
+	}
+	if (typeof value !== 'number' || isNaN(value)) {
 		return defaultValue;
 	}
-	let r = parseInt(value, 10);
-	if (isNaN(r)) {
-		return defaultValue;
-	}
+	let r = value;
 	r = Math.max(minimum, r);
 	r = Math.min(maximum, r);
 	return r | 0;
@@ -1262,7 +1303,7 @@ export function clampedInt<T>(value: any, defaultValue: T, minimum: number, maxi
 
 class EditorIntOption<K extends EditorOption> extends SimpleEditorOption<K, number> {
 
-	public static clampedInt<T>(value: any, defaultValue: T, minimum: number, maximum: number): number | T {
+	public static clampedInt<T>(value: unknown, defaultValue: T, minimum: number, maximum: number): number | T {
 		return clampedInt(value, defaultValue, minimum, maximum);
 	}
 
@@ -1281,14 +1322,14 @@ class EditorIntOption<K extends EditorOption> extends SimpleEditorOption<K, numb
 		this.maximum = maximum;
 	}
 
-	public override validate(input: any): number {
+	public override validate(input: unknown): number {
 		return EditorIntOption.clampedInt(input, this.defaultValue, this.minimum, this.maximum);
 	}
 }
 /**
  * @internal
  */
-export function clampedFloat<T extends number>(value: any, defaultValue: T, minimum: number, maximum: number): number | T {
+export function clampedFloat<T extends number>(value: unknown, defaultValue: T, minimum: number, maximum: number): number | T {
 	if (typeof value === 'undefined') {
 		return defaultValue;
 	}
@@ -1311,15 +1352,14 @@ class EditorFloatOption<K extends EditorOption> extends SimpleEditorOption<K, nu
 		return n;
 	}
 
-	public static float(value: any, defaultValue: number): number {
-		if (typeof value === 'number') {
-			return value;
+	public static float(value: unknown, defaultValue: number): number {
+		if (typeof value === 'string') {
+			value = parseFloat(value);
 		}
-		if (typeof value === 'undefined') {
+		if (typeof value !== 'number' || isNaN(value)) {
 			return defaultValue;
 		}
-		const r = parseFloat(value);
-		return (isNaN(r) ? defaultValue : r);
+		return value;
 	}
 
 	public readonly validationFn: (value: number) => number;
@@ -1337,14 +1377,14 @@ class EditorFloatOption<K extends EditorOption> extends SimpleEditorOption<K, nu
 		this.maximum = maximum;
 	}
 
-	public override validate(input: any): number {
+	public override validate(input: unknown): number {
 		return this.validationFn(EditorFloatOption.float(input, this.defaultValue));
 	}
 }
 
 class EditorStringOption<K extends EditorOption> extends SimpleEditorOption<K, string> {
 
-	public static string(value: any, defaultValue: string): string {
+	public static string(value: unknown, defaultValue: string): string {
 		if (typeof value !== 'string') {
 			return defaultValue;
 		}
@@ -1359,7 +1399,7 @@ class EditorStringOption<K extends EditorOption> extends SimpleEditorOption<K, s
 		super(id, name, defaultValue, schema);
 	}
 
-	public override validate(input: any): string {
+	public override validate(input: unknown): string {
 		return EditorStringOption.string(input, this.defaultValue);
 	}
 }
@@ -1367,19 +1407,22 @@ class EditorStringOption<K extends EditorOption> extends SimpleEditorOption<K, s
 /**
  * @internal
  */
-export function stringSet<T>(value: T | undefined, defaultValue: T, allowedValues: ReadonlyArray<T>, renamedValues?: Record<string, T>): T {
+export function stringSet<T extends string>(value: unknown, defaultValue: T, allowedValues: ReadonlyArray<T>, renamedValues?: Record<string, T>): T {
 	if (typeof value !== 'string') {
 		return defaultValue;
 	}
 	if (renamedValues && value in renamedValues) {
 		return renamedValues[value];
 	}
-	if (allowedValues.indexOf(value) === -1) {
+	if (allowedValues.indexOf(value as T) === -1) {
 		return defaultValue;
 	}
-	return value;
+	return value as T;
 }
 
+/**
+ * @internal
+ */
 class EditorStringEnumOption<K extends EditorOption, V extends string> extends SimpleEditorOption<K, V> {
 
 	private readonly _allowedValues: ReadonlyArray<V>;
@@ -1387,15 +1430,68 @@ class EditorStringEnumOption<K extends EditorOption, V extends string> extends S
 	constructor(id: K, name: PossibleKeyName<V>, defaultValue: V, allowedValues: ReadonlyArray<V>, schema: IConfigurationPropertySchema | undefined = undefined) {
 		if (typeof schema !== 'undefined') {
 			schema.type = 'string';
-			schema.enum = <any>allowedValues;
+			schema.enum = allowedValues.slice(0);
 			schema.default = defaultValue;
 		}
 		super(id, name, defaultValue, schema);
 		this._allowedValues = allowedValues;
 	}
 
-	public override validate(input: any): V {
+	public override validate(input: unknown): V {
 		return stringSet<V>(input, this.defaultValue, this._allowedValues);
+	}
+}
+
+/**
+ * @internal
+ */
+export class EditorExperimentalGpuAcceleration extends EditorStringEnumOption<EditorOption.experimentalGpuAcceleration, 'off' | 'on' | 'editorView'> {
+	private readonly _onDidChangeAvailability = new Emitter<void>();
+	public readonly onDidChangeAvailability = this._onDidChangeAvailability.event;
+	private _editorViewDisabled = false;
+	private _gpuDisabled = false;
+
+	constructor() {
+		super(EditorOption.experimentalGpuAcceleration, 'experimentalGpuAcceleration', 'off', ['off', 'on', 'editorView'], {
+			tags: ['experimental'],
+			enumDescriptions: [
+				nls.localize('experimentalGpuAcceleration.off', "Use regular DOM-based rendering."),
+				nls.localize('experimentalGpuAcceleration.on', "Use GPU acceleration."),
+				nls.localize('experimentalGpuAcceleration.editorView', "Use the experimental @vscode/editor-view (Rust/WASM) GPU renderer when the application includes it, and DOM-based rendering otherwise."),
+			],
+			description: nls.localize('experimentalGpuAcceleration', "Controls whether to use the experimental GPU acceleration to render the editor.")
+		});
+	}
+
+	public override validate(input: unknown): 'off' | 'on' | 'editorView' {
+		const value = super.validate(input);
+		// Volt: `on` draws with VS Code's open source WebGPU renderer. `editorView` needs @vscode/editor-view,
+		// whose license allows it in Microsoft's products only; without the package it is `off`.
+		return value === 'editorView' && this._editorViewDisabled || value === 'on' && this._gpuDisabled ? 'off' : value;
+	}
+
+	/**
+	 * Render editors that ask for `editorView` or `on` with the DOM from now on,
+	 * after its renderer failed in this window. The setting keeps its value, and
+	 * a reload tries the renderer again.
+	 */
+	public disableEditorView(): void {
+		if (!this._editorViewDisabled) {
+			this._editorViewDisabled = true;
+			this._onDidChangeAvailability.fire();
+		}
+	}
+
+	/** Draw with the DOM from now on in this window: there is no GPU device, or it was lost. The setting keeps its value. */
+	public disableGpu(): void {
+		if (!this._gpuDisabled) {
+			this._gpuDisabled = true;
+			this._onDidChangeAvailability.fire();
+		}
+	}
+
+	public dispose(): void {
+		this._onDidChangeAvailability.dispose();
 	}
 }
 
@@ -1415,14 +1511,14 @@ class EditorEnumOption<K extends EditorOption, T extends string, V> extends Base
 		this._convert = convert;
 	}
 
-	public validate(input: any): V {
+	public validate(input: unknown): V {
 		if (typeof input !== 'string') {
 			return this.defaultValue;
 		}
 		if (this._allowedValues.indexOf(<T>input) === -1) {
 			return this.defaultValue;
 		}
-		return this._convert(<any>input);
+		return this._convert(<T>input);
 	}
 }
 
@@ -1464,7 +1560,7 @@ class EditorAccessibilitySupport extends BaseEditorOption<EditorOption.accessibi
 		);
 	}
 
-	public validate(input: any): AccessibilitySupport {
+	public validate(input: unknown): AccessibilitySupport {
 		switch (input) {
 			case 'auto': return AccessibilitySupport.Unknown;
 			case 'off': return AccessibilitySupport.Disabled;
@@ -1531,11 +1627,11 @@ class EditorComments extends BaseEditorOption<EditorOption.comments, IEditorComm
 		);
 	}
 
-	public validate(_input: any): EditorCommentsOptions {
+	public validate(_input: unknown): EditorCommentsOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorCommentsOptions;
+		const input = _input as Unknown<IEditorCommentsOptions>;
 		return {
 			insertSpace: boolean(input.insertSpace, this.defaultValue.insertSpace),
 			ignoreEmptyLines: boolean(input.ignoreEmptyLines, this.defaultValue.ignoreEmptyLines),
@@ -1659,7 +1755,7 @@ export function cursorStyleFromString(cursorStyle: 'line' | 'block' | 'underline
 class EditorClassName extends ComputedEditorOption<EditorOption.editorClassName, string> {
 
 	constructor() {
-		super(EditorOption.editorClassName);
+		super(EditorOption.editorClassName, '');
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, _: string): string {
@@ -1744,6 +1840,10 @@ export interface IEditorFindOptions {
 	 */
 	loop?: boolean;
 	/**
+	 * Controls whether to close the Find Widget after an explicit find navigation command lands on a match.
+	 */
+	closeOnResult?: boolean;
+	/**
 	 * @internal
 	 * Controls how the find widget search history should be stored
 	 */
@@ -1771,6 +1871,7 @@ class EditorFind extends BaseEditorOption<EditorOption.find, IEditorFindOptions,
 			globalFindClipboard: false,
 			addExtraSpaceOnTop: true,
 			loop: true,
+			closeOnResult: false,
 			history: 'workspace',
 			replaceHistory: 'workspace',
 		};
@@ -1820,6 +1921,11 @@ class EditorFind extends BaseEditorOption<EditorOption.find, IEditorFindOptions,
 					default: defaults.loop,
 					description: nls.localize('find.loop', "Controls whether the search automatically restarts from the beginning (or the end) when no further matches can be found.")
 				},
+				'editor.find.closeOnResult': {
+					type: 'boolean',
+					default: defaults.closeOnResult,
+					description: nls.localize('find.closeOnResult', "Controls whether the Find Widget closes after an explicit find navigation command lands on a result.")
+				},
 				'editor.find.history': {
 					type: 'string',
 					enum: ['never', 'workspace'],
@@ -1849,23 +1955,24 @@ class EditorFind extends BaseEditorOption<EditorOption.find, IEditorFindOptions,
 		);
 	}
 
-	public validate(_input: any): EditorFindOptions {
+	public validate(_input: unknown): EditorFindOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorFindOptions;
+		const input = _input as Unknown<IEditorFindOptions>;
 		return {
 			cursorMoveOnType: boolean(input.cursorMoveOnType, this.defaultValue.cursorMoveOnType),
 			findOnType: boolean(input.findOnType, this.defaultValue.findOnType),
-			seedSearchStringFromSelection: typeof _input.seedSearchStringFromSelection === 'boolean'
-				? (_input.seedSearchStringFromSelection ? 'always' : 'never')
+			seedSearchStringFromSelection: typeof input.seedSearchStringFromSelection === 'boolean'
+				? (input.seedSearchStringFromSelection ? 'always' : 'never')
 				: stringSet<'never' | 'always' | 'selection'>(input.seedSearchStringFromSelection, this.defaultValue.seedSearchStringFromSelection, ['never', 'always', 'selection']),
-			autoFindInSelection: typeof _input.autoFindInSelection === 'boolean'
-				? (_input.autoFindInSelection ? 'always' : 'never')
+			autoFindInSelection: typeof input.autoFindInSelection === 'boolean'
+				? (input.autoFindInSelection ? 'always' : 'never')
 				: stringSet<'never' | 'always' | 'multiline'>(input.autoFindInSelection, this.defaultValue.autoFindInSelection, ['never', 'always', 'multiline']),
 			globalFindClipboard: boolean(input.globalFindClipboard, this.defaultValue.globalFindClipboard),
 			addExtraSpaceOnTop: boolean(input.addExtraSpaceOnTop, this.defaultValue.addExtraSpaceOnTop),
 			loop: boolean(input.loop, this.defaultValue.loop),
+			closeOnResult: boolean(input.closeOnResult, this.defaultValue.closeOnResult),
 			history: stringSet<'never' | 'workspace'>(input.history, this.defaultValue.history, ['never', 'workspace']),
 			replaceHistory: stringSet<'never' | 'workspace'>(input.replaceHistory, this.defaultValue.replaceHistory, ['never', 'workspace']),
 		};
@@ -1904,7 +2011,7 @@ export class EditorFontLigatures extends BaseEditorOption<EditorOption.fontLigat
 		);
 	}
 
-	public validate(input: any): string {
+	public validate(input: unknown): string {
 		if (typeof input === 'undefined') {
 			return this.defaultValue;
 		}
@@ -1933,10 +2040,10 @@ export class EditorFontLigatures extends BaseEditorOption<EditorOption.fontLigat
  */
 export class EditorFontVariations extends BaseEditorOption<EditorOption.fontVariations, boolean | string, string> {
 	// Text is laid out using default settings.
-	public static OFF = 'normal';
+	public static OFF = FONT_VARIATION_OFF;
 
 	// Translate `fontWeight` config to the `font-variation-settings` CSS property.
-	public static TRANSLATE = 'translate';
+	public static TRANSLATE = FONT_VARIATION_TRANSLATE;
 
 	constructor() {
 		super(
@@ -1958,7 +2065,7 @@ export class EditorFontVariations extends BaseEditorOption<EditorOption.fontVari
 		);
 	}
 
-	public validate(input: any): string {
+	public validate(input: unknown): string {
 		if (typeof input === 'undefined') {
 			return this.defaultValue;
 		}
@@ -1991,7 +2098,24 @@ export class EditorFontVariations extends BaseEditorOption<EditorOption.fontVari
 class EditorFontInfo extends ComputedEditorOption<EditorOption.fontInfo, FontInfo> {
 
 	constructor() {
-		super(EditorOption.fontInfo);
+		super(EditorOption.fontInfo, new FontInfo({
+			pixelRatio: 0,
+			fontFamily: '',
+			fontWeight: '',
+			fontSize: 0,
+			fontFeatureSettings: '',
+			fontVariationSettings: '',
+			lineHeight: 0,
+			letterSpacing: 0,
+			isMonospace: false,
+			typicalHalfwidthCharacterWidth: 0,
+			typicalFullwidthCharacterWidth: 0,
+			canUseHalfwidthRightwardsArrow: false,
+			spaceWidth: 0,
+			middotWidth: 0,
+			wsmiddotWidth: 0,
+			maxDigitWidth: 0,
+		}, false));
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, _: FontInfo): FontInfo {
@@ -2006,7 +2130,7 @@ class EditorFontInfo extends ComputedEditorOption<EditorOption.fontInfo, FontInf
 class EffectiveCursorStyle extends ComputedEditorOption<EditorOption.effectiveCursorStyle, TextEditorCursorStyle> {
 
 	constructor() {
-		super(EditorOption.effectiveCursorStyle);
+		super(EditorOption.effectiveCursorStyle, TextEditorCursorStyle.Line);
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, _: TextEditorCursorStyle): TextEditorCursorStyle {
@@ -2023,7 +2147,7 @@ class EffectiveCursorStyle extends ComputedEditorOption<EditorOption.effectiveCu
 class EffectiveEditContextEnabled extends ComputedEditorOption<EditorOption.effectiveEditContext, boolean> {
 
 	constructor() {
-		super(EditorOption.effectiveEditContext);
+		super(EditorOption.effectiveEditContext, false);
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions): boolean {
@@ -2038,7 +2162,7 @@ class EffectiveEditContextEnabled extends ComputedEditorOption<EditorOption.effe
 class EffectiveAllowVariableFonts extends ComputedEditorOption<EditorOption.effectiveAllowVariableFonts, boolean> {
 
 	constructor() {
-		super(EditorOption.effectiveAllowVariableFonts);
+		super(EditorOption.effectiveAllowVariableFonts, false);
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions): boolean {
@@ -2052,6 +2176,24 @@ class EffectiveAllowVariableFonts extends ComputedEditorOption<EditorOption.effe
 }
 
 //#engregion
+
+//#region effectiveFullwidthCharacterWidth
+
+class EffectiveFullwidthCharacterWidth extends ComputedEditorOption<EditorOption.effectiveFullwidthCharacterWidth, 'font' | 'twoCells'> {
+
+	constructor() {
+		super(EditorOption.effectiveFullwidthCharacterWidth, 'font');
+	}
+
+	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions): 'font' | 'twoCells' {
+		if (options.get(EditorOption.fullwidthCharacterWidth) === 'twoCells' && env.fontInfo.isMonospace) {
+			return 'twoCells';
+		}
+		return 'font';
+	}
+}
+
+//#endregion
 
 //#region fontSize
 
@@ -2070,7 +2212,7 @@ class EditorFontSize extends SimpleEditorOption<EditorOption.fontSize, number> {
 		);
 	}
 
-	public override validate(input: any): number {
+	public override validate(input: unknown): number {
 		const r = EditorFloatOption.float(input, this.defaultValue);
 		if (r === 0) {
 			return EDITOR_FONT_DEFAULTS.fontSize;
@@ -2118,7 +2260,7 @@ class EditorFontWeight extends BaseEditorOption<EditorOption.fontWeight, string,
 		);
 	}
 
-	public validate(input: any): string {
+	public validate(input: unknown): string {
 		if (input === 'normal' || input === 'bold') {
 			return input;
 		}
@@ -2248,19 +2390,19 @@ class EditorGoToLocation extends BaseEditorOption<EditorOption.gotoLocation, IGo
 		);
 	}
 
-	public validate(_input: any): GoToLocationOptions {
+	public validate(_input: unknown): GoToLocationOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IGotoLocationOptions;
+		const input = _input as Unknown<IGotoLocationOptions>;
 		return {
 			multiple: stringSet<GoToLocationValues>(input.multiple, this.defaultValue.multiple, ['peek', 'gotoAndPeek', 'goto']),
-			multipleDefinitions: input.multipleDefinitions ?? stringSet<GoToLocationValues>(input.multipleDefinitions, 'peek', ['peek', 'gotoAndPeek', 'goto']),
-			multipleTypeDefinitions: input.multipleTypeDefinitions ?? stringSet<GoToLocationValues>(input.multipleTypeDefinitions, 'peek', ['peek', 'gotoAndPeek', 'goto']),
-			multipleDeclarations: input.multipleDeclarations ?? stringSet<GoToLocationValues>(input.multipleDeclarations, 'peek', ['peek', 'gotoAndPeek', 'goto']),
-			multipleImplementations: input.multipleImplementations ?? stringSet<GoToLocationValues>(input.multipleImplementations, 'peek', ['peek', 'gotoAndPeek', 'goto']),
-			multipleReferences: input.multipleReferences ?? stringSet<GoToLocationValues>(input.multipleReferences, 'peek', ['peek', 'gotoAndPeek', 'goto']),
-			multipleTests: input.multipleTests ?? stringSet<GoToLocationValues>(input.multipleTests, 'peek', ['peek', 'gotoAndPeek', 'goto']),
+			multipleDefinitions: stringSet<GoToLocationValues>(input.multipleDefinitions, 'peek', ['peek', 'gotoAndPeek', 'goto']),
+			multipleTypeDefinitions: stringSet<GoToLocationValues>(input.multipleTypeDefinitions, 'peek', ['peek', 'gotoAndPeek', 'goto']),
+			multipleDeclarations: stringSet<GoToLocationValues>(input.multipleDeclarations, 'peek', ['peek', 'gotoAndPeek', 'goto']),
+			multipleImplementations: stringSet<GoToLocationValues>(input.multipleImplementations, 'peek', ['peek', 'gotoAndPeek', 'goto']),
+			multipleReferences: stringSet<GoToLocationValues>(input.multipleReferences, 'peek', ['peek', 'gotoAndPeek', 'goto']),
+			multipleTests: stringSet<GoToLocationValues>(input.multipleTests, 'peek', ['peek', 'gotoAndPeek', 'goto']),
 			alternativeDefinitionCommand: EditorStringOption.string(input.alternativeDefinitionCommand, this.defaultValue.alternativeDefinitionCommand),
 			alternativeTypeDefinitionCommand: EditorStringOption.string(input.alternativeTypeDefinitionCommand, this.defaultValue.alternativeTypeDefinitionCommand),
 			alternativeDeclarationCommand: EditorStringOption.string(input.alternativeDeclarationCommand, this.defaultValue.alternativeDeclarationCommand),
@@ -2281,9 +2423,9 @@ class EditorGoToLocation extends BaseEditorOption<EditorOption.gotoLocation, IGo
 export interface IEditorHoverOptions {
 	/**
 	 * Enable the hover.
-	 * Defaults to true.
+	 * Defaults to 'on'.
 	 */
-	enabled?: boolean;
+	enabled?: 'on' | 'off' | 'onKeyboardModifier';
 	/**
 	 * Delay for showing the hover.
 	 * Defaults to 300.
@@ -2304,6 +2446,11 @@ export interface IEditorHoverOptions {
 	 * Defaults to false.
 	 */
 	above?: boolean;
+	/**
+	 * Should long line warning hovers be shown (tokenization skipped, rendering paused)?
+	 * Defaults to true.
+	 */
+	showLongLineWarning?: boolean;
 }
 
 /**
@@ -2315,19 +2462,27 @@ class EditorHover extends BaseEditorOption<EditorOption.hover, IEditorHoverOptio
 
 	constructor() {
 		const defaults: EditorHoverOptions = {
-			enabled: true,
+			enabled: 'on',
 			delay: 300,
 			hidingDelay: 300,
 			sticky: true,
 			above: true,
+			showLongLineWarning: true,
 		};
 		super(
 			EditorOption.hover, 'hover', defaults,
 			{
 				'editor.hover.enabled': {
-					type: 'boolean',
+					type: 'string',
+					enum: ['on', 'off', 'onKeyboardModifier'],
 					default: defaults.enabled,
-					description: nls.localize('hover.enabled', "Controls whether the hover is shown.")
+					markdownEnumDescriptions: [
+						nls.localize('hover.enabled.on', "Hover is enabled."),
+						nls.localize('hover.enabled.off', "Hover is disabled."),
+						nls.localize('hover.enabled.onKeyboardModifiers', "Hover is shown when holding `{0}` or `{1}` (the opposite modifier of `#editor.multiCursorModifier#`)", platform.isMacintosh ? `Command` : `Control`, platform.isMacintosh ? `Option` : `Alt`)
+					],
+					description: nls.localize('hover.enabled', "Controls whether the hover is shown."),
+					keywords: ['hint', 'info', 'tooltip']
 				},
 				'editor.hover.delay': {
 					type: 'number',
@@ -2352,22 +2507,103 @@ class EditorHover extends BaseEditorOption<EditorOption.hover, IEditorHoverOptio
 					default: defaults.above,
 					description: nls.localize('hover.above', "Prefer showing hovers above the line, if there's space.")
 				},
+				'editor.hover.showLongLineWarning': {
+					type: 'boolean',
+					default: defaults.showLongLineWarning,
+					description: nls.localize('hover.showLongLineWarning', "Controls whether long line warning hovers are shown, such as when tokenization is skipped or rendering is paused.")
+				},
 			}
 		);
 	}
 
-	public validate(_input: any): EditorHoverOptions {
+	public validate(_input: unknown): EditorHoverOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorHoverOptions;
+		const input = _input as Unknown<IEditorHoverOptions>;
 		return {
-			enabled: boolean(input.enabled, this.defaultValue.enabled),
+			enabled: stringSet<'on' | 'off' | 'onKeyboardModifier'>(input.enabled, this.defaultValue.enabled, ['on', 'off', 'onKeyboardModifier']),
 			delay: EditorIntOption.clampedInt(input.delay, this.defaultValue.delay, 0, 10000),
 			sticky: boolean(input.sticky, this.defaultValue.sticky),
 			hidingDelay: EditorIntOption.clampedInt(input.hidingDelay, this.defaultValue.hidingDelay, 0, 600000),
 			above: boolean(input.above, this.defaultValue.above),
+			showLongLineWarning: boolean(input.showLongLineWarning, this.defaultValue.showLongLineWarning),
 		};
+	}
+}
+
+//#endregion
+
+//#region markdownImages
+
+/**
+ * Configuration options for images in Markdown rendered by the editor
+ */
+export interface IEditorMarkdownImagesOptions {
+	/**
+	 * Origins from which remote images may be loaded, for example `['https://img.shields.io']`,
+	 * or `true` to allow images from all origins. An origin consists of scheme, host and port.
+	 * `data:` images are always allowed.
+	 * Defaults to `true`, except in the standalone editor, where it defaults to `[]`.
+	 */
+	allowedOrigins?: true | string[];
+}
+
+/**
+ * The `allowedOrigins` are `true` or normalized origins (see {@link getUrlOrigin}).
+ * @internal
+ */
+export type EditorMarkdownImagesOptions = Readonly<Required<IEditorMarkdownImagesOptions>>;
+
+/**
+ * Returns the origin of an absolute URL, or `undefined` if it has none (for example `data:` URLs).
+ * @internal
+ */
+export function getUrlOrigin(url: string): string | undefined {
+	try {
+		const origin = new URL(url).origin;
+		return origin === 'null' ? undefined : origin;
+	} catch {
+		return undefined;
+	}
+}
+
+/**
+ * @internal
+ */
+export function isMarkdownImageAllowed(options: EditorMarkdownImagesOptions, url: string): boolean {
+	if (options.allowedOrigins === true) {
+		return true;
+	}
+	const origin = getUrlOrigin(url);
+	return origin !== undefined && options.allowedOrigins.includes(origin);
+}
+
+class EditorMarkdownImages extends BaseEditorOption<EditorOption.markdownImages, IEditorMarkdownImagesOptions, EditorMarkdownImagesOptions> {
+
+	constructor() {
+		super(EditorOption.markdownImages, 'markdownImages', { allowedOrigins: true });
+	}
+
+	public validate(_input: unknown): EditorMarkdownImagesOptions {
+		if (!_input || typeof _input !== 'object') {
+			return this.defaultValue;
+		}
+		const input = _input as Unknown<IEditorMarkdownImagesOptions>;
+		if (input.allowedOrigins === true) {
+			return { allowedOrigins: true };
+		}
+		if (!Array.isArray(input.allowedOrigins)) {
+			return this.defaultValue;
+		}
+		const allowedOrigins: string[] = [];
+		for (const value of input.allowedOrigins) {
+			const origin = typeof value === 'string' ? getUrlOrigin(value) : undefined;
+			if (origin !== undefined && !allowedOrigins.includes(origin)) {
+				allowedOrigins.push(origin);
+			}
+		}
+		return { allowedOrigins };
 	}
 }
 
@@ -2572,7 +2808,44 @@ export interface IMinimapLayoutInput {
 export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.layoutInfo, EditorLayoutInfo> {
 
 	constructor() {
-		super(EditorOption.layoutInfo);
+		super(EditorOption.layoutInfo, {
+			width: 0,
+			height: 0,
+			glyphMarginLeft: 0,
+			glyphMarginWidth: 0,
+			glyphMarginDecorationLaneCount: 0,
+			lineNumbersLeft: 0,
+			lineNumbersWidth: 0,
+			decorationsLeft: 0,
+			decorationsWidth: 0,
+			contentLeft: 0,
+			contentWidth: 0,
+			minimap: {
+				renderMinimap: RenderMinimap.None,
+				minimapLeft: 0,
+				minimapWidth: 0,
+				minimapHeightIsEditorHeight: false,
+				minimapIsSampling: false,
+				minimapScale: 1,
+				minimapLineHeight: 1,
+				minimapCanvasInnerWidth: 0,
+				minimapCanvasInnerHeight: 0,
+				minimapCanvasOuterWidth: 0,
+				minimapCanvasOuterHeight: 0,
+			},
+			viewportColumn: 0,
+			isWordWrapMinified: false,
+			isViewportWrapping: false,
+			wrappingColumn: -1,
+			verticalScrollbarWidth: 0,
+			horizontalScrollbarHeight: 0,
+			overviewRuler: {
+				top: 0,
+				width: 0,
+				height: 0,
+				right: 0
+			}
+		});
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, _: EditorLayoutInfo): EditorLayoutInfo {
@@ -2609,6 +2882,20 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
 		const desiredRatio = (extraLinesBeforeFirstLine + input.viewLineCount + extraLinesBeyondLastLine) / (input.pixelRatio * input.height);
 		const minimapLineCount = Math.floor(input.viewLineCount / desiredRatio);
 		return { typicalViewportLineCount, extraLinesBeforeFirstLine, extraLinesBeyondLastLine, desiredRatio, minimapLineCount };
+	}
+
+	/**
+	 * Computes the minimap scale in device pixels from the configured `editor.minimap.scale`.
+	 * The configured scale is doubled on high DPI screens. Between a pixel ratio of 1 and 2,
+	 * the scale grows with the pixel ratio. The tolerance keeps a pixel ratio slightly below
+	 * a whole step (e.g. a slightly negative zoom level on a high DPI screen) at that step,
+	 * instead of shrinking the minimap abruptly.
+	 */
+	private static _computeMinimapScale(configuredScale: number, pixelRatio: number): number {
+		if (pixelRatio >= 2) {
+			return Math.round(configuredScale * 2);
+		}
+		return Math.max(configuredScale, Math.floor(configuredScale * pixelRatio + 0.125));
 	}
 
 	private static _computeMinimapLayout(input: IMinimapLayoutInput, memory: ComputeOptionsMemory): EditorMinimapLayoutInfo {
@@ -2661,7 +2948,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
 		const typicalHalfwidthCharacterWidth = input.typicalHalfwidthCharacterWidth;
 		const scrollBeyondLastLine = input.scrollBeyondLastLine;
 		const minimapRenderCharacters = input.minimap.renderCharacters;
-		let minimapScale = (pixelRatio >= 2 ? Math.round(input.minimap.scale * 2) : input.minimap.scale);
+		let minimapScale = EditorLayoutInfoComputer._computeMinimapScale(input.minimap.scale, pixelRatio);
 		const minimapMaxColumn = input.minimap.maxColumn;
 		const minimapSize = input.minimap.size;
 		const minimapSide = input.minimap.side;
@@ -2802,6 +3089,7 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
 		const wordWrap = (wordWrapOverride1 === 'inherit' ? options.get(EditorOption.wordWrap) : wordWrapOverride1);
 
 		const wordWrapColumn = options.get(EditorOption.wordWrapColumn);
+		const wordWrapIndicator = options.get(EditorOption.wordWrapIndicator);
 		const isDominatedByLongLines = env.isDominatedByLongLines;
 
 		const showGlyphMargin = options.get(EditorOption.glyphMargin);
@@ -2889,7 +3177,9 @@ export class EditorLayoutInfoComputer extends ComputedEditorOption<EditorOption.
 
 		if (isViewportWrapping) {
 			// compute the actual wrappingColumn
-			wrappingColumn = Math.max(1, viewportColumn);
+			// (leaving the rightmost column for the word wrap indicator so that it does not overlap
+			// the wrapped text or end up underneath the vertical scrollbar)
+			wrappingColumn = Math.max(1, viewportColumn - (wordWrapIndicator ? 1 : 0));
 			if (wordWrap === 'bounded') {
 				wrappingColumn = Math.min(wrappingColumn, wordWrapColumn);
 			}
@@ -2955,7 +3245,7 @@ class WrappingStrategy extends BaseEditorOption<EditorOption.wrappingStrategy, '
 		);
 	}
 
-	public validate(input: any): 'simple' | 'advanced' {
+	public validate(input: unknown): 'simple' | 'advanced' {
 		return stringSet<'simple' | 'advanced'>(input, 'simple', ['simple', 'advanced']);
 	}
 
@@ -3020,11 +3310,11 @@ class EditorLightbulb extends BaseEditorOption<EditorOption.lightbulb, IEditorLi
 		);
 	}
 
-	public validate(_input: any): EditorLightbulbOptions {
+	public validate(_input: unknown): EditorLightbulbOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorLightbulbOptions;
+		const input = _input as Unknown<IEditorLightbulbOptions>;
 		return {
 			enabled: stringSet(input.enabled, this.defaultValue.enabled, [ShowLightbulbIconMode.Off, ShowLightbulbIconMode.OnCode, ShowLightbulbIconMode.On])
 		};
@@ -3093,11 +3383,11 @@ class EditorStickyScroll extends BaseEditorOption<EditorOption.stickyScroll, IEd
 		);
 	}
 
-	public validate(_input: any): EditorStickyScrollOptions {
+	public validate(_input: unknown): EditorStickyScrollOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorStickyScrollOptions;
+		const input = _input as Unknown<IEditorStickyScrollOptions>;
 		return {
 			enabled: boolean(input.enabled, this.defaultValue.enabled),
 			maxLineCount: EditorIntOption.clampedInt(input.maxLineCount, this.defaultValue.maxLineCount, 1, 20),
@@ -3194,11 +3484,11 @@ class EditorInlayHints extends BaseEditorOption<EditorOption.inlayHints, IEditor
 		);
 	}
 
-	public validate(_input: any): EditorInlayHintsOptions {
+	public validate(_input: unknown): EditorInlayHintsOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorInlayHintsOptions;
+		const input = _input as Unknown<IEditorInlayHintsOptions>;
 		if (typeof input.enabled === 'boolean') {
 			input.enabled = input.enabled ? 'on' : 'off';
 		}
@@ -3222,7 +3512,7 @@ class EditorLineDecorationsWidth extends BaseEditorOption<EditorOption.lineDecor
 		super(EditorOption.lineDecorationsWidth, 'lineDecorationsWidth', 10);
 	}
 
-	public validate(input: any): number {
+	public validate(input: unknown): number {
 		if (typeof input === 'string' && /^\d+(\.\d+)?ch$/.test(input)) {
 			const multiple = parseFloat(input.substring(0, input.length - 2));
 			return -multiple; // negative numbers signal a multiple
@@ -3453,15 +3743,15 @@ class EditorMinimap extends BaseEditorOption<EditorOption.minimap, IEditorMinima
 		);
 	}
 
-	public validate(_input: any): EditorMinimapOptions {
+	public validate(_input: unknown): EditorMinimapOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorMinimapOptions;
+		const input = _input as Unknown<IEditorMinimapOptions>;
 
 		// Validate mark section header regex
 		let markSectionHeaderRegex = this.defaultValue.markSectionHeaderRegex;
-		const inputRegex = _input.markSectionHeaderRegex;
+		const inputRegex = input.markSectionHeaderRegex;
 		if (typeof inputRegex === 'string') {
 			try {
 				new RegExp(inputRegex, 'd');
@@ -3481,8 +3771,8 @@ class EditorMinimap extends BaseEditorOption<EditorOption.minimap, IEditorMinima
 			showRegionSectionHeaders: boolean(input.showRegionSectionHeaders, this.defaultValue.showRegionSectionHeaders),
 			showMarkSectionHeaders: boolean(input.showMarkSectionHeaders, this.defaultValue.showMarkSectionHeaders),
 			markSectionHeaderRegex: markSectionHeaderRegex,
-			sectionHeaderFontSize: EditorFloatOption.clamp(input.sectionHeaderFontSize ?? this.defaultValue.sectionHeaderFontSize, 4, 32),
-			sectionHeaderLetterSpacing: EditorFloatOption.clamp(input.sectionHeaderLetterSpacing ?? this.defaultValue.sectionHeaderLetterSpacing, 0, 5),
+			sectionHeaderFontSize: EditorFloatOption.clamp(EditorFloatOption.float(input.sectionHeaderFontSize, this.defaultValue.sectionHeaderFontSize), 4, 32),
+			sectionHeaderLetterSpacing: EditorFloatOption.clamp(EditorFloatOption.float(input.sectionHeaderLetterSpacing, this.defaultValue.sectionHeaderLetterSpacing), 0, 5),
 		};
 	}
 }
@@ -3545,11 +3835,11 @@ class EditorPadding extends BaseEditorOption<EditorOption.padding, IEditorPaddin
 		);
 	}
 
-	public validate(_input: any): InternalEditorPaddingOptions {
+	public validate(_input: unknown): InternalEditorPaddingOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorPaddingOptions;
+		const input = _input as Unknown<IEditorPaddingOptions>;
 
 		return {
 			top: EditorIntOption.clampedInt(input.top, 0, 0, 1000),
@@ -3606,11 +3896,11 @@ class EditorParameterHints extends BaseEditorOption<EditorOption.parameterHints,
 		);
 	}
 
-	public validate(_input: any): InternalParameterHintOptions {
+	public validate(_input: unknown): InternalParameterHintOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorParameterHintOptions;
+		const input = _input as Unknown<IEditorParameterHintOptions>;
 		return {
 			enabled: boolean(input.enabled, this.defaultValue.enabled),
 			cycle: boolean(input.cycle, this.defaultValue.cycle)
@@ -3625,7 +3915,7 @@ class EditorParameterHints extends BaseEditorOption<EditorOption.parameterHints,
 class EditorPixelRatio extends ComputedEditorOption<EditorOption.pixelRatio, number> {
 
 	constructor() {
-		super(EditorOption.pixelRatio);
+		super(EditorOption.pixelRatio, 1);
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, _: number): number {
@@ -3642,7 +3932,7 @@ class PlaceholderOption extends BaseEditorOption<EditorOption.placeholder, strin
 		super(EditorOption.placeholder, 'placeholder', undefined);
 	}
 
-	public validate(input: any): string | undefined {
+	public validate(input: unknown): string | undefined {
 		if (typeof input === 'undefined') {
 			return this.defaultValue;
 		}
@@ -3656,7 +3946,7 @@ class PlaceholderOption extends BaseEditorOption<EditorOption.placeholder, strin
 
 //#region quickSuggestions
 
-export type QuickSuggestionsValue = 'on' | 'inline' | 'off';
+export type QuickSuggestionsValue = 'on' | 'inline' | 'off' | 'offWhenInlineCompletions';
 
 /**
  * Configuration options for quick suggestions
@@ -3673,13 +3963,13 @@ export interface InternalQuickSuggestionsOptions {
 	readonly strings: QuickSuggestionsValue;
 }
 
-class EditorQuickSuggestions extends BaseEditorOption<EditorOption.quickSuggestions, boolean | IQuickSuggestionsOptions, InternalQuickSuggestionsOptions> {
+class EditorQuickSuggestions extends BaseEditorOption<EditorOption.quickSuggestions, boolean | QuickSuggestionsValue | IQuickSuggestionsOptions, InternalQuickSuggestionsOptions> {
 
 	public override readonly defaultValue: InternalQuickSuggestionsOptions;
 
 	constructor() {
 		const defaults: InternalQuickSuggestionsOptions = {
-			other: 'on',
+			other: 'on', // Volt: the list shows beside inline completions
 			comments: 'off',
 			strings: 'off'
 		};
@@ -3687,49 +3977,68 @@ class EditorQuickSuggestions extends BaseEditorOption<EditorOption.quickSuggesti
 			{ type: 'boolean' },
 			{
 				type: 'string',
-				enum: ['on', 'inline', 'off'],
-				enumDescriptions: [nls.localize('on', "Quick suggestions show inside the suggest widget"), nls.localize('inline', "Quick suggestions show as ghost text"), nls.localize('off', "Quick suggestions are disabled")]
+				enum: ['on', 'inline', 'off', 'offWhenInlineCompletions'],
+				enumDescriptions: [nls.localize('on', "Quick suggestions show inside the suggest widget"), nls.localize('inline', "Quick suggestions show as ghost text"), nls.localize('off', "Quick suggestions are disabled"), nls.localize('offWhenInlineCompletions', "Quick suggestions are disabled when inline completions are showing")]
 			}
 		];
 		super(EditorOption.quickSuggestions, 'quickSuggestions', defaults, {
-			type: 'object',
-			additionalProperties: false,
-			properties: {
-				strings: {
-					anyOf: types,
-					default: defaults.strings,
-					description: nls.localize('quickSuggestions.strings', "Enable quick suggestions inside strings.")
+			anyOf: [
+				{ type: 'boolean' },
+				{
+					type: 'string',
+					enum: ['on', 'inline', 'off', 'offWhenInlineCompletions'],
+					enumDescriptions: [nls.localize('quickSuggestions.topLevel.on', "Quick suggestions are enabled for all token types"), nls.localize('quickSuggestions.topLevel.inline', "Quick suggestions show as ghost text for all token types"), nls.localize('quickSuggestions.topLevel.off', "Quick suggestions are disabled for all token types"), nls.localize('quickSuggestions.topLevel.offWhenInlineCompletions', "Quick suggestions are disabled for all token types when inline completions are showing")]
 				},
-				comments: {
-					anyOf: types,
-					default: defaults.comments,
-					description: nls.localize('quickSuggestions.comments', "Enable quick suggestions inside comments.")
-				},
-				other: {
-					anyOf: types,
-					default: defaults.other,
-					description: nls.localize('quickSuggestions.other', "Enable quick suggestions outside of strings and comments.")
-				},
-			},
+				{
+					type: 'object',
+					additionalProperties: false,
+					properties: {
+						strings: {
+							anyOf: types,
+							default: defaults.strings,
+							description: nls.localize('quickSuggestions.strings', "Enable quick suggestions inside strings.")
+						},
+						comments: {
+							anyOf: types,
+							default: defaults.comments,
+							description: nls.localize('quickSuggestions.comments', "Enable quick suggestions inside comments.")
+						},
+						other: {
+							anyOf: types,
+							default: defaults.other,
+							description: nls.localize('quickSuggestions.other', "Enable quick suggestions outside of strings and comments.")
+						},
+					},
+				}
+			],
 			default: defaults,
-			markdownDescription: nls.localize('quickSuggestions', "Controls whether suggestions should automatically show up while typing. This can be controlled for typing in comments, strings, and other code. Quick suggestion can be configured to show as ghost text or with the suggest widget. Also be aware of the {0}-setting which controls if suggestions are triggered by special characters.", '`#editor.suggestOnTriggerCharacters#`')
+			markdownDescription: nls.localize('quickSuggestions', "Controls whether suggestions should automatically show up while typing. This can be controlled for typing in comments, strings, and other code. Quick suggestion can be configured to show as ghost text or with the suggest widget. Also be aware of the {0}-setting which controls if suggestions are triggered by special characters.", '`#editor.suggestOnTriggerCharacters#`'),
+			experiment: {
+				mode: 'auto'
+			}
 		});
 		this.defaultValue = defaults;
 	}
 
-	public validate(input: any): InternalQuickSuggestionsOptions {
+	public validate(input: unknown): InternalQuickSuggestionsOptions {
 		if (typeof input === 'boolean') {
 			// boolean -> all on/off
 			const value = input ? 'on' : 'off';
 			return { comments: value, strings: value, other: value };
 		}
+		if (typeof input === 'string') {
+			// string shorthand -> apply same value to all token types
+			const allowedValues: QuickSuggestionsValue[] = ['on', 'inline', 'off', 'offWhenInlineCompletions'];
+			const validated = stringSet<QuickSuggestionsValue>(input as QuickSuggestionsValue, this.defaultValue.other, allowedValues);
+			return { comments: validated, strings: validated, other: validated };
+		}
 		if (!input || typeof input !== 'object') {
-			// invalid object
+			// invalid input
 			return this.defaultValue;
 		}
 
 		const { other, comments, strings } = (<IQuickSuggestionsOptions>input);
-		const allowedValues: QuickSuggestionsValue[] = ['on', 'inline', 'off'];
+		const allowedValues: QuickSuggestionsValue[] = ['on', 'inline', 'off', 'offWhenInlineCompletions'];
 		let validatedOther: QuickSuggestionsValue;
 		let validatedComments: QuickSuggestionsValue;
 		let validatedStrings: QuickSuggestionsValue;
@@ -3796,14 +4105,14 @@ class EditorRenderLineNumbersOption extends BaseEditorOption<EditorOption.lineNu
 		);
 	}
 
-	public validate(lineNumbers: any): InternalEditorRenderLineNumbersOptions {
+	public validate(lineNumbers: unknown): InternalEditorRenderLineNumbersOptions {
 		let renderType: RenderLineNumbersType = this.defaultValue.renderType;
 		let renderFn: ((lineNumber: number) => string) | null = this.defaultValue.renderFn;
 
 		if (typeof lineNumbers !== 'undefined') {
 			if (typeof lineNumbers === 'function') {
 				renderType = RenderLineNumbersType.Custom;
-				renderFn = lineNumbers;
+				renderFn = lineNumbers as ((lineNumber: number) => string);
 			} else if (lineNumbers === 'interval') {
 				renderType = RenderLineNumbersType.Interval;
 			} else if (lineNumbers === 'relative') {
@@ -3890,7 +4199,7 @@ class EditorRulers extends BaseEditorOption<EditorOption.rulers, (number | IRule
 		);
 	}
 
-	public validate(input: any): IRulerOption[] {
+	public validate(input: unknown): IRulerOption[] {
 		if (Array.isArray(input)) {
 			const rulers: IRulerOption[] = [];
 			for (const _element of input) {
@@ -3930,7 +4239,7 @@ class ReadonlyMessage extends BaseEditorOption<EditorOption.readOnlyMessage, IMa
 		);
 	}
 
-	public validate(_input: any): IMarkdownString | undefined {
+	public validate(_input: unknown): IMarkdownString | undefined {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
@@ -4043,7 +4352,7 @@ export interface InternalEditorScrollbarOptions {
 	readonly ignoreHorizontalScrollbarInContentHeight: boolean;
 }
 
-function _scrollbarVisibilityFromString(visibility: string | undefined, defaultValue: ScrollbarVisibility): ScrollbarVisibility {
+function _scrollbarVisibilityFromString(visibility: unknown, defaultValue: ScrollbarVisibility): ScrollbarVisibility {
 	if (typeof visibility !== 'string') {
 		return defaultValue;
 	}
@@ -4122,11 +4431,11 @@ class EditorScrollbar extends BaseEditorOption<EditorOption.scrollbar, IEditorSc
 		);
 	}
 
-	public validate(_input: any): InternalEditorScrollbarOptions {
+	public validate(_input: unknown): InternalEditorScrollbarOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IEditorScrollbarOptions;
+		const input = _input as Unknown<IEditorScrollbarOptions>;
 		const horizontalScrollbarSize = EditorIntOption.clampedInt(input.horizontalScrollbarSize, this.defaultValue.horizontalScrollbarSize, 0, 1000);
 		const verticalScrollbarSize = EditorIntOption.clampedInt(input.verticalScrollbarSize, this.defaultValue.verticalScrollbarSize, 0, 1000);
 		return {
@@ -4312,19 +4621,19 @@ class UnicodeHighlight extends BaseEditorOption<EditorOption.unicodeHighlighting
 		return result;
 	}
 
-	public validate(_input: any): InternalUnicodeHighlightOptions {
+	public validate(_input: unknown): InternalUnicodeHighlightOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IUnicodeHighlightOptions;
+		const input = _input as Unknown<IUnicodeHighlightOptions>;
 		return {
 			nonBasicASCII: primitiveSet<boolean | InUntrustedWorkspace>(input.nonBasicASCII, inUntrustedWorkspace, [true, false, inUntrustedWorkspace]),
 			invisibleCharacters: boolean(input.invisibleCharacters, this.defaultValue.invisibleCharacters),
 			ambiguousCharacters: boolean(input.ambiguousCharacters, this.defaultValue.ambiguousCharacters),
 			includeComments: primitiveSet<boolean | InUntrustedWorkspace>(input.includeComments, inUntrustedWorkspace, [true, false, inUntrustedWorkspace]),
 			includeStrings: primitiveSet<boolean | InUntrustedWorkspace>(input.includeStrings, inUntrustedWorkspace, [true, false, inUntrustedWorkspace]),
-			allowedCharacters: this.validateBooleanMap(_input.allowedCharacters, this.defaultValue.allowedCharacters),
-			allowedLocales: this.validateBooleanMap(_input.allowedLocales, this.defaultValue.allowedLocales),
+			allowedCharacters: this.validateBooleanMap(input.allowedCharacters, this.defaultValue.allowedCharacters),
+			allowedLocales: this.validateBooleanMap(input.allowedLocales, this.defaultValue.allowedLocales),
 		};
 	}
 
@@ -4386,6 +4695,14 @@ export interface IInlineSuggestOptions {
 
 		showCollapsed?: boolean;
 
+		showLongDistanceHint?: boolean;
+
+		/**
+		 * Controls how many lines of surrounding context are shown above and below the target line
+		 * in the long distance inline suggestion hint preview. `0` shows only the target line.
+		 */
+		longDistanceHintContextLineCount?: number;
+
 		/**
 		* @internal
 		*/
@@ -4444,6 +4761,8 @@ class InlineEditorSuggest extends BaseEditorOption<EditorOption.inlineSuggest, I
 				showCollapsed: false,
 				renderSideBySide: 'auto',
 				allowCodeShifting: 'always',
+				showLongDistanceHint: true,
+				longDistanceHintContextLineCount: 0,
 			},
 			// Volt: a provider's change event refetches that provider (ghost text that lands after a pause).
 			triggerCommandOnProviderChange: false,
@@ -4535,6 +4854,7 @@ class InlineEditorSuggest extends BaseEditorOption<EditorOption.inlineSuggest, I
 				'editor.inlineSuggest.fontFamily': {
 					type: 'string',
 					default: defaults.fontFamily,
+					restricted: true,
 					description: nls.localize('inlineSuggest.fontFamily', "Controls the font family of the inline suggestions.")
 				},
 				'editor.inlineSuggest.edits.allowCodeShifting': {
@@ -4543,6 +4863,23 @@ class InlineEditorSuggest extends BaseEditorOption<EditorOption.inlineSuggest, I
 					description: nls.localize('inlineSuggest.edits.allowCodeShifting', "Controls whether showing a suggestion will shift the code to make space for the suggestion inline."),
 					enum: ['always', 'horizontal', 'never'],
 					tags: ['nextEditSuggestions']
+				},
+				'editor.inlineSuggest.edits.showLongDistanceHint': {
+					type: 'boolean',
+					default: defaults.edits.showLongDistanceHint,
+					description: nls.localize('inlineSuggest.edits.showLongDistanceHint', "Controls whether long distance inline suggestions are shown."),
+					tags: ['nextEditSuggestions', 'experimental']
+				},
+				'editor.inlineSuggest.edits.longDistanceHintContextLineCount': {
+					type: 'number',
+					default: defaults.edits.longDistanceHintContextLineCount,
+					minimum: 0,
+					maximum: 10,
+					description: nls.localize('inlineSuggest.edits.longDistanceHintContextLineCount', "Controls how many lines of surrounding context are shown above and below the target line in the long distance inline suggestion preview. Set to 0 to only show the target line."),
+					tags: ['nextEditSuggestions', 'experimental'],
+					experiment: {
+						mode: 'auto'
+					}
 				},
 				'editor.inlineSuggest.edits.renderSideBySide': {
 					type: 'string',
@@ -4565,11 +4902,11 @@ class InlineEditorSuggest extends BaseEditorOption<EditorOption.inlineSuggest, I
 		);
 	}
 
-	public validate(_input: any): InternalInlineSuggestOptions {
+	public validate(_input: unknown): InternalInlineSuggestOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IInlineSuggestOptions;
+		const input = _input as Unknown<IInlineSuggestOptions>;
 		return {
 			enabled: boolean(input.enabled, this.defaultValue.enabled),
 			mode: stringSet(input.mode, this.defaultValue.mode, ['prefix', 'subword', 'subwordSmart']),
@@ -4580,18 +4917,36 @@ class InlineEditorSuggest extends BaseEditorOption<EditorOption.inlineSuggest, I
 			syntaxHighlightingEnabled: boolean(input.syntaxHighlightingEnabled, this.defaultValue.syntaxHighlightingEnabled),
 			minShowDelay: EditorIntOption.clampedInt(input.minShowDelay, 0, 0, 10000),
 			suppressInSnippetMode: boolean(input.suppressInSnippetMode, this.defaultValue.suppressInSnippetMode),
-			edits: {
-				enabled: boolean(input.edits?.enabled, this.defaultValue.edits.enabled),
-				showCollapsed: boolean(input.edits?.showCollapsed, this.defaultValue.edits.showCollapsed),
-				allowCodeShifting: stringSet(input.edits?.allowCodeShifting, this.defaultValue.edits.allowCodeShifting, ['always', 'horizontal', 'never']),
-				renderSideBySide: stringSet(input.edits?.renderSideBySide, this.defaultValue.edits.renderSideBySide, ['never', 'auto']),
-			},
+			edits: this._validateEdits(input.edits),
 			triggerCommandOnProviderChange: boolean(input.triggerCommandOnProviderChange, this.defaultValue.triggerCommandOnProviderChange),
-			experimental: {
-				suppressInlineSuggestions: EditorStringOption.string(input.experimental?.suppressInlineSuggestions, this.defaultValue.experimental.suppressInlineSuggestions),
-				showOnSuggestConflict: stringSet(input.experimental?.showOnSuggestConflict, this.defaultValue.experimental.showOnSuggestConflict, ['always', 'never', 'whenSuggestListIsIncomplete']),
-				emptyResponseInformation: boolean(input.experimental?.emptyResponseInformation, this.defaultValue.experimental.emptyResponseInformation),
-			},
+			experimental: this._validateExperimental(input.experimental),
+		};
+	}
+
+	private _validateEdits(_input: unknown): InternalInlineSuggestOptions['edits'] {
+		if (!_input || typeof _input !== 'object') {
+			return this.defaultValue.edits;
+		}
+		const input = _input as Unknown<InternalInlineSuggestOptions['edits']>;
+		return {
+			enabled: boolean(input.enabled, this.defaultValue.edits.enabled),
+			showCollapsed: boolean(input.showCollapsed, this.defaultValue.edits.showCollapsed),
+			allowCodeShifting: stringSet(input.allowCodeShifting, this.defaultValue.edits.allowCodeShifting, ['always', 'horizontal', 'never']),
+			showLongDistanceHint: boolean(input.showLongDistanceHint, this.defaultValue.edits.showLongDistanceHint),
+			longDistanceHintContextLineCount: EditorIntOption.clampedInt(input.longDistanceHintContextLineCount, this.defaultValue.edits.longDistanceHintContextLineCount, 0, 10),
+			renderSideBySide: stringSet(input.renderSideBySide, this.defaultValue.edits.renderSideBySide, ['never', 'auto']),
+		};
+	}
+
+	private _validateExperimental(_input: unknown): InternalInlineSuggestOptions['experimental'] {
+		if (!_input || typeof _input !== 'object') {
+			return this.defaultValue.experimental;
+		}
+		const input = _input as Unknown<InternalInlineSuggestOptions['experimental']>;
+		return {
+			suppressInlineSuggestions: EditorStringOption.string(input.suppressInlineSuggestions, this.defaultValue.experimental.suppressInlineSuggestions),
+			showOnSuggestConflict: stringSet(input.showOnSuggestConflict, this.defaultValue.experimental.showOnSuggestConflict, ['always', 'never', 'whenSuggestListIsIncomplete']),
+			emptyResponseInformation: boolean(input.emptyResponseInformation, this.defaultValue.experimental.emptyResponseInformation),
 		};
 	}
 }
@@ -4644,11 +4999,11 @@ class BracketPairColorization extends BaseEditorOption<EditorOption.bracketPairC
 		);
 	}
 
-	public validate(_input: any): InternalBracketPairColorizationOptions {
+	public validate(_input: unknown): InternalBracketPairColorizationOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IBracketPairColorizationOptions;
+		const input = _input as Unknown<IBracketPairColorizationOptions>;
 		return {
 			enabled: boolean(input.enabled, this.defaultValue.enabled),
 			independentColorPoolPerBracketType: boolean(input.independentColorPoolPerBracketType, this.defaultValue.independentColorPoolPerBracketType),
@@ -4762,11 +5117,11 @@ class GuideOptions extends BaseEditorOption<EditorOption.guides, IGuidesOptions,
 		);
 	}
 
-	public validate(_input: any): InternalGuidesOptions {
+	public validate(_input: unknown): InternalGuidesOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IGuidesOptions;
+		const input = _input as Unknown<IGuidesOptions>;
 		return {
 			bracketPairs: primitiveSet(input.bracketPairs, this.defaultValue.bracketPairs, [true, false, 'active']),
 			bracketPairsHorizontal: primitiveSet(input.bracketPairsHorizontal, this.defaultValue.bracketPairsHorizontal, [true, false, 'active']),
@@ -4779,7 +5134,7 @@ class GuideOptions extends BaseEditorOption<EditorOption.guides, IGuidesOptions,
 }
 
 function primitiveSet<T extends string | boolean>(value: unknown, defaultValue: T, allowedValues: T[]): T {
-	const idx = allowedValues.indexOf(value as any);
+	const idx = allowedValues.indexOf(value as T);
 	if (idx === -1) {
 		return defaultValue;
 	}
@@ -4819,6 +5174,11 @@ export interface ISuggestOptions {
 	 */
 	selectionMode?: 'always' | 'never' | 'whenTriggerCharacter' | 'whenQuickSuggestion';
 	/**
+	 * Show suggestions again when Backspace follows their closing because nothing matched what
+	 * was typed, and keep them open when it deletes back to a trigger character. Defaults to false.
+	 */
+	reopenOnDelete?: boolean;
+	/**
 	 * Enable or disable icons in suggestions. Defaults to true.
 	 */
 	showIcons?: boolean;
@@ -4838,6 +5198,12 @@ export interface ISuggestOptions {
 	 * Show details inline with the label. Defaults to true.
 	 */
 	showInlineDetails?: boolean;
+	/**
+	 * Grow the suggest widget's preferred width to fit the inline detail text so it
+	 * is not truncated. Defaults to false.
+	 * @internal
+	 */
+	fitWidthToDetails?: boolean;
 	/**
 	 * Show method-suggestions.
 	 */
@@ -4971,11 +5337,13 @@ class EditorSuggest extends BaseEditorOption<EditorOption.suggest, ISuggestOptio
 			localityBonus: false,
 			shareSuggestSelections: false,
 			selectionMode: 'always',
+			reopenOnDelete: false,
 			showIcons: true,
 			showStatusBar: false,
 			preview: false,
 			previewMode: 'subwordSmart',
 			showInlineDetails: true,
+			fitWidthToDetails: false,
 			showMethods: true,
 			showFunctions: true,
 			showConstructors: true,
@@ -5051,6 +5419,12 @@ class EditorSuggest extends BaseEditorOption<EditorOption.suggest, ISuggestOptio
 					default: defaults.snippetsPreventQuickSuggestions,
 					description: nls.localize('suggest.snippetsPreventQuickSuggestions', "Controls whether an active snippet prevents quick suggestions.")
 				},
+				'editor.suggest.reopenOnDelete': {
+					type: 'boolean',
+					default: defaults.reopenOnDelete,
+					tags: ['advanced'],
+					description: nls.localize('suggest.reopenOnDelete', "Controls whether Backspace shows suggestions again after they closed because nothing matched what was typed, and keeps them open when it deletes back to a trigger character.")
+				},
 				'editor.suggest.showIcons': {
 					type: 'boolean',
 					default: defaults.showIcons,
@@ -5070,10 +5444,6 @@ class EditorSuggest extends BaseEditorOption<EditorOption.suggest, ISuggestOptio
 					type: 'boolean',
 					default: defaults.showInlineDetails,
 					description: nls.localize('suggest.showInlineDetails', "Controls whether suggest details show inline with the label or only in the details widget.")
-				},
-				'editor.suggest.maxVisibleSuggestions': {
-					type: 'number',
-					deprecationMessage: nls.localize('suggest.maxVisibleSuggestions.dep', "This setting is deprecated. The suggest widget can now be resized."),
 				},
 				'editor.suggest.filteredTypes': {
 					type: 'object',
@@ -5233,11 +5603,11 @@ class EditorSuggest extends BaseEditorOption<EditorOption.suggest, ISuggestOptio
 		);
 	}
 
-	public validate(_input: any): InternalSuggestOptions {
+	public validate(_input: unknown): InternalSuggestOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as ISuggestOptions;
+		const input = _input as Unknown<ISuggestOptions>;
 		return {
 			insertMode: stringSet(input.insertMode, this.defaultValue.insertMode, ['insert', 'replace']),
 			filterGraceful: boolean(input.filterGraceful, this.defaultValue.filterGraceful),
@@ -5245,11 +5615,13 @@ class EditorSuggest extends BaseEditorOption<EditorOption.suggest, ISuggestOptio
 			localityBonus: boolean(input.localityBonus, this.defaultValue.localityBonus),
 			shareSuggestSelections: boolean(input.shareSuggestSelections, this.defaultValue.shareSuggestSelections),
 			selectionMode: stringSet(input.selectionMode, this.defaultValue.selectionMode, ['always', 'never', 'whenQuickSuggestion', 'whenTriggerCharacter']),
+			reopenOnDelete: boolean(input.reopenOnDelete, this.defaultValue.reopenOnDelete),
 			showIcons: boolean(input.showIcons, this.defaultValue.showIcons),
 			showStatusBar: boolean(input.showStatusBar, this.defaultValue.showStatusBar),
 			preview: boolean(input.preview, this.defaultValue.preview),
 			previewMode: stringSet(input.previewMode, this.defaultValue.previewMode, ['prefix', 'subword', 'subwordSmart']),
 			showInlineDetails: boolean(input.showInlineDetails, this.defaultValue.showInlineDetails),
+			fitWidthToDetails: boolean(input.fitWidthToDetails, this.defaultValue.fitWidthToDetails),
 			showMethods: boolean(input.showMethods, this.defaultValue.showMethods),
 			showFunctions: boolean(input.showFunctions, this.defaultValue.showFunctions),
 			showConstructors: boolean(input.showConstructors, this.defaultValue.showConstructors),
@@ -5321,7 +5693,7 @@ class SmartSelect extends BaseEditorOption<EditorOption.smartSelect, ISmartSelec
 		);
 	}
 
-	public validate(input: any): Readonly<Required<ISmartSelectOptions>> {
+	public validate(input: unknown): Readonly<Required<ISmartSelectOptions>> {
 		if (!input || typeof input !== 'object') {
 			return this.defaultValue;
 		}
@@ -5329,6 +5701,24 @@ class SmartSelect extends BaseEditorOption<EditorOption.smartSelect, ISmartSelec
 			selectLeadingAndTrailingWhitespace: boolean((input as ISmartSelectOptions).selectLeadingAndTrailingWhitespace, this.defaultValue.selectLeadingAndTrailingWhitespace),
 			selectSubwords: boolean((input as ISmartSelectOptions).selectSubwords, this.defaultValue.selectSubwords),
 		};
+	}
+}
+
+//#endregion
+
+//#region tabFocusMode
+
+class EditorTabFocusMode extends EditorBooleanOption<EditorOption.tabFocusMode> {
+
+	constructor() {
+		super(
+			EditorOption.tabFocusMode, 'tabFocusMode', false,
+			{ markdownDescription: nls.localize('tabFocusMode', "Controls whether the editor receives tabs or defers them to the workbench for navigation.") }
+		);
+	}
+
+	public override compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, value: boolean): boolean {
+		return env.tabFocusMode;
 	}
 }
 
@@ -5368,7 +5758,7 @@ class WordSegmenterLocales extends BaseEditorOption<EditorOption.wordSegmenterLo
 		);
 	}
 
-	public validate(input: any): string[] {
+	public validate(input: unknown): string[] {
 		if (typeof input === 'string') {
 			input = [input];
 		}
@@ -5440,7 +5830,7 @@ class WrappingIndentOption extends BaseEditorOption<EditorOption.wrappingIndent,
 		);
 	}
 
-	public validate(input: any): WrappingIndent {
+	public validate(input: unknown): WrappingIndent {
 		switch (input) {
 			case 'none': return WrappingIndent.None;
 			case 'same': return WrappingIndent.Same;
@@ -5475,7 +5865,12 @@ export interface EditorWrappingInfo {
 class EditorWrappingInfoComputer extends ComputedEditorOption<EditorOption.wrappingInfo, EditorWrappingInfo> {
 
 	constructor() {
-		super(EditorOption.wrappingInfo);
+		super(EditorOption.wrappingInfo, {
+			isDominatedByLongLines: false,
+			isWordWrapMinified: false,
+			isViewportWrapping: false,
+			wrappingColumn: -1
+		});
 	}
 
 	public compute(env: IEnvironmentalOptions, options: IComputedEditorOptions, _: EditorWrappingInfo): EditorWrappingInfo {
@@ -5545,11 +5940,11 @@ class EditorDropIntoEditor extends BaseEditorOption<EditorOption.dropIntoEditor,
 		);
 	}
 
-	public validate(_input: any): EditorDropIntoEditorOptions {
+	public validate(_input: unknown): EditorDropIntoEditorOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IDropIntoEditorOptions;
+		const input = _input as Unknown<IDropIntoEditorOptions>;
 		return {
 			enabled: boolean(input.enabled, this.defaultValue.enabled),
 			showDropSelector: stringSet(input.showDropSelector, this.defaultValue.showDropSelector, ['afterDrop', 'never']),
@@ -5612,11 +6007,11 @@ class EditorPasteAs extends BaseEditorOption<EditorOption.pasteAs, IPasteAsOptio
 		);
 	}
 
-	public validate(_input: any): EditorPasteAsOptions {
+	public validate(_input: unknown): EditorPasteAsOptions {
 		if (!_input || typeof _input !== 'object') {
 			return this.defaultValue;
 		}
-		const input = _input as IPasteAsOptions;
+		const input = _input as Unknown<IPasteAsOptions>;
 		return {
 			enabled: boolean(input.enabled, this.defaultValue.enabled),
 			showPasteSelector: stringSet(input.showPasteSelector, this.defaultValue.showPasteSelector, ['afterPaste', 'never']),
@@ -5626,29 +6021,10 @@ class EditorPasteAs extends BaseEditorOption<EditorOption.pasteAs, IPasteAsOptio
 
 //#endregion
 
-const DEFAULT_WINDOWS_FONT_FAMILY = '\'Geist Mono\', Consolas, \'Courier New\', monospace';
-const DEFAULT_MAC_FONT_FAMILY = '\'Geist Mono\', Menlo, Monaco, \'Courier New\', monospace';
-const DEFAULT_LINUX_FONT_FAMILY = '\'Geist Mono\', \'Droid Sans Mono\', \'monospace\', monospace';
-
 /**
  * @internal
  */
-export const EDITOR_FONT_DEFAULTS = {
-	fontFamily: (
-		platform.isMacintosh ? DEFAULT_MAC_FONT_FAMILY : (platform.isWindows ? DEFAULT_WINDOWS_FONT_FAMILY : DEFAULT_LINUX_FONT_FAMILY)
-	),
-	fontWeight: 'normal',
-	fontSize: (
-		platform.isMacintosh ? 12 : 14
-	),
-	lineHeight: 0,
-	letterSpacing: 0,
-};
-
-/**
- * @internal
- */
-export const editorOptionsRegistry: IEditorOption<EditorOption, any>[] = [];
+export const editorOptionsRegistry: IEditorOption<EditorOption, unknown>[] = [];
 
 function register<K extends EditorOption, V>(option: IEditorOption<K, V>): IEditorOption<K, V> {
 	editorOptionsRegistry[option.id] = option;
@@ -5736,6 +6112,7 @@ export const enum EditorOption {
 	lineNumbersMinChars,
 	linkedEditing,
 	links,
+	markdownImages,
 	matchBrackets,
 	minimap,
 	mouseStyle,
@@ -5748,6 +6125,7 @@ export const enum EditorOption {
 	multiCursorLimit,
 	occurrencesHighlight,
 	occurrencesHighlightDelay,
+	occurrencesHighlightFromAllProviders,
 	overtypeCursorStyle,
 	overtypeOnPaste,
 	overviewRulerBorder,
@@ -5781,6 +6159,7 @@ export const enum EditorOption {
 	selectionHighlight,
 	selectionHighlightMaxLength,
 	selectionHighlightMultiline,
+	selectedTextMatchMode,
 	selectOnLineNumbers,
 	showFoldingControls,
 	showUnused,
@@ -5817,6 +6196,7 @@ export const enum EditorOption {
 	inertialScroll,
 	inlayHints,
 	wrapOnEscapedLineFeeds,
+	wordWrapIndicator,
 	// Leave these at the end (because they have dependencies!)
 	effectiveCursorStyle,
 	editorClassName,
@@ -5829,8 +6209,15 @@ export const enum EditorOption {
 	inlineCompletionsAccessibilityVerbose,
 	effectiveEditContext,
 	scrollOnMiddleClick,
-	effectiveAllowVariableFonts
+	effectiveAllowVariableFonts,
+	doubleClickSelectsBlock,
+	fullwidthCharacterWidth,
+	// Must come after `fullwidthCharacterWidth`, which it is computed from.
+	effectiveFullwidthCharacterWidth
 }
+
+/** @internal */
+export const editorGpuAcceleration: EditorExperimentalGpuAcceleration = markAsSingleton(new EditorExperimentalGpuAcceleration());
 
 export const EditorOptions = {
 	acceptSuggestionOnCommitCharacter: register(new EditorBooleanOption(
@@ -6122,6 +6509,10 @@ export const EditorOptions = {
 	domReadOnly: register(new EditorBooleanOption(
 		EditorOption.domReadOnly, 'domReadOnly', false,
 	)),
+	doubleClickSelectsBlock: register(new EditorBooleanOption(
+		EditorOption.doubleClickSelectsBlock, 'doubleClickSelectsBlock', true,
+		{ description: nls.localize('doubleClickSelectsBlock', "Controls whether double-clicking next to a bracket or quote selects the content inside.") }
+	)),
 	dragAndDrop: register(new EditorBooleanOption(
 		EditorOption.dragAndDrop, 'dragAndDrop', true,
 		{ description: nls.localize('dragAndDrop', "Controls whether the editor should allow moving selections via drag and drop.") }
@@ -6142,19 +6533,7 @@ export const EditorOptions = {
 		}
 	)),
 	stickyScroll: register(new EditorStickyScroll()),
-	experimentalGpuAcceleration: register(new EditorStringEnumOption(
-		EditorOption.experimentalGpuAcceleration, 'experimentalGpuAcceleration',
-		'off' as 'off' | 'on',
-		['off', 'on'] as const,
-		{
-			tags: ['experimental'],
-			enumDescriptions: [
-				nls.localize('experimentalGpuAcceleration.off', "Use regular DOM-based rendering."),
-				nls.localize('experimentalGpuAcceleration.on', "Use GPU acceleration."),
-			],
-			description: nls.localize('experimentalGpuAcceleration', "Controls whether to use the experimental GPU acceleration to render the editor.")
-		}
-	)),
+	experimentalGpuAcceleration: register(editorGpuAcceleration),
 	experimentalWhitespaceRendering: register(new EditorStringEnumOption(
 		EditorOption.experimentalWhitespaceRendering, 'experimentalWhitespaceRendering',
 		'svg' as 'svg' | 'font' | 'off',
@@ -6230,6 +6609,18 @@ export const EditorOptions = {
 		EditorOption.formatOnType, 'formatOnType', false,
 		{ description: nls.localize('formatOnType', "Controls whether the editor should automatically format the line after typing.") }
 	)),
+	fullwidthCharacterWidth: register(new EditorStringEnumOption(
+		EditorOption.fullwidthCharacterWidth, 'fullwidthCharacterWidth',
+		'font' as 'font' | 'twoCells',
+		['font', 'twoCells'] as const,
+		{
+			enumDescriptions: [
+				nls.localize('fullwidthCharacterWidth.font', "Render full-width characters using the width defined by the font."),
+				nls.localize('fullwidthCharacterWidth.twoCells', "Render full-width characters centered in exactly two character cells. Only applies to monospace fonts when font ligatures are disabled. Does not apply to multi codepoint full-width characters or to GPU rendering. This has a performance impact on line rendering."),
+			],
+			description: nls.localize('fullwidthCharacterWidth', "Controls the width used to render full-width characters.")
+		}
+	)),
 	glyphMargin: register(new EditorBooleanOption(
 		EditorOption.glyphMargin, 'glyphMargin', true,
 		{ description: nls.localize('glyphMargin', "Controls whether the editor should render the vertical glyph margin. Glyph margin is mostly used for debugging.") }
@@ -6268,6 +6659,7 @@ export const EditorOptions = {
 		EditorOption.links, 'links', true,
 		{ description: nls.localize('links', "Controls whether the editor should detect links and make them clickable.") }
 	)),
+	markdownImages: register(new EditorMarkdownImages()),
 	matchBrackets: register(new EditorStringEnumOption(
 		EditorOption.matchBrackets, 'matchBrackets',
 		'always' as 'never' | 'near' | 'always',
@@ -6327,10 +6719,10 @@ export const EditorOptions = {
 		['spread', 'full'] as const,
 		{
 			markdownEnumDescriptions: [
-				nls.localize('multiCursorPaste.spread', "Each cursor pastes a single line of the text."),
+				nls.localize('multiCursorPaste.spread', "Each cursor pastes a single line of the text. When pasting column selections into a single cursor, each copied line is pasted on a successive destination line and padded with spaces to form a rectangle."),
 				nls.localize('multiCursorPaste.full', "Each cursor pastes the full text.")
 			],
-			markdownDescription: nls.localize('multiCursorPaste', "Controls pasting when the line count of the pasted text matches the cursor count.")
+			markdownDescription: nls.localize('multiCursorPaste', "Controls pasting when the line count of the pasted text matches the cursor count, or when pasting column selections into a single cursor.")
 		}
 	)),
 	multiCursorLimit: register(new EditorIntOption(
@@ -6358,6 +6750,12 @@ export const EditorOptions = {
 		{
 			description: nls.localize('occurrencesHighlightDelay', "Controls the delay in milliseconds after which occurrences are highlighted."),
 			tags: ['preview']
+		}
+	)),
+	occurrencesHighlightFromAllProviders: register(new EditorBooleanOption(
+		EditorOption.occurrencesHighlightFromAllProviders, 'occurrencesHighlightFromAllProviders', false,
+		{
+			description: nls.localize('occurrencesHighlightFromAllProviders', "Controls whether single-document highlights from all matching providers are merged. When enabled, basic word-based highlighting is only used if no other provider matches.")
 		}
 	)),
 	overtypeOnPaste: register(new EditorBooleanOption(
@@ -6500,11 +6898,24 @@ export const EditorOptions = {
 	selectionHighlightMaxLength: register(new EditorIntOption(
 		EditorOption.selectionHighlightMaxLength, 'selectionHighlightMaxLength',
 		200, 0, Constants.MAX_SAFE_SMALL_INTEGER,
-		{ description: nls.localize('selectionHighlightMaxLength', "Controls how many characters can be in the selection before similiar matches are not highlighted. Set to zero for unlimited.") }
+		{ description: nls.localize('selectionHighlightMaxLength', "Controls how many characters can be in the selection before similar matches are not highlighted. Set to zero for unlimited.") }
 	)),
 	selectionHighlightMultiline: register(new EditorBooleanOption(
 		EditorOption.selectionHighlightMultiline, 'selectionHighlightMultiline', false,
 		{ description: nls.localize('selectionHighlightMultiline', "Controls whether the editor should highlight selection matches that span multiple lines.") }
+	)),
+	selectedTextMatchMode: register(new EditorStringEnumOption(
+		EditorOption.selectedTextMatchMode, 'selectedTextMatchMode',
+		'findOptions' as 'findOptions' | 'caseSensitive' | 'caseInsensitive',
+		['findOptions', 'caseSensitive', 'caseInsensitive'] as const,
+		{
+			enumDescriptions: [
+				nls.localize('selectedTextMatchMode.findOptions', "Use the Find widget's match case and whole word settings."),
+				nls.localize('selectedTextMatchMode.caseSensitive', "Match occurrences case-sensitively and independently of the Find widget."),
+				nls.localize('selectedTextMatchMode.caseInsensitive', "Match occurrences case-insensitively and independently of the Find widget."),
+			],
+			markdownDescription: nls.localize('selectedTextMatchMode', "Controls how occurrences of selected text are matched when selecting the next, previous, or all occurrences and when highlighting selection matches. `caseSensitive` and `caseInsensitive` match substrings independently of the Find widget. An empty selection always starts a whole-word, case-sensitive search.")
+		}
 	)),
 	selectOnLineNumbers: register(new EditorBooleanOption(
 		EditorOption.selectOnLineNumbers, 'selectOnLineNumbers', true,
@@ -6675,6 +7086,15 @@ export const EditorOptions = {
 			}, "Controls how lines should wrap.")
 		}
 	)),
+	wordWrapIndicator: register(new EditorBooleanOption(
+		EditorOption.wordWrapIndicator, 'wordWrapIndicator', false,
+		{
+			markdownDescription: nls.localize({
+				key: 'wordWrapIndicator',
+				comment: []
+			}, "Controls whether an indicator is rendered at the wrapping column of lines that wrap. Only has an effect when `#editor.wordWrap#` is enabled.")
+		}
+	)),
 	wordWrapBreakAfterCharacters: register(new EditorStringOption(
 		EditorOption.wordWrapBreakAfterCharacters, 'wordWrapBreakAfterCharacters',
 		// allow-any-unicode-next-line
@@ -6729,19 +7149,19 @@ export const EditorOptions = {
 		}
 	)),
 	pixelRatio: register(new EditorPixelRatio()),
-	tabFocusMode: register(new EditorBooleanOption(EditorOption.tabFocusMode, 'tabFocusMode', false,
-		{ markdownDescription: nls.localize('tabFocusMode', "Controls whether the editor receives tabs or defers them to the workbench for navigation.") }
-	)),
+	tabFocusMode: register(new EditorTabFocusMode()),
 	layoutInfo: register(new EditorLayoutInfoComputer()),
 	wrappingInfo: register(new EditorWrappingInfoComputer()),
 	wrappingIndent: register(new WrappingIndentOption()),
 	wrappingStrategy: register(new WrappingStrategy()),
 	effectiveEditContextEnabled: register(new EffectiveEditContextEnabled()),
-	effectiveAllowVariableFonts: register(new EffectiveAllowVariableFonts())
+	effectiveAllowVariableFonts: register(new EffectiveAllowVariableFonts()),
+	effectiveFullwidthCharacterWidth: register(new EffectiveFullwidthCharacterWidth())
 };
 
 type EditorOptionsType = typeof EditorOptions;
 type FindEditorOptionsKeyById<T extends EditorOption> = { [K in keyof EditorOptionsType]: EditorOptionsType[K]['id'] extends T ? K : never }[keyof EditorOptionsType];
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 type ComputedEditorOptionValue<T extends IEditorOption<any, any>> = T extends IEditorOption<any, infer R> ? R : never;
 export type FindComputedEditorOptionValueById<T extends EditorOption> = NonNullable<ComputedEditorOptionValue<EditorOptionsType[FindEditorOptionsKeyById<T>]>>;
 

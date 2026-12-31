@@ -557,7 +557,7 @@ export class AgentChatBackdrop extends Disposable {
 		const kind = agentChatDrawing(resolveAgentChatBackground(this.configurationService.getValue(AGENT_CHAT_BACKGROUND_SETTING)));
 		if (this.drawing?.kind !== kind) {
 			this.drawing?.view.dispose();
-			this.drawing = kind ? { kind, view: createAgentChatDrawing(kind, this.element, () => !!this.element.closest('.monaco-workbench.reduce-motion') || getWindow(this.element).matchMedia('(prefers-reduced-motion: reduce)').matches, () => this.keepClear()) } : undefined;
+			this.drawing = kind ? { kind, view: createAgentChatDrawing(kind, this.element, () => !!this.element.closest('.monaco-workbench.monaco-reduce-motion') || getWindow(this.element).matchMedia('(prefers-reduced-motion: reduce)').matches, () => this.keepClear()) } : undefined;
 			this.drawing?.view.resize(this.width, this.height);
 		}
 		this.syncMotion();

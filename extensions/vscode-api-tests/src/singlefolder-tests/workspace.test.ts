@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import { basename, join, posix } from 'path';
 import * as vscode from 'vscode';
 import { TestFS } from '../memfs';
-import { assertNoRpc, closeAllEditors, createRandomFile, delay, deleteFile, disposeAll, pathEquals, revertAllDirty, rndName, testFs, withLogDisabled } from '../utils';
+import { assertNoRpc, closeAllEditors, createRandomFile, DeferredPromise, delay, deleteFile, disposeAll, Mutable, pathEquals, poll, revertAllDirty, rndName, testFs, withLogDisabled } from '../utils';
 
 suite('vscode API - workspace', () => {
 
@@ -41,16 +41,21 @@ suite('vscode API - workspace', () => {
 
 	test('textDocuments', () => {
 		assert.ok(Array.isArray(vscode.workspace.textDocuments));
-		assert.throws(() => (<any>vscode.workspace).textDocuments = null);
+		assert.throws(() => (vscode.workspace as Mutable<typeof vscode.workspace>).textDocuments = null as unknown as vscode.TextDocument[]);
 	});
 
 	test('rootPath', () => {
 		assert.ok(pathEquals(vscode.workspace.rootPath!, join(__dirname, '../../testWorkspace')));
-		assert.throws(() => (vscode.workspace as any).rootPath = 'farboo');
+
+		assert.throws(() => (vscode.workspace as Mutable<typeof vscode.workspace>).rootPath = 'farboo');
 	});
 
 	test('workspaceFile', () => {
 		assert.ok(!vscode.workspace.workspaceFile);
+	});
+
+	test('isAgentManaged', () => {
+		assert.strictEqual(vscode.workspace.isAgentManaged, false);
 	});
 
 	test('workspaceFolders', () => {
@@ -458,7 +463,7 @@ suite('vscode API - workspace', () => {
 
 		const registration = vscode.workspace.registerTextDocumentContentProvider('foo', {
 			provideTextDocumentContent(_uri) {
-				return <any>123;
+				return 123 as unknown as string;
 			}
 		});
 		return vscode.workspace.openTextDocument(vscode.Uri.parse('foo://auth/path')).then(() => {
@@ -555,6 +560,55 @@ suite('vscode API - workspace', () => {
 
 			emitter.fire(doc.uri);
 		});
+	});
+
+	test('registerTextDocumentContentProvider, refreshes independent documents concurrently', async function () {
+		const emitter = new vscode.EventEmitter<vscode.Uri>();
+		const firstContent = new DeferredPromise<string>();
+		const slowContent = new DeferredPromise<string>();
+		const slowStarted = new DeferredPromise<void>();
+		let refreshing = false;
+		const registration = vscode.workspace.registerTextDocumentContentProvider('independent-content', {
+			onDidChange: emitter.event,
+			provideTextDocumentContent(uri) {
+				if (!refreshing) {
+					return 'initial';
+				}
+				if (uri.path === '/first') {
+					return firstContent.p;
+				}
+				if (uri.path === '/slow') {
+					slowStarted.complete();
+					return slowContent.p;
+				}
+				return 'updated';
+			}
+		});
+
+		try {
+			const [first, slow, fast] = await Promise.all([
+				vscode.workspace.openTextDocument(vscode.Uri.parse('independent-content:/first')),
+				vscode.workspace.openTextDocument(vscode.Uri.parse('independent-content:/slow')),
+				vscode.workspace.openTextDocument(vscode.Uri.parse('independent-content:/fast'))
+			]);
+			refreshing = true;
+			emitter.fire(first.uri);
+			emitter.fire(slow.uri);
+			emitter.fire(fast.uri);
+			try {
+				await firstContent.complete('updated');
+				await poll(async () => slowStarted.isResolved, started => started, 'Slow refresh did not start', 50, 100);
+				await poll(async () => fast.getText(), text => text === 'updated', 'Independent document is blocked by the slow refresh', 50, 100);
+				assert.deepStrictEqual([slow.getText(), fast.getText(), slowContent.isSettled], ['initial', 'updated', false]);
+			} finally {
+				await firstContent.complete('updated');
+				await slowContent.complete('updated');
+				await poll(async () => [first.getText(), slow.getText(), fast.getText()], texts => texts.every(text => text === 'updated'), 'Pending refreshes did not finish', 50, 100);
+			}
+		} finally {
+			registration.dispose();
+			emitter.dispose();
+		}
 	});
 
 	test('findFiles', () => {
@@ -1148,12 +1202,12 @@ suite('vscode API - workspace', () => {
 			const we = new vscode.WorkspaceEdit();
 			we.insert(file, new vscode.Position(0, 5), '2');
 			we.renameFile(file, newFile);
-			await vscode.workspace.applyEdit(we);
+			assert.ok(await vscode.workspace.applyEdit(we));
 		}
 
 		// show the new document
 		{
-			const document = await vscode.workspace.openTextDocument(newFile);
+			const document = await vscode.workspace.openTextDocument(newFile); // FAILS here
 			await vscode.window.showTextDocument(document);
 			assert.strictEqual(document.getText(), 'hello2');
 			assert.strictEqual(document.isDirty, true);
@@ -1176,40 +1230,6 @@ suite('vscode API - workspace', () => {
 			assert.strictEqual(document.isDirty, true);
 		}
 
-	});
-
-	test.skip('issue #110141 - TextEdit.setEndOfLine applies an edit and invalidates redo stack even when no change is made', async () => {
-		const file = await createRandomFile('hello\nworld');
-
-		const document = await vscode.workspace.openTextDocument(file);
-		await vscode.window.showTextDocument(document);
-
-		// apply edit
-		{
-			const we = new vscode.WorkspaceEdit();
-			we.insert(file, new vscode.Position(0, 5), '2');
-			await vscode.workspace.applyEdit(we);
-		}
-
-		// check the document
-		{
-			assert.strictEqual(document.getText(), 'hello2\nworld');
-			assert.strictEqual(document.isDirty, true);
-		}
-
-		// apply no-op edit
-		{
-			const we = new vscode.WorkspaceEdit();
-			we.set(file, [vscode.TextEdit.setEndOfLine(vscode.EndOfLine.LF)]);
-			await vscode.workspace.applyEdit(we);
-		}
-
-		// undo
-		{
-			await vscode.commands.executeCommand('undo');
-			assert.strictEqual(document.getText(), 'hello\nworld');
-			assert.strictEqual(document.isDirty, false);
-		}
 	});
 
 	test('SnippetString in WorkspaceEdit', async function (): Promise<any> {

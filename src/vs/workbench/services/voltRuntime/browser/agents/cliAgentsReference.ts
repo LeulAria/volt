@@ -30,9 +30,10 @@ export const CLI_AGENT_DEFINITIONS: readonly ICliAgentDefinition[] = [
 		versionArgs: ['--version'],
 		// Claude Code has no `acp` subcommand; the official adapter speaks ACP for it.
 		acpArgs: [],
-		// 0.106.0 (Agent SDK 0.3.322) prices Haiku 5.5 right (0.81.2 reported 35-130x its list cost) and
-		// starts a session ~6k tokens smaller (measured 2026-11-12, harness bench).
-		acpAdapter: { command: 'claude-agent-acp', package: '@agentclientprotocol/claude-agent-acp@0.106.0' },
+		// 0.119.2 (Agent SDK 0.3.355) ships Claude Code 2.1.355. From 2.1.339 on the CLI is compiled ahead of
+		// time (Bun AOT), which cuts the idle memory of every chat's Claude Code process. Do not go below
+		// 0.106.0: 0.81.2 reported Haiku 5.5 at 35-130x its list cost.
+		acpAdapter: { command: 'claude-agent-acp', package: '@agentclientprotocol/claude-agent-acp@0.119.2' },
 		// Claude Code turns its to-do tools (TodoWrite / TaskCreate) on only for older models, so Opus 5.5
 		// and newer had no list to show in the Tasks card. This switch turns them on for every model.
 		// MCP_TOOL_TIMEOUT: Claude Code gives up on an MCP tool after 60 s, below Volt's long-polls

@@ -45,7 +45,7 @@ suite('Git Graph', () => {
 		test('match the SCM view for the same history', () => {
 			const expected = toISCMHistoryItemViewModelArray(HISTORY, colorMap(), current);
 			const actual = new GitGraphLaneBuilder(colorMap(), current).append(HISTORY);
-			assert.deepStrictEqual(actual.map(vm => [vm.inputSwimlanes, vm.outputSwimlanes, vm.isCurrent]), expected.map(vm => [vm.inputSwimlanes, vm.outputSwimlanes, vm.isCurrent]));
+			assert.deepStrictEqual(actual.map(vm => [vm.inputSwimlanes, vm.outputSwimlanes, vm.kind === 'HEAD']), expected.map(vm => [vm.inputSwimlanes, vm.outputSwimlanes, vm.kind === 'HEAD']));
 			assert.deepStrictEqual(actual.map(vm => vm.historyItem.references), expected.map(vm => vm.historyItem.references));
 		});
 

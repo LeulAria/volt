@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { MarkdownRenderer } from '../../../../../editor/browser/widget/markdownRenderer/browser/markdownRenderer.js';
+import { MarkdownRenderer } from '../../browser/blocks/voltMarkdownRenderer.js';
 import { ILanguageService } from '../../../../../editor/common/languages/language.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IBlockRenderContext, LiveMarkdown } from '../../browser/blocks/agentBlockRenderers.js';

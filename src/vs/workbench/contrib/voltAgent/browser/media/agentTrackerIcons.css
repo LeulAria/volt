@@ -1,0 +1,20 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* A tracker's logo on a tile of the tracker's own colour (trackerLogo in agentTrackerIcons.ts). The hairline keeps a dark brand apart from a dark surface. */
+.volt-tracker-logo {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground, #e6e6e6) 14%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground, #e6e6e6) 8%, transparent);
+	color: var(--vscode-foreground, #e6e6e6);
+}
+
+.volt-tracker-logo.brand {
+	color: #ffffff;
+}

@@ -57,7 +57,7 @@ export interface IRasterizedGlyph {
 	/**
 	 * The source canvas the glyph was rasterized to.
 	 */
-	source: OffscreenCanvas;
+	source: OffscreenCanvas | HTMLCanvasElement;
 	/**
 	 * The bounding box of the glyph within {@link source}.
 	 */

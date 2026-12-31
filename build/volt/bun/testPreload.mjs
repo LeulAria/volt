@@ -16,7 +16,7 @@ import * as path from 'node:path';
 const root = path.resolve(import.meta.dirname, '..', '..', '..');
 const require = createRequire(path.join(root, 'build', 'package.json'));
 const { transformSync } = require('oxc-transform');
-const { inlineOxcRuntimeHelpers } = require(path.join(root, 'build', 'lib', 'tsb', 'transpiler.js'));
+const { inlineOxcRuntimeHelpers } = require(path.join(root, 'build', 'lib', 'tsb', 'transpiler.ts'));
 const srcRoot = path.join(root, 'src') + path.sep;
 
 plugin({

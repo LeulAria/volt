@@ -9,7 +9,7 @@
 // public-looking address its connector sends to the sink (name resolution is the same for a direct
 // client, so it is left out of both sides).
 //
-// Usage: npm run -s transpile-client-oxc && node scripts/volt-network-broker-bench.mjs [--json]
+// Usage: pnpm run -s transpile-client-oxc && node scripts/volt-network-broker-bench.mjs [--json]
 //   VOLT_BENCH_CONNECTS (default 400), VOLT_BENCH_MB (default 512)
 
 import { promises as fs } from 'node:fs';

@@ -102,6 +102,19 @@ interface IPendingClientCall {
 	readonly connectionId: number;
 }
 
+/** Results whose JSON their method already has (see {@link withResultJson}). */
+const resultJson = new WeakMap<object, string>();
+
+/**
+ * Marks a method's result as already serialized: `json` must be exactly `JSON.stringify(result)`.
+ * The return frame is then built around it instead of serializing the result again; a transcript
+ * returned by `session.open` was the largest single cost in the server while chats opened.
+ */
+export function withResultJson<T extends object>(result: T, json: string): T {
+	resultJson.set(result, json);
+	return result;
+}
+
 /** Compares token strings without leaking where they differ through timing. */
 export function tokensEqual(a: string, b: string): boolean {
 	let diff = a.length ^ b.length;
@@ -185,7 +198,14 @@ export class AgentServerProtocol extends Disposable {
 	 */
 	publishIfHeard(topic: AgentServerTopic, data: () => unknown): number | undefined {
 		const now = this.now();
-		if ([...this.clients.values()].some(client => hearsTopic(client.topics, topic))) {
+		let heard = false;
+		for (const client of this.clients.values()) {
+			if (hearsTopic(client.topics, topic)) {
+				heard = true;
+				break;
+			}
+		}
+		if (heard) {
 			this.heardAt.set(topic, now);
 		} else if (now - (this.heardAt.get(topic) ?? -Infinity) >= UNHEARD_GRACE_MS) {
 			this.droppedAfter.set(topic, this.log.seq);
@@ -390,6 +410,7 @@ export class AgentServerProtocol extends Disposable {
 
 	private async onCall(client: IClient, call: IAgentServerCall): Promise<void> {
 		let ret: IAgentServerReturn;
+		let json: string | undefined;
 		const method = typeof call.method === 'string' ? this.methods.get(call.method) : undefined;
 		if (!method) {
 			ret = { t: 'ret', id: call.id, ok: false, error: { code: 'NoMethod', message: `Unknown method ${String(call.method)}.` } };
@@ -397,12 +418,19 @@ export class AgentServerProtocol extends Disposable {
 			try {
 				const result = await method({ client: client.info }, ...(Array.isArray(call.params) ? call.params : []));
 				ret = { t: 'ret', id: call.id, ok: true, result };
+				json = result !== null && typeof result === 'object' ? resultJson.get(result) : undefined;
 			} catch (err) {
 				ret = { t: 'ret', id: call.id, ok: false, error: toAgentServerError(err) };
 			}
 		}
 		if (this.clients.get(client.info.connectionId) === client) {
-			this.sendText(client, JSON.stringify(ret));
+			if (json === undefined) {
+				this.sendText(client, JSON.stringify(ret));
+			} else {
+				// The frame without its result, then the result's JSON as its last key (where `ret` has it).
+				const head = JSON.stringify({ t: 'ret', id: call.id, ok: true });
+				this.sendText(client, `${head.slice(0, -1)},"result":${json}}`);
+			}
 		}
 	}
 

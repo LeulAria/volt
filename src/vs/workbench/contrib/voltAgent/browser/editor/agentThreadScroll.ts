@@ -36,7 +36,7 @@ export function stepTurnIndex(tops: readonly number[], landing: number, directio
 
 /** The OS asks for less motion, or Volt's `workbench.reduceMotion` is on. */
 export function prefersReducedMotion(element: HTMLElement): boolean {
-	return !!element.closest('.monaco-workbench.reduce-motion') || getWindow(element).matchMedia('(prefers-reduced-motion: reduce)').matches;
+	return !!element.closest('.monaco-workbench.monaco-reduce-motion') || getWindow(element).matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /**

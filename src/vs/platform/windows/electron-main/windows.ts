@@ -33,18 +33,18 @@ export interface IWindowsMainService {
 	readonly onDidMaximizeWindow: Event<ICodeWindow>;
 	readonly onDidUnmaximizeWindow: Event<ICodeWindow>;
 	readonly onDidChangeFullScreen: Event<{ window: ICodeWindow; fullscreen: boolean }>;
+	readonly onDidChangeAlwaysOnTop: Event<{ window: ICodeWindow; alwaysOnTop: boolean }>;
 	readonly onDidTriggerSystemContextMenu: Event<{ readonly window: ICodeWindow; readonly x: number; readonly y: number }>;
 	readonly onDidDestroyWindow: Event<ICodeWindow>;
 
 	open(openConfig: IOpenConfiguration): Promise<ICodeWindow[]>;
 	openEmptyWindow(openConfig: IOpenEmptyConfiguration, options?: IOpenEmptyWindowOptions): Promise<ICodeWindow[]>;
 	openExtensionDevelopmentHostWindow(extensionDevelopmentPath: string[], openConfig: IOpenConfiguration): Promise<ICodeWindow[]>;
-
 	openExistingWindow(window: ICodeWindow, openConfig: IOpenConfiguration): void;
 
-	sendToFocused(channel: string, ...args: any[]): void;
-	sendToOpeningWindow(channel: string, ...args: any[]): void;
-	sendToAll(channel: string, payload?: any, windowIdsToIgnore?: number[]): void;
+	sendToFocused(channel: string, ...args: unknown[]): void;
+	sendToOpeningWindow(channel: string, ...args: unknown[]): void;
+	sendToAll(channel: string, payload?: unknown, windowIdsToIgnore?: number[]): void;
 
 	getWindows(): ICodeWindow[];
 	getWindowCount(): number;
@@ -63,6 +63,13 @@ export interface IWindowsMainService {
 	 * the session currently shown in the given browser window, if any.
 	 */
 	getFrontWindowOf(browserWindowId: number): ICodeWindow | undefined;
+
+	/**
+	 * Restores the windows exactly as they are, for example minimized, when the
+	 * application starts the next time. Only applies if the application quits
+	 * without veto.
+	 */
+	restoreExactlyOnNextStartup(restore: boolean): void;
 }
 
 export interface IWindowsCountChangedEvent {
@@ -133,6 +140,48 @@ export interface IDefaultBrowserWindowOptionsOverrides {
 	forceNativeTitlebar?: boolean;
 	disableFullscreen?: boolean;
 	alwaysOnTop?: boolean;
+	frameless?: boolean;
+	transparent?: boolean;
+	noShadow?: boolean;
+	notResizable?: boolean;
+	noBackgroundThrottling?: boolean;
+	backgroundColor?: string;
+	panel?: boolean;
+	opacity?: number;
+}
+
+/**
+ * Whether windows must never be shown or focused: `--hidden-window` is
+ * only honored when running extension tests (`--extensionTestsPath`).
+ */
+export function isHiddenWindowMode(environmentMainService: IEnvironmentMainService): boolean {
+	return environmentMainService.args['hidden-window'] === true && !!environmentMainService.extensionTestsLocationURI;
+}
+
+/**
+ * Whether background throttling may be enabled at runtime: a hidden window
+ * is never visible, so throttling would apply to it permanently.
+ */
+export function isBackgroundThrottlingAllowed(environmentMainService: IEnvironmentMainService, allowed: boolean): boolean {
+	return allowed && !isHiddenWindowMode(environmentMainService);
+}
+
+/**
+ * The mode an auxiliary window is restored into. Fullscreen is restored as
+ * maximized because auxiliary windows do not support restoring fullscreen.
+ */
+export function getAuxiliaryWindowRestoreMode(mode: WindowMode | undefined): WindowMode {
+	return mode === WindowMode.Maximized || mode === WindowMode.Fullscreen ? WindowMode.Maximized : WindowMode.Normal;
+}
+
+/**
+ * The mode an auxiliary window is restored into when it is claimed. Prefer the
+ * mode requested at creation: `options.show` is also false for windows that are
+ * hidden with `--hidden-window`. Otherwise probe `options.show`, because
+ * maximized windows are never shown initially to reduce flicker.
+ */
+export function getClaimedAuxiliaryWindowMode(requestedMode: WindowMode | undefined, options: electron.BrowserWindowConstructorOptions): WindowMode {
+	return requestedMode ?? (options.show === false ? WindowMode.Maximized : WindowMode.Normal);
 }
 
 export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowState: IWindowState, overrides?: IDefaultBrowserWindowOptionsOverrides, webPreferences?: electron.WebPreferences): electron.BrowserWindowConstructorOptions & { experimentalDarkMode: boolean } {
@@ -155,7 +204,6 @@ export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowSt
 		height: windowState.height,
 		webPreferences: {
 			...webPreferences,
-			enableWebSQL: false,
 			spellcheck: false,
 			zoomFactor: zoomLevelToZoomFactor(windowState.zoomLevel ?? windowSettings?.zoomLevel),
 			autoplayPolicy: 'user-gesture-required',
@@ -187,8 +235,10 @@ export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowSt
 
 	if (isLinux) {
 		options.icon = join(environmentMainService.appRoot, 'resources/linux/code.png'); // always on Linux
-	} else if (isWindows && !environmentMainService.isBuilt) {
-		options.icon = join(environmentMainService.appRoot, 'resources/win32/code_150x150.png'); // only when running out of sources on Windows
+	} else if (isWindows) {
+		if (!environmentMainService.isBuilt) {
+			options.icon = join(environmentMainService.appRoot, 'resources/win32/code_150x150.png'); // only when running out of sources on Windows
+		}
 	}
 
 	if (isMacintosh) {
@@ -207,7 +257,7 @@ export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowSt
 
 	const useNativeTabs = isMacintosh && windowSettings?.nativeTabs === true;
 	if (useNativeTabs) {
-		options.tabbingIdentifier = productService.nameShort; // this opts in to sierra tabs
+		options.tabbingIdentifier = productService.nameShort; // this opts in to native macOS tabs
 	}
 
 	const hideNativeTitleBar = !hasNativeTitlebar(configurationService, overrides?.forceNativeTitlebar ? TitlebarStyle.NATIVE : undefined);
@@ -238,8 +288,61 @@ export function defaultBrowserWindowOptions(accessor: ServicesAccessor, windowSt
 		}
 	}
 
-	if (overrides?.alwaysOnTop) {
+	if (overrides?.alwaysOnTop ?? windowState.alwaysOnTop) {
 		options.alwaysOnTop = true;
+	}
+
+	if (overrides?.panel) {
+		options.fullscreenable = false;
+		if (isMacintosh) {
+			options.type = 'panel';
+		} else {
+			options.skipTaskbar = true;
+		}
+	}
+
+	if (typeof overrides?.opacity === 'number') {
+		options.opacity = overrides.opacity;
+	}
+
+	if (overrides?.frameless) {
+		options.frame = false;
+		options.titleBarStyle = undefined;
+		options.titleBarOverlay = undefined;
+		options.minWidth = 1;
+		options.minHeight = 1;
+	}
+
+	if (overrides?.backgroundColor) {
+		options.backgroundColor = overrides.backgroundColor;
+	}
+
+	if (overrides?.transparent) {
+		options.transparent = true;
+		options.backgroundColor = undefined!; // transparent requires no background color
+	}
+
+	if (overrides?.noShadow) {
+		options.hasShadow = false;
+	}
+
+	if (overrides?.notResizable) {
+		options.resizable = false;
+	}
+
+	if (overrides?.noBackgroundThrottling) {
+		options.webPreferences = {
+			...options.webPreferences,
+			backgroundThrottling: false,
+		};
+	}
+
+	if (isHiddenWindowMode(environmentMainService)) {
+		options.show = false;
+		options.webPreferences = {
+			...options.webPreferences,
+			backgroundThrottling: false, // a never shown window must keep timers, animation frames and page visibility like a visible one
+		};
 	}
 
 	return options;

@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { createBlobWorker } from '../../../../base/browser/webWorkerFactory.js';
+import { createBlobWorker } from '../../../../platform/webWorker/browser/webWorkerServiceImpl.js';
 import { RunOnceScheduler, timeout } from '../../../../base/common/async.js';
 import { VSBuffer } from '../../../../base/common/buffer.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';

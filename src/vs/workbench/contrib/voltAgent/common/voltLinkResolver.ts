@@ -64,6 +64,10 @@ export function resolveVoltLink(link: VoltLink, state: IVoltLinkState): VoltLink
 		case 'artifact':
 		case 'ticket':
 		case 'pr':
+		case 'note':
+		case 'automation':
+		case 'memory':
+		case 'skill':
 		case 'inbox':
 			return { kind: 'open' };
 	}

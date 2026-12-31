@@ -74,14 +74,17 @@ export class ContextMenuService extends Disposable implements IContextMenuServic
 			onHide: (didCancel) => {
 				delegate.onHide?.(didCancel);
 
+				ModifierKeyEmitter.getInstance().resetKeyStatus();
 				this._onDidHideContextMenu.fire();
 			}
 		};
-		if (!contextMenuPresenter?.(shown)) {
-			this.contextMenuHandler.showContextMenu(shown);
+		// Volt: the presenter (a phone's sheet) may show it instead
+		if (contextMenuPresenter?.(shown)) {
+			ModifierKeyEmitter.getInstance().resetKeyStatus();
+			this._onDidShowContextMenu.fire();
+		} else if (this.contextMenuHandler.showContextMenu(shown)) {
+			this._onDidShowContextMenu.fire();
 		}
-		ModifierKeyEmitter.getInstance().resetKeyStatus();
-		this._onDidShowContextMenu.fire();
 	}
 }
 

@@ -184,7 +184,7 @@
 }
 
 .volt-canvas-building-frame.newest {
-	animation: volt-canvas-arrive .55s cubic-bezier(.2, .8, .2, 1) both;
+	animation: volt-canvas-arrive .55s cubic-bezier(.2, .8, .2, 1) backwards;
 }
 
 .volt-canvas-building-screen {

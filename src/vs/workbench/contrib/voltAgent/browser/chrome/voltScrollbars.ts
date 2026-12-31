@@ -11,7 +11,7 @@
 // the first time the pointer is over it or it scrolls, dropped when it leaves the page.
 //
 // An element opts out by hiding its bar itself (`scrollbar-width: none`) or with
-// `--volt-scrollbar: none`.
+// `--volt-scrollbar: none`, and asks for a thinner bar with `--volt-scrollbar-size: 6px`.
 
 import '../media/voltScrollbars.css';
 import { $, addDisposableListener, getWindow, isHTMLElement, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
@@ -152,13 +152,16 @@ class OverlayScrollbar extends Disposable {
 			smoothScrollDuration: 0,
 			scheduleAtNextAnimationFrame: callback => scheduleAtNextAnimationFrame(targetWindow, callback),
 		}));
+		// A narrow panel may ask for a thinner bar (`--volt-scrollbar-size`), read once when the bar is made.
+		const asked = parseFloat(targetWindow.getComputedStyle(element).getPropertyValue('--volt-scrollbar-size'));
+		const size = asked > 0 && asked <= SCROLLBAR_SIZE ? asked : SCROLLBAR_SIZE;
 		// The widget wraps a content node; the real content stays where its component put it.
 		this.widget = this._register(new SmoothScrollableElement($('.volt-overlay-scrollbar-content'), {
 			className: 'volt-overlay-scrollbar',
 			vertical: axes.y ? ScrollbarVisibility.Auto : ScrollbarVisibility.Hidden,
 			horizontal: axes.x ? ScrollbarVisibility.Auto : ScrollbarVisibility.Hidden,
-			verticalScrollbarSize: SCROLLBAR_SIZE,
-			horizontalScrollbarSize: SCROLLBAR_SIZE,
+			verticalScrollbarSize: size,
+			horizontalScrollbarSize: size,
 			useShadows: false,
 			// The element scrolls itself: wheel, touch and keys stay the browser's.
 			handleMouseWheel: false,

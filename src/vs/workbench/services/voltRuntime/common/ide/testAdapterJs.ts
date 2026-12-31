@@ -268,19 +268,47 @@ export const jestAdapter: ITestAdapter = {
 	debug: (selection, options) => nodeTerminalDebug({ command: (items, opts) => { const command = jestAdapter.command(items, opts); return { ...command, command: `${command.command} --runInBand` }; } })(selection, options),
 };
 
+/**
+ * A package script that runs mocha through its own entry file, which loads the test files itself
+ * (`mocha test/unit/node/index.ts --delay --ui=tdd --exit`, VS Code's layout): the entry and its
+ * flags. Such an entry takes the files to run with `--run <file>`; mocha given the test file
+ * directly could not load it (it imports compiled modules the entry sets up).
+ */
+export function mochaEntry(packageJson: string | undefined): { readonly entry: string; readonly flags: string } | undefined {
+	const scripts = parseJson<IPackageJson>(packageJson)?.scripts ?? {};
+	for (const script of Object.values(scripts)) {
+		const match = /\bmocha\s+((?:\.\/)?[\w@./-]+\.[cm]?[jt]s)\b([^&|;\n]*)/.exec(script);
+		if (match && /(?:^|\s)--delay\b/.test(match[2])) {
+			return { entry: match[1], flags: match[2].trim().split(/\s+/).filter(flag => flag && !/^--reporter\b/.test(flag)).join(' ') };
+		}
+	}
+	return undefined;
+}
+
 export const mochaAdapter: ITestAdapter = {
 	...jsBase,
 	id: 'mocha',
 	label: 'Mocha',
 	coverage: false,
 	markers: [...PACKAGE_MARKERS, '.mocharc.js', '.mocharc.cjs', '.mocharc.mjs', '.mocharc.json', '.mocharc.jsonc', '.mocharc.yml', '.mocharc.yaml'],
-	detect: folder => isMocha(folder) ? { data: jsData(folder) } : undefined,
+	detect: folder => {
+		if (!isMocha(folder)) {
+			return undefined;
+		}
+		const entry = mochaEntry(folder.files.get('package.json'));
+		return { data: { ...jsData(folder), ...(entry ? { entry: entry.entry, entryFlags: entry.flags } : {}) } };
+	},
 	runtimes: bin('mocha'),
 	command(selection, options) {
 		const q = (value: string) => shellQuote(value, options.windows);
 		const { files, named, allNamed } = splitSelection(selection);
+		const entry = options.data?.entry;
+		// Through the package's entry: it loads the files named with --run (all of them without one).
+		const targets = entry
+			? [q(entry), ...(options.data?.entryFlags ? options.data.entryFlags.split(' ') : []), ...files.flatMap(file => ['--run', q(file)])]
+			: files.map(q);
 		return {
-			command: [...runner(options, ['npx', '--no-install', 'mocha']), '--reporter', 'json', '--reporter-option', `output=${q(options.reportFile)}`, ...files.map(q), ...(allNamed ? ['--grep', q(jsNamePattern(named))] : [])].join(' '),
+			command: [...runner(options, ['npx', '--no-install', 'mocha']), ...(entry ? targets : []), '--reporter', 'json', '--reporter-option', `output=${q(options.reportFile)}`, ...(entry ? [] : targets), ...(allNamed ? ['--grep', q(jsNamePattern(named))] : [])].join(' '),
 			report: { kind: 'file', path: options.reportFile },
 			format: 'mocha-json',
 		};

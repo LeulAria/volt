@@ -23,6 +23,9 @@ import { IVoltFeatureModuleService } from '../../../voltCustomize/browser/voltFe
 import { createVoltFeatureModuleEditorSerializer, VoltFeatureModuleService } from '../../../voltCustomize/browser/voltFeatureModuleService.js';
 import { VOLT_FEATURE_MODULES } from '../../../voltCustomize/browser/voltFeatureModuleTable.js';
 import { GIT_GRAPH_ASK_AGENT_COMMAND_ID, GIT_GRAPH_FEATURE_ID, GIT_GRAPH_FILE_HISTORY_COMMAND_ID, GIT_GRAPH_INPUT_TYPE_ID, GIT_GRAPH_REVEAL_COMMIT_COMMAND_ID, OPEN_GIT_GRAPH_COMMAND_ID, OPEN_GIT_GRAPH_IN_TOOLS_COMMAND_ID } from '../../common/voltGitGraph.js';
+// The module's files, and the core ones they use, register icons, colors and commands once per window when
+// imported: import them with this file, so that is not counted as what the suite registers.
+import '../../browser/voltGitGraph.module.js';
 import { checkGitGraph, gitCommandCapability } from '../../browser/gitGraphAccess.js';
 import { GitGraphEditorInput } from '../../browser/gitGraphInput.js';
 
@@ -65,8 +68,6 @@ class FakePlugins {
 suite('Volt Git Graph module', () => {
 
 	const entry = VOLT_FEATURE_MODULES.find(candidate => candidate.feature === GIT_GRAPH_FEATURE_ID)!;
-	// The first import evaluates the editor's own imports (their singletons aren't the module's to dispose).
-	suiteSetup(() => entry.load());
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 
 	function setup() {

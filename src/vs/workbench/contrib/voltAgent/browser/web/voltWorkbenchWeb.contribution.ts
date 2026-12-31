@@ -81,6 +81,7 @@ import { RemoteAgentRuntimeService } from '../../../../services/voltAgentServer/
 import { RemoteVoltHostToolService } from '../../../../services/voltAgentServer/common/remoteVoltHostToolService.js';
 import { IVoltChannelsService } from '../../../../../platform/voltChannels/common/voltChannelsService.js';
 import { RemoteVoltChannelsService } from '../../../../services/voltAgentServer/common/remoteVoltChannelsService.js';
+import { IVoltMissionControlService, RemoteVoltMissionControlService } from '../../../../services/voltAgentServer/common/voltMissionControlService.js';
 import { RemoteVoltRelayService } from '../../../../services/voltAgentServer/common/remoteVoltRelayService.js';
 import { RemoteVoltProjectSpacesService } from '../../../../services/voltAgentServer/common/remoteVoltProjectSpacesService.js';
 import { IVoltProjectSpacesService } from '../../../../services/voltRuntime/common/projectSpaces.js';
@@ -118,6 +119,7 @@ import { IVoltCanvasService, VoltCanvasService } from '../visuals/canvas/canvasS
 import '../pullRequests/agentPullRequests.contribution.js';
 import '../tickets/agentTickets.contribution.js';
 import '../channels/channels.contribution.js';
+import '../tickets/agentTicketsForAgents.js';
 import '../links/voltLinks.contribution.js';
 import '../fleet/agentFleet.contribution.js';
 import '../trajectory/agentTrajectory.contribution.js';
@@ -132,11 +134,10 @@ import '../devices/agentDevices.contribution.js';
 import '../externalMcp/externalMcpWindow.contribution.js';
 // What a window does beside its chats, as on the desktop: what the user has open for the agents (the
 // <volt_workspace> block and workspace_status), importing cookies into the in-app browser, the saved Claude
-// accounts' switch notice and on/off, and the "Unsigned helpers" notice of a build from sources.
+// accounts' switch notice and on/off.
 import '../workspace/agentWorkspaceContext.js';
 import '../preview/browserCookieImport.js';
 import '../../../../services/voltRuntime/browser/voltAccountsWindow.contribution.js';
-import '../devices/voltUnsignedHelpersBadge.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {
@@ -214,6 +215,7 @@ registerSingleton(IVoltArtifactStore, RemoteVoltArtifactStore, InstantiationType
 // The relay lives with the agents (webhook automations run with no window open), as on the desktop with the agent server on.
 registerSingleton(IVoltRelayService, RemoteVoltRelayService, InstantiationType.Delayed);
 registerSingleton(IVoltChannelsService, RemoteVoltChannelsService, InstantiationType.Delayed);
+registerSingleton(IVoltMissionControlService, RemoteVoltMissionControlService, InstantiationType.Delayed);
 setAgentSessionControlFactory((input, instantiationService) => instantiationService.createInstance(RemoteAgentSessionControl, input));
 
 //#endregion

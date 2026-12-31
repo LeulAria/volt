@@ -95,6 +95,7 @@ export class MainThreadWindow implements MainThreadWindowShape {
 			fromExtension: true,
 			// The user just confirmed this exact link: no second prompt for the same thing.
 			skipValidation: decision.kind === 'confirm' ? true : undefined,
+			openToSide: options.openToSide,
 		});
 	}
 

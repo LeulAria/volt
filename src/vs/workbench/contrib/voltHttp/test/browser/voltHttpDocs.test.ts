@@ -11,6 +11,7 @@ import { isMacintosh } from '../../../../../base/common/platform.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { TestInstantiationService } from '../../../../../platform/instantiation/test/common/instantiationServiceMock.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
+import { IUserInteractionService, MockUserInteractionService } from '../../../../../platform/userInteraction/browser/userInteractionService.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { workbenchInstantiationService } from '../../../../test/browser/workbenchTestServices.js';
@@ -82,6 +83,7 @@ suite('Volt HTTP client: Docs editor', () => {
 
 	setup(() => {
 		instantiationService = workbenchInstantiationService(undefined, disposables);
+		instantiationService.stub(IUserInteractionService, new MockUserInteractionService(false));
 		// No chat is in front, so the model is the runtime's own.
 		instantiationService.stub(IAgentOrchestratorService, { getThread: () => undefined, onDidChange: BaseEvent.None } as unknown as IAgentOrchestratorService);
 		instantiationService.stub(IAgentRuntimeService, fakeRuntime('model', ['Lists ', 'the **orders**.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |']));

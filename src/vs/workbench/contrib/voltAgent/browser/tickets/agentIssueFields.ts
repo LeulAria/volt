@@ -23,6 +23,7 @@ import {
 	VOLT_TRACKER_CAPABILITIES, VOLT_TRACKER_SHAPES, VoltTrackerGroupingKind,
 } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { personAvatar } from './agentIssuePeople.js';
 import { changeIssues } from './agentIssueChangeNotice.js';
 import { ticketStateIcon } from './agentTicketActions.js';
 import { OPEN_TICKET_PAGE_COMMAND_ID } from './agentTicketPageInput.js';
@@ -295,9 +296,13 @@ export class AgentIssueFields extends Disposable {
 					if (!issue.assigneeUsers.length) {
 						return muted(value, localize('voltIssueFields.unassigned', "Unassigned"));
 					}
-					const names = issue.assigneeUsers.map(user => user.name).join(', ');
-					append(value, $('span')).textContent = names;
-					return names;
+					// Each person with their face before their name, as the picker shows them.
+					for (const user of issue.assigneeUsers) {
+						const person = append(value, $('span.volt-issue-field-person'));
+						person.appendChild(personAvatar(user, ref));
+						append(person, $('span')).textContent = user.name;
+					}
+					return issue.assigneeUsers.map(user => user.name).join(', ');
 				},
 				edit: editable && connection && containerId ? anchor => this.pickAssignees(anchor, ref, connection, containerId, many) : undefined,
 			});
@@ -538,7 +543,7 @@ export class AgentIssueFields extends Disposable {
 			const top: IVoltMenuItem<Pick>[] = [];
 			if (me) {
 				top.push({
-					id: 'me', label: localize('voltIssueFields.assignMe', "Assign to me"), icon: Codicon.account, alwaysShow: false,
+					id: 'me', label: localize('voltIssueFields.assignMe', "Assign to me"), icon: () => personAvatar(me, ref), alwaysShow: false,
 					checked: many ? chosen.has(me.id) : undefined, keepOpen: many, data: () => toggle(me),
 				});
 			}
@@ -561,6 +566,7 @@ export class AgentIssueFields extends Disposable {
 						label: user.name,
 						detail: user.login && user.login !== user.name ? user.login : undefined,
 						keywords: user.login,
+						icon: () => personAvatar(user, ref),
 						checked: chosen.has(user.id),
 						keepOpen: many,
 						data: () => toggle(user),

@@ -7,8 +7,8 @@ import './media/agentAutomationsCalendar.css';
 import { $, addDisposableListener, append, clearNode, disposableWindowInterval, getActiveDocument, getWindow } from '../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
+import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { Codicon } from '../../../../base/common/codicons.js';
-import { ThemeIcon } from '../../../../base/common/themables.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { ScrollbarVisibility } from '../../../../base/common/scrollable.js';
 import { URI } from '../../../../base/common/uri.js';
@@ -24,6 +24,8 @@ import {
 import { daySlots, ICalendarDaySlots, ICalendarRepeat, ICalendarRun, ICalendarSlot, isFrequentSchedule, isRoutineSchedule, packColumns, runPullRequest, runsBetween, triggerSlotsOnDay } from '../../../services/voltRuntime/common/automations/automationCalendar.js';
 import { AUTOMATION_TEMPLATES } from '../../../services/voltRuntime/common/automations/automationTemplates.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
+import { voltButtonClasses } from '../../voltAgent/browser/chrome/voltButton.js';
+import { formatScheduleWhen } from '../../voltAgent/browser/automations/automationFormat.js';
 import { OPEN_AGENT_COMMAND_ID } from '../../voltAgent/browser/editor/agentEditorInput.js';
 import { addDays, addMonths, calendarWeeks, combineDayAndTime, dateTimeFormat, minutesOfDay, startOfDay, startOfMonth } from '../../voltAgent/browser/ui/dateTime/voltDateTime.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../../voltAgent/browser/ui/menu/voltMenu.js';
@@ -69,6 +71,8 @@ const hiddenIds = new Set<string>();
 type Tone = 'ok' | 'fail' | 'run' | 'stop' | 'skip' | 'plan';
 
 interface ICalendarItem {
+	/** Its automation: the hover card adds the schedule, next run and last result, and Run Now. */
+	readonly automationId?: string;
 	readonly title: string;
 	readonly lines: readonly string[];
 	readonly tone: Tone;
@@ -84,10 +88,25 @@ function pad(value: number): string {
 	return String(value).padStart(2, '0');
 }
 
-/** "09:30": the calendar keeps a 24-hour clock, like the schedule chips. */
-function clock(at: number): string {
+/** "09:30": a schedule's stored time of day. */
+function timeOfDay(at: number): string {
 	const date = new Date(at);
 	return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** "9:30 AM": times on the calendar read on a 12-hour clock, like the schedule chips. */
+function clock(at: number): string {
+	return dateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true }).format(at);
+}
+
+/** "9 AM": an hour line's label. */
+function hourLabel(hour: number): string {
+	return dateTimeFormat(undefined, { hour: 'numeric', hour12: true }).format(combineDayAndTime(startOfDay(Date.now()), (hour % 24) * 60));
+}
+
+/** "2:30 PM" for minutes after midnight. */
+function minuteLabel(minutes: number): string {
+	return clock(combineDayAndTime(startOfDay(Date.now()), minutes));
 }
 
 function ordinal(day: number): string {
@@ -136,7 +155,7 @@ function expectedDuration(automation: IAutomation): number {
 /** A template's schedule moved to the picked time (its kind kept: weekly stays weekly, on the picked day). */
 function adaptSchedule(spec: AutomationSchedule | undefined, at: number): AutomationSchedule {
 	const date = new Date(at);
-	const time = clock(at);
+	const time = timeOfDay(at);
 	switch (spec?.type) {
 		case 'weekly': return { type: 'weekly', weekdays: [date.getDay()], time };
 		case 'hourly': return { type: 'hourly', minute: date.getMinutes() };
@@ -213,14 +232,6 @@ function repeatIcon(): SVGSVGElement {
 	return lineIcon([['path', 'm17 2 4 4-4 4'], ['path', 'M3 11v-1a4 4 0 0 1 4-4h14'], ['path', 'm7 22-4-4 4-4'], ['path', 'M21 13v1a4 4 0 0 1-4 4H3']], 12, 1.6);
 }
 
-/** The small mark at a week block's corner: how the run went. */
-const STATE_GLYPHS: Readonly<Partial<Record<Tone, ThemeIcon>>> = {
-	ok: Codicon.check,
-	fail: Codicon.close,
-	run: Codicon.circleFilled,
-	stop: Codicon.debugStop,
-};
-
 function isWeekend(day: number): boolean {
 	const weekday = new Date(day).getDay();
 	return weekday === 0 || weekday === 6;
@@ -267,6 +278,10 @@ export class AutomationCalendarView extends Disposable {
 	private lastWheelZoom = 0;
 	private readonly menu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private items: ICalendarItem[] = [];
+	/** The block the hover card is about, and the card's buttons. */
+	private tipFor: HTMLElement | undefined;
+	private readonly tipStore = this._register(new DisposableStore());
+	private readonly tipHide = this._register(new RunOnceScheduler(() => this.hideTip(), 180));
 	private tick: (() => void) | undefined;
 
 	constructor(
@@ -287,11 +302,14 @@ export class AutomationCalendarView extends Disposable {
 		this.toolbar = append(this.root, $('.volt-auto-cal-toolbar'));
 		this.body = append(this.root, $('.volt-auto-cal-body'));
 		this.tip = append(this.root, $('.volt-auto-cal-tip'));
-		this.tip.setAttribute('aria-hidden', 'true');
+		this.tip.setAttribute('role', 'tooltip');
 
 		this._register(addDisposableListener(this.root, 'mouseover', e => this.onHover(e)));
 		this._register(addDisposableListener(this.root, 'mouseleave', () => this.hideTip()));
 		this._register(addDisposableListener(this.root, 'click', e => {
+			if (this.tip.contains(e.target as Node)) {
+				return;
+			}
 			const item = this.itemAt(e.target);
 			if (item?.open) {
 				e.stopPropagation();
@@ -495,25 +513,103 @@ export class AutomationCalendarView extends Disposable {
 		return element && this.root.contains(element) ? this.items[Number(element.dataset.i)] : undefined;
 	}
 
+	/**
+	 * The hover card: what the block is (its status or plan, when), then the automation's schedule,
+	 * next run and last result, and Open and Run Now. It stays while the pointer crosses to it, so
+	 * its buttons can be pressed.
+	 */
 	private onHover(e: MouseEvent): void {
-		const element = (e.target as HTMLElement | null)?.closest?.<HTMLElement>('[data-i]');
-		const item = element ? this.items[Number(element.dataset.i)] : undefined;
-		if (!element || !item) {
-			this.hideTip();
+		const target = e.target as HTMLElement | null;
+		if (target && this.tip.contains(target)) {
+			this.tipHide.cancel();
 			return;
 		}
+		const element = target?.closest?.<HTMLElement>('[data-i]');
+		const item = element ? this.items[Number(element.dataset.i)] : undefined;
+		if (!element || !item) {
+			if (this.tipFor) {
+				this.tipHide.schedule();
+			}
+			return;
+		}
+		this.tipHide.cancel();
+		if (this.tipFor === element && this.tip.classList.contains('visible')) {
+			return;
+		}
+		this.tipFor = element;
+		this.tipStore.clear();
 		clearNode(this.tip);
 		this.tip.className = `volt-auto-cal-tip visible ${item.tone}`;
-		const head = append(this.tip, $('.head'));
-		append(head, $('span.mark'));
-		append(head, $('span.name')).textContent = item.title;
-		for (const line of item.lines) {
-			if (line) {
-				append(this.tip, $('.line')).textContent = line;
-			}
+		const automation = item.automationId ? this.automations.get(item.automationId) : undefined;
+		if (automation) {
+			this.paint(this.tip, automation.id);
 		}
+		const head = append(this.tip, $('.head'));
+		append(head, $('span.dot'));
+		append(head, $('span.name')).textContent = item.title;
+		const [first, ...rest] = item.lines.filter(Boolean);
+		if (first) {
+			const status = append(this.tip, $('.status'));
+			append(status, $('span.mark'));
+			append(status, $('span.text')).textContent = first;
+		}
+		for (const line of rest) {
+			append(this.tip, $('.line')).textContent = line;
+		}
+		if (automation) {
+			const now = Date.now();
+			const facts = append(this.tip, $('dl.facts'));
+			const fact = (label: string, value: string, className = '') => {
+				append(facts, $('dt')).textContent = label;
+				const cell = append(facts, $(`dd${className}`));
+				cell.textContent = value;
+				return cell;
+			};
+			const schedules = automation.triggers.map(describeTrigger).filter(Boolean);
+			fact(localize('voltAutomations.cal.tipSchedule', "Schedule"), schedules.length ? schedules.join(', ') : localize('voltAutomations.cal.tipManual', "Run Now only"));
+			const next = Object.values(automation.nextRuns).filter(at => at > now).sort((a, b) => a - b)[0];
+			fact(localize('voltAutomations.cal.tipNext', "Next run"), !automation.enabled
+				? localize('voltAutomations.cal.tipInactive', "Inactive")
+				: next !== undefined ? formatScheduleWhen(next, now) : localize('voltAutomations.cal.tipNone', "None planned"));
+			const last = [...automation.runs].filter(run => run.status !== 'queued').sort((a, b) => (b.startedAt ?? b.at) - (a.startedAt ?? a.at))[0];
+			const lastCell = fact(localize('voltAutomations.cal.tipLast', "Last result"), last
+				? `${statusLabel(last)} · ${dateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(last.startedAt ?? last.at)}, ${clock(last.startedAt ?? last.at)}`
+				: localize('voltAutomations.cal.tipNever', "Not run yet"), last ? `.${toneOf(last)}` : '');
+			lastCell.classList.add('result');
+		}
+		const actions = append(this.tip, $('.actions'));
 		if (item.open) {
-			append(this.tip, $('.hint')).textContent = localize('voltAutomations.cal.clickToOpen', "Click to open");
+			const open = item.open;
+			const button = append(actions, $('button', { type: 'button' })) as HTMLButtonElement;
+			button.classList.add(...voltButtonClasses('outline'));
+			button.appendChild(renderIcon(Codicon.linkExternal));
+			append(button, $('span')).textContent = localize('voltAutomations.cal.tipOpen', "Open");
+			this.tipStore.add(addDisposableListener(button, 'click', event => {
+				event.stopPropagation();
+				this.hideTip();
+				open();
+			}));
+		}
+		if (automation) {
+			const id = automation.id;
+			const button = append(actions, $('button', { type: 'button' })) as HTMLButtonElement;
+			button.classList.add(...voltButtonClasses('outline'));
+			button.appendChild(renderIcon(Codicon.play));
+			append(button, $('span')).textContent = localize('voltAutomations.cal.tipRunNow', "Run Now");
+			button.disabled = automation.runs.some(isActiveRun);
+			this.tipStore.add(addDisposableListener(button, 'click', event => {
+				event.stopPropagation();
+				this.hideTip();
+				void this.automations.runNow(id).then(runs => {
+					const failed = runs.filter(run => run.status === 'failed');
+					if (failed.length && failed.length === runs.length) {
+						this.notifications.error(localize('voltAutomations.cal.runFailed', "The run did not start: {0}", failed[0].error ?? ''));
+					}
+				});
+			}));
+		}
+		if (!actions.childElementCount) {
+			actions.remove();
 		}
 		const box = element.getBoundingClientRect();
 		const host = this.root.getBoundingClientRect();
@@ -521,14 +617,17 @@ export class AutomationCalendarView extends Disposable {
 		const height = this.tip.offsetHeight;
 		let left = box.left - host.left + box.width / 2 - width / 2;
 		left = Math.max(8, Math.min(host.width - width - 8, left));
-		let top = box.top - host.top - height - 8;
+		let top = box.top - host.top - height - 6;
 		if (top < 4) {
-			top = box.bottom - host.top + 8;
+			top = box.bottom - host.top + 6;
 		}
 		this.tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 	}
 
 	private hideTip(): void {
+		this.tipHide.cancel();
+		this.tipFor = undefined;
+		this.tipStore.clear();
 		this.tip.classList.remove('visible');
 	}
 
@@ -560,6 +659,7 @@ export class AutomationCalendarView extends Disposable {
 		const when = `${dateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric' }).format(run.at)} · ${clock(entry.startedAt)}${run.finishedAt ? `\u2013${clock(run.finishedAt)}` : ''}`;
 		const pr = runPullRequest(run);
 		return {
+			automationId: automation.id,
 			title: automation.name,
 			tone: toneOf(run),
 			lines: [
@@ -580,6 +680,7 @@ export class AutomationCalendarView extends Disposable {
 	private slotItem(automation: IAutomation, slot: ICalendarSlot): ICalendarItem {
 		const trigger = automation.triggers.find(entry => entry.id === slot.triggerId);
 		return {
+			automationId: automation.id,
 			title: automation.name,
 			tone: 'plan',
 			lines: [
@@ -587,13 +688,14 @@ export class AutomationCalendarView extends Disposable {
 				trigger ? describeTrigger(trigger) : '',
 				automation.enabled ? '' : localize('voltAutomations.cal.inactiveNote', "Inactive: switch it on to run"),
 			],
-			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'settings' }),
+			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'runs' }),
 		};
 	}
 
 	private repeatItem(automation: IAutomation, repeat: ICalendarRepeat): ICalendarItem {
 		const trigger = automation.triggers.find(entry => entry.id === repeat.triggerId);
 		return {
+			automationId: automation.id,
 			title: automation.name,
 			tone: 'plan',
 			lines: [
@@ -601,7 +703,7 @@ export class AutomationCalendarView extends Disposable {
 				localize('voltAutomations.cal.repeatCount', "{0} more runs on this day, from {1}", repeat.count, clock(repeat.first)),
 				automation.enabled ? '' : localize('voltAutomations.cal.inactiveNote', "Inactive: switch it on to run"),
 			],
-			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'settings' }),
+			open: () => this.options.host.navigate({ page: 'detail', id: automation.id, tab: 'runs' }),
 		};
 	}
 
@@ -824,7 +926,7 @@ export class AutomationCalendarView extends Disposable {
 		for (let hour = 0; hour <= 24; hour += every) {
 			const label = append(axis, $('span.hour'));
 			const left = DAY_PAD + hour * hourWidth;
-			label.textContent = `${pad(hour % 24)}:00`;
+			label.textContent = hourLabel(hour);
 			label.style.left = `${left}px`;
 			label.classList.toggle('first', hour === 0);
 			label.classList.toggle('last', hour === 24);
@@ -911,7 +1013,7 @@ export class AutomationCalendarView extends Disposable {
 			const minutes = timeAt(e.clientX);
 			ghostAt = combineDayAndTime(day, minutes);
 			ghost.style.transform = `translateX(${DAY_PAD + minutes / 60 * hourWidth}px)`;
-			ghostLabel.textContent = `+ ${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+			ghostLabel.textContent = `+ ${minuteLabel(minutes)}`;
 		}));
 		this.renderStore.add(addDisposableListener(lanes, 'mouseleave', () => {
 			if (!this.root.classList.contains('picking')) {
@@ -1197,6 +1299,7 @@ export class AutomationCalendarView extends Disposable {
 					const entry = row.days[index];
 					const done = entry.ok + entry.fail;
 					const segment = this.item(append(pill, $('.seg')), {
+						automationId: row.automation.id,
 						title: `${row.automation.name} · ${dayLabel.format(days[index])}`,
 						tone: entry.fail ? 'fail' : entry.repeat ? 'plan' : 'ok',
 						lines: [
@@ -1237,8 +1340,9 @@ export class AutomationCalendarView extends Disposable {
 		inner.style.setProperty('--volt-auto-cal-hour', `${WEEK_HOUR_HEIGHT}px`);
 		const gutter = append(inner, $('.gutter'));
 		for (let hour = 1; hour < 24; hour++) {
-			const label = append(gutter, $('span'));
-			label.textContent = `${pad(hour)}:00`;
+			const label = append(gutter, $('span.hour'));
+			label.textContent = hourLabel(hour);
+			label.dataset.hour = String(hour);
 			label.style.top = `${hour * WEEK_HOUR_HEIGHT}px`;
 		}
 		const ghost = append(inner, $('.wk-ghost'));
@@ -1278,13 +1382,12 @@ export class AutomationCalendarView extends Disposable {
 				element.style.left = `calc(${lane / lanes * 100}% + ${lane ? 1 : 3}px)`;
 				element.style.width = `calc(${span / lanes * 100}% - ${lane ? 3 : 5}px)`;
 				element.classList.toggle('tall', height >= 38);
+				// One line: a dot for how it went (a ring while planned), the time, then the name, cut last.
+				append(element, $('span.dot'));
 				const text = append(element, $('span.text'));
-				append(text, $('span.name')).textContent = block.automation.name;
 				append(text, $('span.time')).textContent = block.time;
-				const glyph = STATE_GLYPHS[block.tone];
-				if (glyph) {
-					append(element, $('span.state')).appendChild(renderIcon(glyph));
-				}
+				append(text, $('span.name')).textContent = block.automation.name;
+				element.setAttribute('aria-label', `${block.time} ${block.automation.name}`);
 			});
 		});
 
@@ -1304,7 +1407,7 @@ export class AutomationCalendarView extends Disposable {
 			ghost.style.width = `${column.offsetWidth - 6}px`;
 			ghost.style.top = `${minutes * minuteHeight + 1}px`;
 			ghost.style.height = `${SNAP_WEEK * minuteHeight - 2}px`;
-			ghost.textContent = `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+			ghost.textContent = minuteLabel(minutes);
 		};
 		this.renderStore.add(addDisposableListener(inner, 'mousemove', e => {
 			if (!this.root.classList.contains('picking')) {
@@ -1329,7 +1432,18 @@ export class AutomationCalendarView extends Disposable {
 		const todayIndex = days.indexOf(today);
 		if (todayIndex >= 0) {
 			const line = append(inner.querySelectorAll<HTMLElement>('.wk-col')[todayIndex], $('.wk-now'));
-			const move = (at: number) => line.style.top = `${minutesOfDay(at) * minuteHeight}px`;
+			// The time itself in the gutter, on the line, where the hour labels are.
+			const nowLabel = append(gutter, $('span.now'));
+			const move = (at: number) => {
+				const top = `${minutesOfDay(at) * minuteHeight}px`;
+				line.style.top = top;
+				nowLabel.style.top = top;
+				nowLabel.textContent = clock(at);
+				// An hour label under the clock steps aside.
+				for (const label of gutter.querySelectorAll<HTMLElement>('span.hour')) {
+					label.classList.toggle('covered', Math.abs(Number(label.dataset.hour) * 60 - minutesOfDay(at)) < 20);
+				}
+			};
 			move(now);
 			this.keepTime(move);
 		} else {
@@ -1528,14 +1642,15 @@ export class AutomationCalendarView extends Disposable {
 		this.hideTip();
 
 		const date = new Date(at);
-		const time = clock(at);
+		const time = timeOfDay(at);
+		const shown = clock(at);
 		const choices: { readonly id: string; readonly label: string; readonly schedule: AutomationSchedule }[] = [
-			{ id: 'daily', label: localize('voltAutomations.cal.everyDayAt', "Every day at {0}", time), schedule: { type: 'daily', time } },
-			{ id: 'weekly', label: localize('voltAutomations.cal.everyWeekdayAt', "Every {0} at {1}", weekdayName(date.getDay()), time), schedule: { type: 'weekly', weekdays: [date.getDay()], time } },
-			{ id: 'weekdays', label: localize('voltAutomations.cal.weekdaysAt', "Weekdays at {0}", time), schedule: { type: 'weekly', weekdays: [1, 2, 3, 4, 5], time } },
+			{ id: 'daily', label: localize('voltAutomations.cal.everyDayAt', "Every day at {0}", shown), schedule: { type: 'daily', time } },
+			{ id: 'weekly', label: localize('voltAutomations.cal.everyWeekdayAt', "Every {0} at {1}", weekdayName(date.getDay()), shown), schedule: { type: 'weekly', weekdays: [date.getDay()], time } },
+			{ id: 'weekdays', label: localize('voltAutomations.cal.weekdaysAt', "Weekdays at {0}", shown), schedule: { type: 'weekly', weekdays: [1, 2, 3, 4, 5], time } },
 			{ id: 'hourly', label: localize('voltAutomations.cal.hourlyAt', "Every hour at :{0}", pad(date.getMinutes())), schedule: { type: 'hourly', minute: date.getMinutes() } },
 			{ id: 'minutes', label: localize('voltAutomations.cal.every15', "Every 15 minutes"), schedule: { type: 'interval', everyMs: 15 * 60_000 } },
-			{ id: 'monthly', label: localize('voltAutomations.cal.monthlyAt', "Monthly on the {0} at {1}", ordinal(date.getDate()), time), schedule: { type: 'cron', expr: `${date.getMinutes()} ${date.getHours()} ${date.getDate()} * *` } },
+			{ id: 'monthly', label: localize('voltAutomations.cal.monthlyAt', "Monthly on the {0} at {1}", ordinal(date.getDate()), shown), schedule: { type: 'cron', expr: `${date.getMinutes()} ${date.getHours()} ${date.getDate()} * *` } },
 		];
 		const addItems = (automation: IAutomation): IVoltMenuItem<CreatePick>[] => choices.slice(0, 4).map(choice => ({
 			id: `add:${automation.id}:${choice.id}`,
@@ -1620,7 +1735,7 @@ export class AutomationCalendarView extends Disposable {
 				this.options.host.navigate({ page: 'detail', tab: 'settings', seed: { schedule: pick.schedule, ...(pick.templateId ? { templateId: pick.templateId } : {}) } });
 				return;
 			case 'open':
-				this.options.host.navigate({ page: 'detail', id: pick.automationId, tab: 'settings' });
+				this.options.host.navigate({ page: 'detail', id: pick.automationId, tab: 'runs' });
 				return;
 			case 'add': {
 				const automation = this.automations.get(pick.automationId);

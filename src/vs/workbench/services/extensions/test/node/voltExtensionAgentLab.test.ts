@@ -30,7 +30,7 @@ suite('Volt extension example: Agent Lab (EXT-LAB)', function () {
 	const root = join(FileAccess.asFileUri('').fsPath, '..');
 	const example = join(root, 'docs', 'volt', 'examples', 'volt-agent-lab');
 	const manifest = JSON.parse(readFileSync(join(example, 'package.json'), 'utf8'));
-	const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc');
+	const tsc = join(root, 'node_modules', 'typescript', 'bin', 'tsc6');
 	const outDirs: string[] = [];
 
 	suiteTeardown(() => outDirs.forEach(dir => rmSync(dir, { recursive: true, force: true })));

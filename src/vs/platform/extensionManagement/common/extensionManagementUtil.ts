@@ -4,7 +4,9 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { compareIgnoreCase } from '../../../base/common/strings.js';
-import { IExtensionIdentifier, IGalleryExtension, ILocalExtension, MaliciousExtensionInfo, getTargetPlatform } from './extensionManagement.js';
+import * as nls from '../../../nls.js';
+import { IMarkdownString, MarkdownString } from '../../../base/common/htmlContent.js';
+import { IExtensionIdentifier, IGalleryExtension, ILocalExtension, MaliciousExtensionInfo, getTargetPlatform, IExtensionBlockingInfo, ExtensionBlockingOrigin } from './extensionManagement.js';
 import { ExtensionIdentifier, IExtension, TargetPlatform, UNDEFINED_PUBLISHER } from '../../extensions/common/extensions.js';
 import { IFileService } from '../../files/common/files.js';
 import { isLinux, platform } from '../../../base/common/platform.js';
@@ -54,7 +56,7 @@ export class ExtensionKey {
 		return `${this.id}-${this.version}${this.targetPlatform !== TargetPlatform.UNDEFINED ? `-${this.targetPlatform}` : ''}`;
 	}
 
-	equals(o: any): boolean {
+	equals(o: unknown): boolean {
 		if (!(o instanceof ExtensionKey)) {
 			return false;
 		}
@@ -203,10 +205,24 @@ export function isMalicious(identifier: IExtensionIdentifier, malicious: Readonl
 }
 
 export function findMatchingMaliciousEntry(identifier: IExtensionIdentifier, malicious: ReadonlyArray<MaliciousExtensionInfo>): MaliciousExtensionInfo | undefined {
+	// The publisher is the same for every entry: split once, not once per entry of a list of thousands.
+	let publisher: string | undefined;
 	return malicious.find(({ extensionOrPublisher }) => {
 		if (isString(extensionOrPublisher)) {
-			return compareIgnoreCase(identifier.id.split('.')[0], extensionOrPublisher) === 0;
+			publisher ??= identifier.id.split('.')[0];
+			return compareIgnoreCase(publisher, extensionOrPublisher) === 0;
 		}
 		return areSameExtensions(identifier, extensionOrPublisher);
 	});
+}
+
+/**
+ * Builds the user facing explanation for a blocked extension. A tenant policy decision and a
+ * marketplace statement are deliberately worded differently, because conflating them either
+ * alarms users about a routine policy decision or understates a genuine marketplace finding.
+ */
+export function getExtensionBlockedMessage(blockingInfo: IExtensionBlockingInfo): IMarkdownString {
+	return new MarkdownString(blockingInfo.origin === ExtensionBlockingOrigin.Policy
+		? nls.localize('blocked by organization policy', "This extension is not allowed by your organization.")
+		: nls.localize('blocked by marketplace', "This extension has been blocked by the Extension Marketplace and must not be used."));
 }

@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { decodeBase64 } from '../../../../../base/common/buffer.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { acpAdapterPreload, CLAUDE_ACP_AGENT_MODULE, CLAUDE_ACP_AUTH_PROBE_FALLBACK_MS, CLAUDE_ACP_COMPILE_CACHE_FLUSH_MS, claudeAcpCompileCacheSource, claudeAcpTransformSource } from '../../common/claudeAcpPatch.js';
+import { acpAdapterPreload, CLAUDE_ACP_AGENT_MODULE, CLAUDE_ACP_AUTH_PROBE_FALLBACK_MS, CLAUDE_ACP_COMPILE_CACHE_FLUSH_MS, CLAUDE_ACP_PATCHES, claudeAcpCompileCacheSource, claudeAcpTransformSource } from '../../common/claudeAcpPatch.js';
 
 type Transform = (source: string) => { text?: string; failed?: string };
 
@@ -16,7 +16,7 @@ function transform(): Transform {
 }
 
 /**
- * The adapter's own lines the patches edit (claude-agent-acp 0.106.0, `dist/v1/acp-agent.js`), in a
+ * The adapter's own lines the patches edit (claude-agent-acp 0.119.2, `dist/v1/acp-agent.js`), in a
  * small program: `prompt` is `startTurn`, `init` and `message` the turn's message loop.
  */
 const ADAPTER = `
@@ -135,6 +135,45 @@ suite('Claude ACP adapter patch', () => {
 		assert.deepStrictEqual(transform()(twice), { failed: 'turn-end' });
 	});
 
+	test('every patch matches the pinned adapter\'s own source, comments and indentation included', () => {
+		// Copied from claude-agent-acp 0.119.2's `dist/v1/acp-agent.js` (startTurn, the init message, the result).
+		// The same calls elsewhere in the file (initialize, logout, commands_changed, ...) must not count as matches.
+		// [indent in spaces, line]: the adapter's file is indented with spaces.
+		const lines: [number, string][] = [
+			[8, 'void this.authStatus.probe();'],
+			[8, '// Bypasses standard auth by routing requests through a custom Anthropic-protocol gateway.'],
+			[8, 'if (!(await this.authStatus.probe({ fresh: true }))) {'],
+			[12, 'this.authStatus.set(notLoggedInAuthStatus());'],
+			[8, '}'],
+			[8, 'this.authStatus.useSettings(session.settingsManager, session.effortSettingsOverride, session.creationParams?._meta?.claudeCode?.options?.env);'],
+			[8, 'void this.authStatus.probe();'],
+			[8, 'const signOutRespawn = this.respawnSignedOutSession(params.sessionId, session);'],
+			[8, 'if (signOutRespawn) {'],
+			[12, 'await signOutRespawn;'],
+			[8, 'const signOutRespawn = this.respawnSignedOutSession(sessionId, session);'],
+			[32, 'if (!session.skillFilesRequested) {'],
+			[36, 'session.skillFilesRequested = true;'],
+			[36, 'void this.refreshSkillFiles(params.sessionId);'],
+			[32, '}'],
+			[32, 'void this.refreshSkillFiles(params.sessionId);'],
+			[32, 'break;'],
+			[20, 'case "result": {'],
+			[24, 'session.modelRequestSinceResult = false;'],
+			[24, '// The CLI predicts the next prompt right after this result, so a'],
+			[24, '// `prompt_suggestion` from here on belongs to the turn just ended.'],
+			[24, 'session.promptSuggestions?.resultArrived();'],
+		];
+		const shipped = `\n${lines.map(([indent, line]) => ' '.repeat(indent) + line).join('\n')}\n`;
+		const { text, failed } = transform()(shipped);
+		assert.strictEqual(failed, undefined);
+		for (const patch of CLAUDE_ACP_PATCHES) {
+			assert.strictEqual(text!.split(patch.to).length, 2, patch.id);
+		}
+		// The adapter's other sign-in and skill-file reads stay as they are.
+		assert.strictEqual(text!.match(/^\s*void this\.authStatus\.probe\(\);$/gm)?.length, 1);
+		assert.strictEqual(text!.match(/^\s*void this\.refreshSkillFiles\(params\.sessionId\);$/gm)?.length, 1);
+	});
+
 	test('whitespace may differ, the code may not', () => {
 		const reindented = ADAPTER.replace(/\n\t+/g, match => '\n' + '    '.repeat(match.length - 1));
 		assert.ok(transform()(reindented).text?.includes('voltAfterTurn(session, () => void this.refreshSkillFiles(params.sessionId))'));
@@ -142,7 +181,7 @@ suite('Claude ACP adapter patch', () => {
 
 	test('only Claude\'s adapter gets the preload, and it hooks the adapter module only', () => {
 		assert.strictEqual(acpAdapterPreload('@agentclientprotocol/codex-acp@1.13.1'), undefined);
-		const preload = acpAdapterPreload('@agentclientprotocol/claude-agent-acp@0.106.0') ?? '';
+		const preload = acpAdapterPreload('@agentclientprotocol/claude-agent-acp@0.119.2') ?? '';
 		assert.ok(preload.startsWith('data:text/javascript;base64,'));
 		const source = decodeBase64(preload.slice('data:text/javascript;base64,'.length)).toString();
 		assert.ok(source.includes('registerHooks'));

@@ -47,7 +47,7 @@ import { turnWriteGate } from '../../common/turnWriteGate.js';
 import { accessBridgeFor } from './bridges/accessBridges.js';
 import { AcpJsonRpcClient, AcpRequestAbandonedError, IAcpIncomingRequest } from './acpJsonRpc.js';
 import { listClaudeModels } from './claudeCatalog.js';
-import { acpLaunchFor, acpSharedHostEntry, cliAgentDefinition, forgetAcpAdapterBin, listAntigravityModels, listFxModels, listGrokModels, listOpenCodeModels, resolveAcpAdapterBin } from './cliAgents.js';
+import { acpAdapterOutdated, acpLaunchFor, acpSharedHostEntry, cliAgentDefinition, forgetAcpAdapterBin, listAntigravityModels, listFxModels, listGrokModels, listOpenCodeModels, resolveAcpAdapterBin } from './cliAgents.js';
 import { listCodexModels } from './codexAppServer.js';
 import { sandboxRefusalLikely } from '../../common/sandboxDenialCheck.js';
 import { resolveAntigravityCliModelLabel } from '../../common/models/antigravityModels.js';
@@ -677,7 +677,7 @@ export class AcpAgentProvider implements IAgentProvider {
 				throw err;
 			}
 			this.logService.info(`[ACP] ${this.id} could not resume ${req.resumeSessionId}; starting a new session: ${err instanceof Error ? err.message : String(err)}`);
-			return this.createSession({ ...req, resumeSessionId: undefined, resumeStateKey: undefined });
+			return this.createSession({ ...req, resumeSessionId: undefined, resumeStateKey: undefined, resumeImported: undefined });
 		}
 	}
 
@@ -1176,6 +1176,7 @@ export class AcpAgentProvider implements IAgentProvider {
 			// The chat's own copy of the CLI's config (B-05): what the agent changes there stays in this chat.
 			// A resumed session goes on in the copy that holds its transcript (a pooled spare's copy, then adopted by this chat).
 			stateKey: req.resumeStateKey ?? req.sessionId ?? 'default',
+			...(req.resumeImported && req.resumeSessionId ? { importSession: req.resumeSessionId } : {}),
 		};
 	}
 
@@ -1396,7 +1397,12 @@ export class AcpAgentProvider implements IAgentProvider {
 		const def = cliAgentDefinition(this.id);
 		const adapter = def?.acpAdapter;
 		// The path `which` found (a global install) runs through Volt's preload like npx's copy (see acpLaunchFor).
-		const adapterOnPath: string | false = (!!adapter && def.commands.includes(command) && await cachedWhich(this.stdio, adapter.command)) || false;
+		let adapterOnPath: string | false = (!!adapter && def.commands.includes(command) && await cachedWhich(this.stdio, adapter.command)) || false;
+		if (adapter && adapterOnPath && acpAdapterOutdated(adapter, await this.installedAdapterVersion(adapterOnPath))) {
+			// An old global install would hold Claude Code at its version: the pinned one runs instead.
+			this.logService.info(`[voltRuntime] ${adapterOnPath} is older than ${adapter.package}; using the pinned version`);
+			adapterOnPath = false;
+		}
 		let adapterBin: string | undefined;
 		if (adapter && def.commands.includes(command) && !adapterOnPath) {
 			// The copy npx installed, run directly instead of through npx on every spawn.
@@ -1407,6 +1413,18 @@ export class AcpAgentProvider implements IAgentProvider {
 			}
 		}
 		return acpLaunchFor(def, command, args, adapterOnPath, adapterBin);
+	}
+
+	/** The version of a globally installed adapter (its bin links to `<package>/dist/index.js`), or undefined when it cannot be read. */
+	private async installedAdapterVersion(bin: string): Promise<string | undefined> {
+		try {
+			const entry = await this.fileService.realpath(URI.file(bin));
+			const manifest = entry && await this.fileService.readFile(joinPath(entry, '../../package.json'));
+			const version = manifest && (JSON.parse(manifest.value.toString()) as { version?: unknown }).version;
+			return typeof version === 'string' ? version : undefined;
+		} catch {
+			return undefined;
+		}
 	}
 
 	private startArgs(req: IAgentStartRequest): string[] {

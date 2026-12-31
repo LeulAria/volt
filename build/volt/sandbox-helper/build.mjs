@@ -60,14 +60,30 @@ export function buildSandboxHelper({ force = false, outDir = HELPER_OUT_DIR, arc
 	return target;
 }
 
-/** Copies the built helper into `<out>/volt-helpers` and lists it in `<out>/volt-helpers-manifest.json`, keeping the other entries. */
+/** Whether `path` holds exactly `bytes` and, for a program, can be run. */
+function upToDate(path, bytes, executable = false) {
+	try {
+		return (!executable || (statSync(path).mode & 0o111) !== 0) && readFileSync(path).equals(bytes);
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * Copies the built helper into `<out>/volt-helpers` and lists it in `<out>/volt-helpers-manifest.json`,
+ * keeping the other entries. What is already in place stays: other Volt processes and test runs of
+ * the same checkout are using it (a new file is checked again by them and by macOS at its first start).
+ */
 export function installSandboxHelper(built, out) {
 	const helpersDir = join(out, 'volt-helpers');
 	mkdirSync(helpersDir, { recursive: true });
 	const target = join(helpersDir, SANDBOX_HELPER_NAME);
-	const temp = `${target}.tmp-${process.pid}`;
-	copyFileSync(built, temp);
-	renameSync(temp, target);
+	const bytes = readFileSync(built);
+	if (!upToDate(target, bytes, true)) {
+		const temp = `${target}.tmp-${process.pid}`;
+		copyFileSync(built, temp);
+		renameSync(temp, target);
+	}
 	const manifestPath = join(out, 'volt-helpers-manifest.json');
 	let manifest = { version: 1, helpers: {} };
 	try {
@@ -78,9 +94,15 @@ export function installSandboxHelper(built, out) {
 	} catch {
 		// None yet.
 	}
-	const sha256 = createHash('sha256').update(readFileSync(target)).digest('hex');
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
 	manifest.helpers[SANDBOX_HELPER_NAME] = { files: [{ path: `volt-helpers/${SANDBOX_HELPER_NAME}`, sha256: { [`darwin-${process.arch}`]: sha256 } }] };
-	writeFileSync(manifestPath, JSON.stringify(manifest, null, '\t') + '\n');
+	const text = JSON.stringify(manifest, null, '\t') + '\n';
+	if (!upToDate(manifestPath, Buffer.from(text))) {
+		// Moved in whole: a process that reads it meanwhile never sees half a manifest.
+		const temp = `${manifestPath}.tmp-${process.pid}`;
+		writeFileSync(temp, text);
+		renameSync(temp, manifestPath);
+	}
 	return target;
 }
 

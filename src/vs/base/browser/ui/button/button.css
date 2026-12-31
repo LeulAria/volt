@@ -15,6 +15,17 @@
 	align-items: center;
 	border: 1px solid var(--vscode-button-border, transparent);
 	line-height: 18px;
+	overflow-wrap: normal;
+}
+
+.monaco-text-button.secondary {
+	border-color: var(--vscode-button-secondaryBorder, var(--vscode-button-border, transparent));
+}
+
+.monaco-text-button.small {
+	line-height: 14px;
+	font-size: 11px;
+	padding: 3px 6px;
 }
 
 .monaco-text-button:focus {
@@ -61,6 +72,7 @@
 	align-items: center;
 	font-weight: normal;
 	font-style: inherit;
+	line-height: 18px;
 	padding: 4px 0;
 }
 
@@ -103,6 +115,10 @@
 	border-radius: 0 2px 2px 0;
 	display: flex;
 	align-items: center;
+}
+
+.monaco-button-dropdown > .monaco-button.monaco-dropdown-button.secondary {
+	border-color: var(--vscode-button-secondaryBorder, var(--vscode-button-border, transparent));
 }
 
 .monaco-button-dropdown > .monaco-button.monaco-text-button {
@@ -167,6 +183,8 @@
 
 .monaco-button-dropdown.default-colors .monaco-button.secondary + .monaco-button-dropdown-separator {
 	background-color: var(--vscode-button-secondaryBackground);
+	border-top-color: var(--vscode-button-secondaryBorder, var(--vscode-button-border));
+	border-bottom-color: var(--vscode-button-secondaryBorder, var(--vscode-button-border));
 }
 
 .monaco-button-dropdown.default-colors .monaco-button-dropdown-separator > div {

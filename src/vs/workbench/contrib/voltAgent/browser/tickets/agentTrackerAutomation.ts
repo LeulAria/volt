@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Disposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
@@ -14,13 +14,14 @@ import { IInstantiationService, ServicesAccessor } from '../../../../../platform
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { INotificationService, Severity } from '../../../../../platform/notification/common/notification.js';
 import { IQuickInputService, IQuickPickItem } from '../../../../../platform/quickinput/common/quickInput.js';
+import { IVoltGitService } from '../../../../../platform/voltGit/common/voltGit.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { isTicketRef, IVoltTicketRef, ticketKey, VOLT_TICKET_PROVIDER_LABELS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssueChange, IVoltTrackerIssueDetail, IVoltTrackerIssueDraft, VOLT_TRACKER_CAPABILITIES, VOLT_TRACKER_RELATION_KINDS, VOLT_TRACKER_SHAPES } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
-import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { IVoltProjectRecord, IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { AGENT_BRANCH_PREFIX_SETTING, readBranchPrefix } from '../../common/agentGitSettings.js';
 import { visibleLinks } from '../../common/agentPullRequests.js';
 import { automationFor, DEFAULT_TICKET_BRANCH_TEMPLATE, ticketBranchFromTemplate, ticketIdsIn, TrackerAutomationEvent } from '../../common/agentTrackerRules.js';
@@ -675,25 +676,40 @@ export class AgentTrackerAutomation extends Disposable implements IWorkbenchCont
  * team, project or board, else the only project, else the user picks (and that is remembered).
  */
 export async function startAgentOnTicket(accessor: ServicesAccessor, ref: IVoltTicketRef, options?: IStartTicketChatOptions): Promise<string | undefined> {
+	const instantiation = accessor.get(IInstantiationService);
+	const project = await ticketProject(accessor, ref, label => localize('voltTracker.pickProjectTitle', "Start Agent on {0}", label));
+	return project ? instantiation.invokeFunction(startChatOnTicket, project.root, project.displayName, ref, options) : undefined;
+}
+
+/**
+ * The Volt project a ticket is worked in: the one whose repository is the ticket's; for trackers
+ * that are not a repository, the one remembered for its team, project or board, else the only
+ * project, else the user picks (and that is remembered). Undefined when there is none or the user
+ * cancels. Without a `title` for the picker the user is never asked or told: a ticket whose project
+ * is not known answers undefined, and the tracker is not read for it.
+ */
+export async function ticketProject(accessor: ServicesAccessor, ref: IVoltTicketRef, title: ((label: string) => string) | undefined): Promise<IVoltProjectRecord | undefined> {
 	const trackers = accessor.get(IAgentTrackerService);
 	const sessionContext = accessor.get(IVoltSessionContextService);
 	const pullRequests = accessor.get(IAgentPullRequestService);
 	const quickInput = accessor.get(IQuickInputService);
 	const storage = accessor.get(IStorageService);
 	const notifications = accessor.get(INotificationService);
-	const instantiation = accessor.get(IInstantiationService);
 
 	const projects = sessionContext.projects.filter(project => !project.scratch && project.root.scheme === Schemas.file);
 	if (!projects.length) {
-		notifications.info(localize('voltTracker.noProject', "Add a project to Volt first: the agent works in a project's folder."));
+		if (title) {
+			notifications.info(localize('voltTracker.noProject', "Add a project to Volt first: work on a ticket happens in a project's folder."));
+		}
 		return undefined;
 	}
+	const readKnown = () => title ? trackers.issue(ref).value : trackers.knownIssue(ref);
 	let project = undefined as typeof projects[number] | undefined;
 	// The cheap answers first (one project, or the one remembered for this place); git only when needed.
 	if (projects.length === 1) {
 		project = projects[0];
 	}
-	const known = trackers.issue(ref).value;
+	const known = readKnown();
 	const knownConnection = trackers.connectionFor(ref);
 	const knownPlace = knownConnection && known?.container ? `${knownConnection.id}|${known.container.id}` : undefined;
 	if (!project && knownPlace) {
@@ -711,7 +727,7 @@ export async function startAgentOnTicket(accessor: ServicesAccessor, ref: IVoltT
 			return !!repo && repo.host === ref.host && same(`${repo.owner}/${repo.name}`, ref.scope!);
 		});
 	}
-	const issue = trackers.issue(ref).value;
+	const issue = readKnown();
 	const connection = trackers.connectionFor(ref);
 	const place = connection && issue?.container ? `${connection.id}|${issue.container.id}` : undefined;
 	let remembered: Record<string, string> = {};
@@ -726,13 +742,13 @@ export async function startAgentOnTicket(accessor: ServicesAccessor, ref: IVoltT
 	if (!project && projects.length === 1) {
 		project = projects[0];
 	}
-	if (!project) {
+	if (!project && title) {
 		interface IProjectPick extends IQuickPickItem { readonly index: number }
 		const active = sessionContext.activeProject;
 		const picks = projects.map((candidate, index): IProjectPick => ({ index, label: candidate.displayName, description: candidate.root.fsPath }))
 			.sort((a, b) => Number(projects[b.index].id === active?.id) - Number(projects[a.index].id === active?.id));
 		const picked = await quickInput.pick(picks, {
-			title: localize('voltTracker.pickProjectTitle', "Start Agent on {0}", issue?.label ?? ref.id),
+			title: title(issue?.label ?? ref.id),
 			placeHolder: issue?.container
 				? localize('voltTracker.pickProjectFor', "Which project is {0} worked on in? Volt remembers it.", issue.container.name)
 				: localize('voltTracker.pickProject', "Which project does the agent work in?"),
@@ -746,36 +762,47 @@ export async function startAgentOnTicket(accessor: ServicesAccessor, ref: IVoltT
 			storage.store(CONTAINER_PROJECTS_KEY, JSON.stringify({ ...remembered, [place]: project.root.fsPath }), StorageScope.PROFILE, StorageTarget.USER);
 		}
 	}
-	return instantiation.invokeFunction(startChatOnTicket, project.root, project.displayName, ref, options);
+	return project;
 }
 
 CommandsRegistry.registerCommand(START_TICKET_AGENT_COMMAND_ID, (accessor, target: { readonly ref: IVoltTicketRef; readonly draft?: boolean; readonly background?: boolean; readonly summary?: { readonly label: string; readonly title: string } }) =>
 	isTicketRef(target?.ref) ? accessor.get(IInstantiationService).invokeFunction(startAgentOnTicket, target.ref, { draft: target.draft === true, background: target.background === true, summary: target.summary }) : undefined);
 
 /**
- * Makes a branch for a ticket and checks it out in `root`. Uncommitted changes would come along
- * to the new branch: the user is told and decides, nothing is stashed or discarded.
+ * Makes a branch for a ticket and checks it out in its project's repository. It asks for the name in
+ * the same input as Source Control's Create Branch (the git extension's `git.branch` takes no name to
+ * suggest), filled with the ticket's branch name, the part after the prefix selected. Uncommitted
+ * changes would come along to the new branch: the user is told and decides, nothing is stashed or
+ * discarded.
  */
 CommandsRegistry.registerCommand(CREATE_TICKET_BRANCH_COMMAND_ID, async (accessor, target: { readonly ref: IVoltTicketRef; readonly root?: URI }): Promise<string | undefined> => {
 	if (!isTicketRef(target?.ref)) {
 		return undefined;
 	}
+	const ref = target.ref;
 	const trackers = accessor.get(IAgentTrackerService);
 	const tickets = accessor.get(IAgentTicketService);
 	const pullRequests = accessor.get(IAgentPullRequestService);
-	const sessionContext = accessor.get(IVoltSessionContextService);
+	const git = accessor.get(IVoltGitService);
 	const configuration = accessor.get(IConfigurationService);
 	const dialogs = accessor.get(IDialogService);
 	const notifications = accessor.get(INotificationService);
-	const root = target.root ? URI.revive(target.root) : sessionContext.activeProject?.root;
+	const quickInput = accessor.get(IQuickInputService);
+	// The ticket's own project (its repository, or the one remembered for its board), not whichever is active.
+	const root = target.root ? URI.revive(target.root) : (await ticketProject(accessor, ref, label => localize('voltTracker.branchPickProject', "Create Branch for {0}", label)))?.root;
 	if (!root) {
-		notifications.info(localize('voltTracker.branchNoProject', "Open a project first: the branch is made in its repository."));
 		return undefined;
 	}
 	try {
-		const issue = trackers.connectionFor(target.ref) ? await trackers.readIssue(target.ref) : await tickets.read(target.ref);
+		const issue = trackers.connectionFor(ref) ? await trackers.readIssue(ref) : await tickets.read(ref);
 		const template = configuration.getValue<string>(TRACKER_BRANCH_TEMPLATE_SETTING) || DEFAULT_TICKET_BRANCH_TEMPLATE;
-		const name = ticketBranchFromTemplate(template, issue, readBranchPrefix(configuration.getValue(AGENT_BRANCH_PREFIX_SETTING)));
+		const prefix = readBranchPrefix(configuration.getValue(AGENT_BRANCH_PREFIX_SETTING));
+		const suggested = ticketBranchFromTemplate(template, issue, prefix);
+		const existing = new Set((await git.listBranches({ repoRoot: root.fsPath }).catch(() => undefined))?.local ?? []);
+		const name = await askBranchName(quickInput, suggested, prefix, existing);
+		if (!name) {
+			return undefined;
+		}
 		const status = await pullRequests.api.gitStatus(root.fsPath);
 		const dirty = status ? (status as { readonly files?: readonly unknown[] }).files?.length ?? 0 : 0;
 		if (dirty) {
@@ -797,5 +824,62 @@ CommandsRegistry.registerCommand(CREATE_TICKET_BRANCH_COMMAND_ID, async (accesso
 		return undefined;
 	}
 });
+
+/** What git would make of a typed name: spaces become dashes, as Source Control's Create Branch does by default. */
+function cleanBranchName(name: string): string {
+	return name.trim().replace(/\s+/g, '-');
+}
+
+/** Why git would refuse a branch name (`git check-ref-format --branch`), or undefined when it is fine. */
+function branchNameProblem(name: string): string | undefined {
+	if (!name) {
+		return localize('voltTracker.branchNameEmpty', "Type a branch name");
+	}
+	if (/[\x00-\x20\x7f~^:?*[\\]|\.\.|@\{|\/\/|^[-/.]|[/.]$|\.lock$|\/\.|^@$/.test(name)) {
+		return localize('voltTracker.branchNameInvalid', "\"{0}\" is not a valid branch name", name);
+	}
+	return undefined;
+}
+
+/** The branch name, asked in the input Source Control's Create Branch shows. Undefined when cancelled. */
+function askBranchName(quickInput: IQuickInputService, suggested: string, prefix: string, existing: ReadonlySet<string>): Promise<string | undefined> {
+	const store = new DisposableStore();
+	const input = store.add(quickInput.createInputBox());
+	input.placeholder = localize('voltTracker.branchNamePlaceholder', "Branch name");
+	input.prompt = localize('voltTracker.branchNamePrompt', "Please provide a new branch name");
+	input.value = suggested;
+	input.valueSelection = prefix && suggested.startsWith(prefix) ? [prefix.length, suggested.length] : [0, suggested.length];
+	input.ignoreFocusOut = true;
+	const validate = (value: string) => {
+		const name = cleanBranchName(value);
+		const problem = existing.has(name) ? localize('voltTracker.branchExists', "Branch \"{0}\" already exists", name) : branchNameProblem(name);
+		if (problem) {
+			input.validationMessage = problem;
+			input.severity = Severity.Error;
+		} else if (name !== value) {
+			input.validationMessage = localize('voltTracker.branchWillBe', "The new branch will be \"{0}\"", name);
+			input.severity = Severity.Info;
+		} else {
+			input.validationMessage = undefined;
+			input.severity = Severity.Ignore;
+		}
+		return !problem;
+	};
+	validate(input.value);
+	return new Promise<string | undefined>(resolve => {
+		store.add(input.onDidChangeValue(validate));
+		store.add(input.onDidAccept(() => {
+			if (validate(input.value)) {
+				resolve(cleanBranchName(input.value));
+				input.hide();
+			}
+		}));
+		store.add(input.onDidHide(() => {
+			resolve(undefined);
+			store.dispose();
+		}));
+		input.show();
+	});
+}
 
 export { ticketKey };

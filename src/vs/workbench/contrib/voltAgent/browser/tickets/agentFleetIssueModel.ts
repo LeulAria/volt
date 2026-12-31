@@ -31,8 +31,10 @@ import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { composeInChat, sendInChat } from '../pullRequests/agentPullRequestUi.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
-import { IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
+import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, IVoltSubmenu, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { changeIssues, IIssueChangeRequest } from './agentIssueChangeNotice.js';
+import { IAgentIssueLocalPriorityService, LOCAL_PRIORITIES } from './agentIssueLocalPriority.js';
+import { avatarHue, avatarUrl, initials, loadAvatar, personAvatar } from './agentIssuePeople.js';
 import { START_TICKET_CHAT_COMMAND_ID } from './agentTicketActions.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { CREATE_TICKET_BRANCH_COMMAND_ID, IAgentTrackerService, START_TICKET_AGENT_COMMAND_ID } from './agentTrackers.js';
@@ -55,6 +57,8 @@ export interface IFleetIssue {
 	readonly assignees: readonly string[];
 	readonly labels: readonly string[];
 	readonly updatedAt?: number;
+	/** The tracker's priority where it has them, else the one kept on this computer (`local`). */
+	readonly priority?: IFleetIssuePriority;
 	/** The tracker's own read, when it came from a connected tracker's list. */
 	readonly tracker?: IVoltTrackerIssue;
 	/** The project a chat on it starts in, when it came from a project's repository. */
@@ -66,6 +70,16 @@ export interface IFleetIssue {
 	readonly tasks: readonly IVoltTask[];
 	readonly pullRequests: readonly IAgentPrLink[];
 	readonly workflow: ITicketWorkflow;
+}
+
+export interface IFleetIssuePriority extends IVoltTrackerPriority {
+	/** Kept on this computer: the issue's tracker has no priorities. */
+	readonly local?: boolean;
+}
+
+/** Sorts by priority: urgent first, no priority last. */
+export function priorityRank(issue: Pick<IFleetIssue, 'priority'>): number {
+	return issue.priority?.rank ?? 99;
 }
 
 export function stageName(stage: TicketWorkflowStage): string {
@@ -152,33 +166,32 @@ export function issueMeta(issue: IFleetIssue, now: number): string {
 	}
 }
 
-export function initials(name: string): string {
-	const parts = name.trim().split(/[\s._-]+/).filter(Boolean);
-	return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
-}
-
-/** A name's own colour, so the same person reads the same everywhere. */
-export function avatarHue(name: string): number {
-	let hash = 0;
-	for (let i = 0; i < name.length; i++) {
-		hash = (hash * 31 + name.charCodeAt(i)) | 0;
-	}
-	return Math.abs(hash) % 360;
-}
+export { avatarHue, initials };
 
 export function drawGlyph(el: HTMLElement, stage: TicketWorkflowStage, wait?: TicketWaitReason): void {
 	el.className = `volt-fleet-glyph stage-${stage}${wait && BAD_WAITS.has(wait) ? ' bad' : ''}`;
 	el.setAttribute('aria-hidden', 'true');
 }
 
-export function drawAvatars(el: HTMLElement, names: readonly string[]): void {
+/** Faces for names; with the issue, each loads its picture (the tracker's, or GitHub's for a login). */
+export function drawAvatars(el: HTMLElement, names: readonly string[], issue?: Pick<IFleetIssue, 'ref' | 'tracker'>): void {
 	clearNode(el);
 	for (const name of names.slice(0, 2)) {
-		const face = append(el, $('span.volt-fleet-avatar'));
-		face.textContent = initials(name);
-		face.style.setProperty('--volt-avatar-hue', String(avatarHue(name)));
-		face.title = name;
+		el.appendChild(issueFace(name, issue));
 	}
+}
+
+/** One person on an issue as a `.volt-fleet-avatar`: initials at once, the picture when it loads. */
+export function issueFace(name: string, issue?: Pick<IFleetIssue, 'ref' | 'tracker'>): HTMLElement {
+	const face = $('span.volt-fleet-avatar');
+	face.textContent = initials(name);
+	face.style.setProperty('--volt-avatar-hue', String(avatarHue(name)));
+	face.title = name;
+	if (issue) {
+		const user = issue.tracker?.assigneeUsers.find(item => item.name === name || item.login === name);
+		loadAvatar(face, avatarUrl(user ?? { login: name }, issue.ref));
+	}
+	return face;
 }
 
 /** Linear's priority mark: three rising bars filled to the priority, a filled square for urgent, three dots for none. */
@@ -244,6 +257,8 @@ export interface IFleetIssueSource {
 	readonly tracker?: IVoltTrackerIssue;
 	readonly root?: URI;
 	readonly projectName?: string;
+	/** The priority kept on this computer, used when the tracker gave none. */
+	readonly localPriority?: IVoltTrackerPriority;
 }
 
 /** The ticket's chats (the working ones first) and the pull requests they opened. */
@@ -293,6 +308,7 @@ export function fleetIssueFor(source: IFleetIssueSource, tickets: IAgentTicketSe
 		assignees: source.tracker?.assigneeUsers.map(user => user.name) ?? summary.assignees,
 		labels: summary.labels,
 		updatedAt: summary.updatedAt,
+		...(source.tracker?.priority ? { priority: source.tracker.priority } : source.localPriority ? { priority: { ...source.localPriority, local: true } } : {}),
 		...(source.tracker ? { tracker: source.tracker } : {}),
 		...(source.root ? { root: source.root } : {}),
 		...(source.projectName ? { projectName: source.projectName } : {}),
@@ -313,6 +329,27 @@ export function issuePlace(issue: IFleetIssue): { readonly id: string; readonly 
 		return { id: `${issue.ref.provider}:${issue.ref.scope.toLowerCase()}`, label: issue.ref.scope };
 	}
 	return issue.projectName ? { id: `project:${issue.projectName}`, label: issue.projectName } : undefined;
+}
+
+/**
+ * Everything the Tracker tab shows of an issue, lower-cased in one string for the Fleet search: key,
+ * title, status and stage, repository or project, tracker, priority, type, labels, people, its
+ * epic/sprint/parent, its agents' chats and their latest lines, and its pull requests.
+ */
+export function fleetIssueSearchText(issue: IFleetIssue, trackerLabel?: string): string {
+	const tracker = issue.tracker;
+	return [
+		issue.label, issue.title, issue.stateName, tracker?.status.name, stageName(issue.workflow.stage),
+		issuePlace(issue)?.label, issue.projectName, trackerLabel,
+		tracker?.priority?.name, tracker?.type,
+		...issue.labels, ...issue.assignees,
+		...(tracker?.assigneeUsers ?? []).flatMap(user => [user.name, user.login]),
+		...(tracker?.groupings ?? []).map(grouping => grouping.name),
+		tracker?.parent?.label, tracker?.parent?.title,
+		...issue.chats.map(chat => chat.title),
+		...issue.tasks.map(task => task.detail),
+		...issue.pullRequests.flatMap(pr => [`#${pr.number}`, pr.snapshot?.title]),
+	].filter(Boolean).join(' ').toLowerCase();
 }
 
 /** A chat's state as an icon: working, waiting on the user, done, stopped. */
@@ -339,6 +376,9 @@ export interface IFleetIssueAction {
 }
 
 /** A field picked for one or many issues: its options per issue, what each has now, and the change a pick makes. */
+/** What a row of the issues' menus does when picked. */
+interface IMenuPick { readonly run: () => void }
+
 interface IPickedField<T extends IIssueOption> {
 	readonly title: string;
 	readonly placeHolder?: string;
@@ -348,7 +388,20 @@ interface IPickedField<T extends IIssueOption> {
 	/** The name of what the issue has; empty for nothing. */
 	current(issue: IFleetIssue): string;
 	describe?(option: T): string | undefined;
+	/** The mark before an option in a menu: a face, a priority's bars. */
+	icon?(option: T): HTMLElement;
+	/** The mark before the `none` entry. */
+	readonly noneIcon?: ThemeIcon | (() => HTMLElement);
+	/** A search field over the options, for long lists (people). */
+	readonly search?: string;
 	change(option: T | null): IVoltTrackerIssueChange;
+}
+
+/** A priority's bars as a menu icon. */
+function priorityIcon(rank: number | undefined, name: string | undefined): HTMLElement {
+	const el = $('span');
+	drawPriority(el, rank, name);
+	return el;
 }
 
 /** What the actions need from the view they are used in. */
@@ -378,6 +431,7 @@ export class AgentFleetIssueActions {
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IDialogService private readonly dialogs: IDialogService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
+		@IAgentIssueLocalPriorityService private readonly localPriorities: IAgentIssueLocalPriorityService,
 	) { }
 
 	/** The one decision the issue waits on, or the next step of its work. */
@@ -593,9 +647,17 @@ export class AgentFleetIssueActions {
 		return found;
 	}
 
-	/** One picker for a field of one or many issues; it opens at once and the pick is matched in each issue's own tracker. */
-	private async pickOne<T extends IIssueOption>(issues: readonly IFleetIssue[], field: IPickedField<T>): Promise<void> {
+	/**
+	 * One picker for a field of one or many issues; it opens at once and the pick is matched in each
+	 * issue's own tracker. With an anchor it is a dropdown under it (search, faces, the current one
+	 * checked); without one (a command), the quick pick.
+	 */
+	private async pickOne<T extends IIssueOption>(issues: readonly IFleetIssue[], field: IPickedField<T>, anchor?: HTMLElement): Promise<void> {
 		if (!issues.length) {
+			return;
+		}
+		if (anchor?.isConnected) {
+			this.showAnchored(anchor, field.title, this.fieldSubmenu(issues, field));
 			return;
 		}
 		interface IPick extends IQuickPickItem { readonly option: IIssueOption | null }
@@ -625,6 +687,19 @@ export class AgentFleetIssueActions {
 		} finally {
 			cts.dispose();
 		}
+	}
+
+	/** A flyout's content as a dropdown of its own under `anchor`. */
+	private showAnchored(anchor: HTMLElement, ariaLabel: string, submenu: IVoltSubmenu<IMenuPick>, handle?: (menu: IVoltMenuHandle) => void): void {
+		anchor.classList.add('open');
+		const menu = showVoltMenu<IMenuPick>(this.contextViewService, {
+			...submenu,
+			anchor,
+			ariaLabel,
+			onPick: picked => picked.data?.run(),
+			onHide: () => anchor.classList.remove('open'),
+		});
+		handle?.(menu);
 	}
 
 	private applyOption<T extends IIssueOption>(issues: readonly IFleetIssue[], picked: IIssueOption | null, options: ReadonlyMap<string, readonly T[]>, field: Pick<IPickedField<T>, 'current' | 'change'>): void {
@@ -715,35 +790,128 @@ export class AgentFleetIssueActions {
 		}));
 	}
 
-	pickStatus(issues: readonly IFleetIssue[]): Promise<void> {
+	pickStatus(issues: readonly IFleetIssue[], anchor?: HTMLElement): Promise<void> {
 		const able = this.able(issues, 'supportsStatusUpdates');
 		return this.pickOne(able, {
 			...this.statusField(),
 			title: localize('voltFleetIssues.statusTitle', "Status of {0}", this.naming(able)),
 			placeHolder: localize('voltFleetIssues.statusPlaceholder', "Move to"),
-		});
+		}, anchor);
 	}
 
-	pickPriority(issues: readonly IFleetIssue[]): Promise<void> {
-		const able = this.able(issues, 'supportsPriorities');
-		return this.pickOne<IVoltTrackerPriority>(able, {
-			title: localize('voltFleetIssues.priorityTitle', "Priority of {0}", this.naming(able)),
+	/** Whether the issue's own tracker keeps its priority; the others keep it on this computer. */
+	private tracksPriority(issue: IFleetIssue): boolean {
+		const connection = this.connectionOf(issue);
+		return !!connection && VOLT_TRACKER_CAPABILITIES[connection.provider].supportsPriorities;
+	}
+
+	private trackerPriorityField(): Pick<IPickedField<IVoltTrackerPriority>, 'none' | 'noneIcon' | 'options' | 'current' | 'change' | 'icon'> {
+		return {
 			none: localize('voltFleetIssues.noPriority', "No priority"),
-			options: async issue => (await this.metaOf(issue)).priorities,
-			current: issue => issue.tracker?.priority?.name ?? '',
+			noneIcon: () => priorityIcon(undefined, undefined),
+			options: async issue => (await this.metaOf(issue)).priorities.filter(priority => priority.rank !== undefined),
+			current: issue => issue.priority?.name ?? '',
 			change: priority => ({ priorityId: priority?.id ?? null }),
-		});
+			icon: priority => priorityIcon(priority.rank, priority.name),
+		};
 	}
 
-	pickAssignee(issues: readonly IFleetIssue[]): Promise<void> {
-		const able = this.able(issues, 'supportsAssignees');
-		const mine = new Set(able.map(issue => this.connectionOf(issue)?.account?.id));
-		return this.pickOne(able, {
-			...this.assigneeField(),
-			title: localize('voltFleetIssues.assigneeTitle', "Assign {0}", this.naming(able)),
-			none: localize('voltFleetIssues.unassigned', "No assignee"),
-			describe: user => mine.has(user.id) ? localize('voltFleetIssues.you', "you") : user.login,
+	/**
+	 * Priority for any issue: in the tracker where it has priorities, else kept on this computer
+	 * (Urgent, High, Medium, Low), so GitHub issues can be ranked and sorted too.
+	 */
+	pickPriority(issues: readonly IFleetIssue[], anchor?: HTMLElement): Promise<void> {
+		if (!issues.length) {
+			return Promise.resolve();
+		}
+		const title = localize('voltFleetIssues.priorityTitle', "Priority of {0}", this.naming(issues));
+		if (issues.every(issue => this.tracksPriority(issue))) {
+			return this.pickOne<IVoltTrackerPriority>(issues, { ...this.trackerPriorityField(), title }, anchor);
+		}
+		const submenu = this.prioritySubmenu(issues);
+		if (anchor?.isConnected) {
+			this.showAnchored(anchor, title, submenu);
+			return Promise.resolve();
+		}
+		return this.pickLocalPriority(issues, title);
+	}
+
+	/** The quick pick for a priority command without a place to drop down from. */
+	private async pickLocalPriority(issues: readonly IFleetIssue[], title: string): Promise<void> {
+		interface IPick extends IQuickPickItem { readonly rank: number | undefined }
+		const current = commonValue(issues, issue => issue.priority?.name ?? '')?.toLowerCase();
+		const picks: IPick[] = [
+			{ label: localize('voltFleetIssues.noPriority', "No priority"), rank: undefined },
+			...LOCAL_PRIORITIES.map(priority => ({ label: priority.name, rank: priority.rank })),
+		].map(pick => ({ ...pick, ...(current !== undefined && (current === '' ? pick.rank === undefined : pick.label.toLowerCase() === current) ? { description: localize('voltFleetIssues.current', "current") } : {}) }));
+		const picked = await this.quickInput.pick(picks, { title, activeItem: picks.find(pick => pick.description) });
+		if (picked) {
+			await this.setPriority(issues, picked.rank);
+		}
+	}
+
+	/** Sets the priority by rank: kept here for issues whose tracker has none, sent to the tracker for the others. */
+	private async setPriority(issues: readonly IFleetIssue[], rank: number | undefined): Promise<void> {
+		this.localPriorities.set(issues.filter(issue => !this.tracksPriority(issue)).map(issue => issue.key), rank);
+		const tracked = issues.filter(issue => this.tracksPriority(issue));
+		if (!tracked.length) {
+			return;
+		}
+		const options = await this.optionsOf(tracked, async issue => (await this.metaOf(issue)).priorities);
+		const requests: IIssueChangeRequest[] = [];
+		for (const issue of tracked) {
+			const option = rank === undefined ? null : (options.get(issue.key) ?? []).find(priority => priority.rank === rank);
+			if (option !== undefined && issue.priority?.id !== option?.id) {
+				requests.push({ ref: issue.ref, label: issue.label, change: { priorityId: option?.id ?? null } });
+			}
+		}
+		void changeIssues(this.trackers, this.notifications, requests);
+	}
+
+	/** Priority as a flyout or dropdown: the tracker's own names when every issue has them, else Volt's four. */
+	private prioritySubmenu(issues: readonly IFleetIssue[]): IVoltSubmenu<IMenuPick> {
+		if (issues.every(issue => this.tracksPriority(issue))) {
+			return this.fieldSubmenu<IVoltTrackerPriority>(issues, this.trackerPriorityField());
+		}
+		const current = commonValue(issues, issue => issue.priority?.rank === undefined ? '' : String(issue.priority.rank));
+		const choice = (id: string, label: string, rank: number | undefined): IVoltMenuItem<IMenuPick> => ({
+			id, label, icon: () => priorityIcon(rank, label),
+			...(current !== undefined && current === (rank === undefined ? '' : String(rank)) ? { checked: true } : {}),
+			data: { run: () => void this.setPriority(issues, rank) },
 		});
+		return {
+			width: 220,
+			sections: [{
+				id: 'priorities',
+				items: [
+					choice('none', localize('voltFleetIssues.noPriority', "No priority"), undefined),
+					...LOCAL_PRIORITIES.map(priority => choice(priority.id, priority.name, priority.rank)),
+				],
+			}],
+		};
+	}
+
+	/** The assignee field with faces, a search, and "you" beside the user's own account. */
+	private peopleField(issues: readonly IFleetIssue[]): Pick<IPickedField<IVoltTrackerUser>, 'options' | 'current' | 'change' | 'none' | 'noneIcon' | 'describe' | 'icon' | 'search'> {
+		const mine = new Set(issues.map(issue => this.connectionOf(issue)?.account?.id));
+		const ref = issues[0]?.ref;
+		return {
+			...this.assigneeField(),
+			none: localize('voltFleetIssues.unassigned', "No assignee"),
+			noneIcon: Codicon.circleSlash,
+			// GitHub's name is the login: saying it twice says nothing.
+			describe: user => mine.has(user.id) ? localize('voltFleetIssues.you', "you") : user.login && user.login !== user.name ? user.login : undefined,
+			icon: user => ref ? personAvatar(user, ref) : $('span'),
+			search: localize('voltFleetIssues.peopleSearch', "Search people"),
+		};
+	}
+
+	pickAssignee(issues: readonly IFleetIssue[], anchor?: HTMLElement): Promise<void> {
+		const able = this.able(issues, 'supportsAssignees');
+		return this.pickOne(able, {
+			...this.peopleField(able),
+			title: localize('voltFleetIssues.assigneeTitle', "Assign {0}", this.naming(able)),
+		}, anchor);
 	}
 
 	assignToMe(issues: readonly IFleetIssue[]): void {
@@ -758,9 +926,14 @@ export class AgentFleetIssueActions {
 	}
 
 	/** Labels tick what every issue has; only what was ticked or unticked changes, so a label on some of them stays. */
-	async pickLabels(issues: readonly IFleetIssue[]): Promise<void> {
+	async pickLabels(issues: readonly IFleetIssue[], anchor?: HTMLElement): Promise<void> {
 		const able = this.able(issues, 'supportsLabels');
 		if (!able.length) {
+			return;
+		}
+		if (anchor?.isConnected) {
+			let menu: IVoltMenuHandle | undefined;
+			this.showAnchored(anchor, localize('voltFleetIssues.labelsTitle', "Labels of {0}", this.naming(able)), this.labelsSubmenu(able, () => menu), handle => menu = handle);
 			return;
 		}
 		interface IPick extends IQuickPickItem { readonly id: string }
@@ -822,13 +995,13 @@ export class AgentFleetIssueActions {
 	private menuOfMany(issues: readonly IFleetIssue[], anchor: HTMLElement): void {
 		type Pick = { readonly run: () => void };
 		const item = (id: string, label: string, icon: ThemeIcon, run: () => void, keybinding?: string): IVoltMenuItem<Pick> => ({ id, label, icon, ...(keybinding ? { keybinding } : {}), data: { run } });
-		showVoltMenu<Pick>(this.contextViewService, {
+		const handle: IVoltMenuHandle = showVoltMenu<Pick>(this.contextViewService, {
 			anchor,
 			width: 260,
 			ariaLabel: this.naming(issues),
 			sections: [
 				{ id: 'work', title: this.naming(issues), items: [item('primary', localize('voltFleetIssues.startAgents', "Start Agents"), Codicon.send, () => void this.runPrimary(issues))] },
-				{ id: 'edit', items: this.editItems(issues, item) },
+				{ id: 'edit', items: this.editItems(issues, () => handle) },
 				{
 					id: 'copy', items: [
 						item('copyKey', localize('voltFleetIssues.copyKeys', "Copy Keys"), Codicon.copy, () => void this.clipboard.writeText(issues.map(issue => issue.label).join('\n'))),
@@ -840,13 +1013,103 @@ export class AgentFleetIssueActions {
 		});
 	}
 
-	private editItems<T>(issues: readonly IFleetIssue[], item: (id: string, label: string, icon: ThemeIcon, run: () => void, keybinding?: string) => T): T[] {
+	/**
+	 * Change Status, Priority, Assign and Labels, each with its choices in a flyout beside it (read
+	 * from each issue's own tracker when it opens); the keys S, P, A and L still open the pickers.
+	 */
+	private editItems(issues: readonly IFleetIssue[], handle: () => IVoltMenuHandle | undefined): IVoltMenuItem<IMenuPick>[] {
+		const statusAble = this.able(issues, 'supportsStatusUpdates');
+		const assigneeAble = this.able(issues, 'supportsAssignees');
+		const labelsAble = this.able(issues, 'supportsLabels');
+		const entry = (id: string, label: string, icon: ThemeIcon, keybinding: string, able: readonly IFleetIssue[], submenu: IVoltSubmenu<IMenuPick>): IVoltMenuItem<IMenuPick> => ({
+			id, label, icon, keybinding, ...(able.length ? { submenu } : { disabled: true }), data: { run: () => undefined },
+		});
 		return [
-			item('status', localize('voltFleetIssues.status', "Change Status"), Codicon.circleLarge, () => void this.pickStatus(issues), 'S'),
-			item('priority', localize('voltFleetIssues.priority', "Change Priority"), Codicon.flame, () => void this.pickPriority(issues), 'P'),
-			item('assignee', localize('voltFleetIssues.assignee', "Assign"), Codicon.account, () => void this.pickAssignee(issues), 'A'),
-			item('labels', localize('voltFleetIssues.labels', "Labels"), Codicon.tag, () => void this.pickLabels(issues), 'L'),
+			entry('status', localize('voltFleetIssues.status', "Change Status"), Codicon.circleLarge, 'S', statusAble, this.fieldSubmenu(statusAble, this.statusField())),
+			// Every issue has a priority: its tracker's, or one kept on this computer.
+			entry('priority', localize('voltFleetIssues.priority', "Change Priority"), Codicon.flame, 'P', issues, this.prioritySubmenu(issues)),
+			entry('assignee', localize('voltFleetIssues.assignee', "Assign"), Codicon.account, 'A', assigneeAble, this.fieldSubmenu(assigneeAble, this.peopleField(assigneeAble))),
+			entry('labels', localize('voltFleetIssues.labels', "Labels"), Codicon.tag, 'L', labelsAble, this.labelsSubmenu(labelsAble, handle)),
 		];
+	}
+
+	/** One field's choices as a flyout: the current one checked; a pick sets it on every issue that has it. */
+	private fieldSubmenu<T extends IIssueOption>(issues: readonly IFleetIssue[], field: Pick<IPickedField<T>, 'options' | 'current' | 'change' | 'none' | 'noneIcon' | 'describe' | 'icon' | 'search'>): IVoltSubmenu<IMenuPick> {
+		let options: Promise<ReadonlyMap<string, readonly T[]>> | undefined;
+		return {
+			width: field.search ? 260 : 240,
+			maxListHeight: 320,
+			...(field.search ? { search: { placeholder: field.search, icon: true } } : {}),
+			emptyMessage: localize('voltFleetIssues.noOptions', "Nothing to choose from"),
+			sections: async () => {
+				options ??= this.optionsOf(issues, field.options);
+				const found = await options;
+				const all = mergeIssueOptions([...found.values()]);
+				const current = commonValue(issues, field.current)?.toLowerCase();
+				const choice = (id: string, label: string, option: T | null): IVoltMenuItem<IMenuPick> => {
+					const description = option ? field.describe?.(option) : undefined;
+					const icon = option ? (field.icon ? () => field.icon!(option) : undefined) : field.noneIcon;
+					return {
+						id, label,
+						...((option?.name ?? '').toLowerCase() === current ? { checked: true } : {}),
+						...(description ? { description } : {}),
+						...(icon ? { icon } : {}),
+						...(typeof (option as { login?: unknown } | undefined)?.login === 'string' ? { keywords: (option as { login: string }).login } : {}),
+						// "No assignee" stays while searching: it is always a way out.
+						...(option ? {} : { alwaysShow: true }),
+						data: { run: () => this.applyOption(issues, option, found, field) },
+					};
+				};
+				const items = [...(field.none ? [choice('none', field.none, null)] : []), ...all.map(option => choice(`option:${option.name}`, option.name, option))];
+				return [{ id: 'options', items }];
+			},
+		};
+	}
+
+	/** Labels as ticks in a flyout that stays open: a tick adds the label to every issue, an untick takes it off all. */
+	private labelsSubmenu(issues: readonly IFleetIssue[], handle: () => IVoltMenuHandle | undefined): IVoltSubmenu<IMenuPick> {
+		const own = new Map(issues.map(issue => [issue.key, new Set((issue.tracker?.labelItems.map(label => label.name) ?? issue.labels).map(name => name.toLowerCase()))]));
+		const having = (name: string) => issues.filter(issue => own.get(issue.key)?.has(name)).length;
+		let options: Promise<ReadonlyMap<string, readonly IVoltTrackerLabel[]>> | undefined;
+		return {
+			width: 240,
+			maxListHeight: 320,
+			search: { placeholder: localize('voltFleetIssues.labelsSearch', "Find a label") },
+			emptyMessage: localize('voltFleetIssues.noLabels', "No labels"),
+			sections: async query => {
+				options ??= this.optionsOf<IVoltTrackerLabel>(issues, async issue => (await this.metaOf(issue)).labels);
+				const found = await options;
+				const needle = query.trim().toLowerCase();
+				const items = mergeIssueOptions([...found.values()]).filter(label => !needle || label.name.toLowerCase().includes(needle)).map((label): IVoltMenuItem<IMenuPick> => {
+					const name = label.name.toLowerCase();
+					const count = having(name);
+					const on = count === issues.length;
+					return {
+						id: `label:${name}`, label: label.name, checked: on, keepOpen: true,
+						...(count && !on ? { description: localize('voltFleetIssues.onSome', "on {0} of {1}", count, issues.length) } : {}),
+						data: {
+							run: () => {
+								const requests: IIssueChangeRequest[] = [];
+								for (const issue of issues) {
+									const match = (found.get(issue.key) ?? []).find(item => item.name.toLowerCase() === name);
+									const has = own.get(issue.key)?.has(name);
+									if (match && on && has) {
+										requests.push({ ref: issue.ref, label: issue.label, change: { addLabelIds: [], removeLabelIds: [match.id] } });
+										own.get(issue.key)?.delete(name);
+									} else if (match && !on && !has) {
+										requests.push({ ref: issue.ref, label: issue.label, change: { addLabelIds: [match.id], removeLabelIds: [] } });
+										own.get(issue.key)?.add(name);
+									}
+								}
+								void changeIssues(this.trackers, this.notifications, requests);
+								handle()?.refresh();
+							},
+						},
+					};
+				});
+				return [{ id: 'labels', items }];
+			},
+		};
 	}
 
 	menu(issues: readonly IFleetIssue[], anchor: HTMLElement): void {
@@ -874,7 +1137,7 @@ export class AgentFleetIssueActions {
 					item('ticket', localize('voltFleetIssues.openTicket2', "Open Ticket"), Codicon.issues, () => this.openIssue(issue)),
 				],
 			},
-			{ id: 'edit', items: this.editItems(issues, item) },
+			{ id: 'edit', items: this.editItems(issues, () => handle) },
 			{
 				id: 'copy', items: [
 					item('copyKey', localize('voltFleetIssues.copyKey', "Copy Key"), Codicon.copy, () => void this.clipboard.writeText(issue.label), isMacintosh ? '\u2318.' : 'Ctrl+.'),
@@ -889,7 +1152,7 @@ export class AgentFleetIssueActions {
 				],
 			}] : []),
 		];
-		showVoltMenu<Pick>(this.contextViewService, {
+		const handle: IVoltMenuHandle = showVoltMenu<Pick>(this.contextViewService, {
 			anchor,
 			width: 260,
 			ariaLabel: `${issue.label} ${issue.title}`,

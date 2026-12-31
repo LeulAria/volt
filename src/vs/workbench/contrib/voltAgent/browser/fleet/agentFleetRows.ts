@@ -5,6 +5,7 @@
 
 import { $, addDisposableListener, append, clearNode, EventHelper, EventType } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { createHomeSearchIcon } from '../home/agentHomeIcons.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { IListRenderer } from '../../../../../base/browser/ui/list/list.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
@@ -439,10 +440,19 @@ export function createFleetToolButton(parent: HTMLElement, store: DisposableStor
 	return button.element;
 }
 
+/** A search field a tab reads and drives: setting `value` runs its change handler. */
+export interface IFleetSearch {
+	value: string;
+	readonly inputElement: HTMLInputElement;
+	focus(): void;
+	select(): void;
+}
+
 /** The bar's compact search. Escape clears it. */
-export function createFleetSearch(parent: HTMLElement, store: DisposableStore, contextViewService: IContextViewService, options: { readonly placeholder: string; readonly ariaLabel: string; readonly onChange: (query: string) => void }): { focus(): void } {
-	const host = append(parent, $('.volt-fleet-search'));
-	append(host, $('span.volt-fleet-search-icon')).appendChild(renderIcon(Codicon.search));
+export function createFleetSearch(parent: HTMLElement, store: DisposableStore, contextViewService: IContextViewService, options: { readonly placeholder: string; readonly ariaLabel: string; readonly onChange: (query: string) => void }): IFleetSearch {
+	// The agent sidebar's Search, as on the Issues tab: its own glyph and a borderless field, the text centred.
+	const host = append(parent, $('.volt-fleet-search.volt-fleet-issues-search'));
+	append(host, $('span.lead')).appendChild(createHomeSearchIcon());
 	const box = store.add(new InputBox(host, contextViewService, {
 		placeholder: options.placeholder,
 		ariaLabel: options.ariaLabel,
@@ -458,10 +468,14 @@ export function createFleetSearch(parent: HTMLElement, store: DisposableStore, c
 		}
 	}));
 	return {
+		get value() { return box.value; },
+		set value(value: string) { box.value = value; },
+		inputElement: box.inputElement,
 		focus: () => {
 			box.focus();
 			box.select();
 		},
+		select: () => box.select(),
 	};
 }
 

@@ -9,7 +9,6 @@
     "fleet",
     "tickets",
     "slack-and-telegram",
-    "chat-apps",
-    "sound"
+    "chat-apps"
   ]
 }

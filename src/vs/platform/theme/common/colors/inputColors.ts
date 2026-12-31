@@ -114,11 +114,11 @@ export const buttonForeground = registerColor('button.foreground',
 	nls.localize('buttonForeground', "Button foreground color."));
 
 export const buttonSeparator = registerColor('button.separator',
-	transparent(buttonForeground, .4),
+	{ dark: transparent(buttonForeground, .4), light: transparent(buttonForeground, .4), hcDark: contrastBorder, hcLight: contrastBorder },
 	nls.localize('buttonSeparator', "Button separator color."));
 
 export const buttonBackground = registerColor('button.background',
-	{ dark: '#0E639C', light: '#007ACC', hcDark: null, hcLight: '#0F4A85' },
+	{ dark: '#0E639C', light: '#007ACC', hcDark: Color.black, hcLight: '#0F4A85' },
 	nls.localize('buttonBackground', "Button background color."));
 
 export const buttonHoverBackground = registerColor('button.hoverBackground',
@@ -136,6 +136,10 @@ export const buttonSecondaryForeground = registerColor('button.secondaryForegrou
 export const buttonSecondaryBackground = registerColor('button.secondaryBackground',
 	{ dark: '#3A3D41', light: '#5F6A79', hcDark: null, hcLight: Color.white },
 	nls.localize('buttonSecondaryBackground', "Secondary button background color."));
+
+export const buttonSecondaryBorder = registerColor('button.secondaryBorder',
+	{ dark: transparent(foreground, 0.15), light: transparent(foreground, 0.15), hcDark: contrastBorder, hcLight: contrastBorder },
+	nls.localize('buttonSecondaryBorder', "Secondary button border color."));
 
 export const buttonSecondaryHoverBackground = registerColor('button.secondaryHoverBackground',
 	{ dark: lighten(buttonSecondaryBackground, 0.2), light: darken(buttonSecondaryBackground, 0.2), hcDark: null, hcLight: null },

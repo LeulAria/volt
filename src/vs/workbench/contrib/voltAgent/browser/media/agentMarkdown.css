@@ -1219,7 +1219,7 @@ code.volt-md-code.volt-md-diff {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-diagram-pending .volt-diagram-drawing {
+.monaco-workbench.monaco-reduce-motion .volt-diagram-pending .volt-diagram-drawing {
 	animation: none;
 	-webkit-text-fill-color: currentColor;
 }
@@ -1262,7 +1262,7 @@ code.volt-md-code.volt-md-diff {
 }
 
 .volt-diagram-view-enter {
-	animation: volt-diagram-view-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: volt-diagram-view-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes volt-diagram-view-enter {

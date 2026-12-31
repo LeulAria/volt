@@ -6,9 +6,15 @@
 import { IDisposable } from './lifecycle.js';
 import { env } from './process.js';
 
+let _isHotReloadEnabled = false;
+
+export function enableHotReload() {
+	_isHotReloadEnabled = true;
+}
+
 export function isHotReloadEnabled(): boolean {
 	// Class-rewrapping (wrapInHotClass) is opt-in. It breaks DI and can crash the window.
-	return !!env['VSCODE_DEV_DEBUG'];
+	return _isHotReloadEnabled || !!env['VSCODE_DEV_DEBUG'];
 }
 
 export function isDevHotApplyEnabled(): boolean {
@@ -100,12 +106,14 @@ if (isDevHotApplyEnabled()) {
 					if (oldExportedItem) {
 						for (const prop of Object.getOwnPropertyNames(exportedItem.prototype)) {
 							const descriptor = Object.getOwnPropertyDescriptor(exportedItem.prototype, prop)!;
+							// eslint-disable-next-line local/code-no-any-casts
 							const oldDescriptor = Object.getOwnPropertyDescriptor((oldExportedItem as any).prototype, prop);
 
 							if (descriptor?.value?.toString() !== oldDescriptor?.value?.toString()) {
 								console.log(`[hot-reload] Patching prototype method '${key}.${prop}'`);
 							}
 
+							// eslint-disable-next-line local/code-no-any-casts
 							Object.defineProperty((oldExportedItem as any).prototype, prop, descriptor);
 						}
 						newExports[key] = oldExportedItem;

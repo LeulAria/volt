@@ -85,6 +85,8 @@ export interface IReadableTextureAtlasPage {
 	 * glyphs in the order they have been drawn.
 	 */
 	readonly glyphs: IterableIterator<Readonly<ITextureAtlasPageGlyph>>;
+	/** How many glyphs have been drawn to the page. */
+	readonly glyphCount: number;
 	/**
 	 * The source canvas for the texture atlas page.
 	 */

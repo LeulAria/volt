@@ -1383,6 +1383,13 @@ export class VoltTestController extends Disposable implements IWorkbenchContribu
 				const suffix = `/${ref.file.replace(/\\/g, '/').replace(/^\.\//, '')}`;
 				candidates = all.filter(file => file.uri.path.endsWith(suffix));
 			}
+			if (!candidates.length) {
+				// The compiled file or module the runner loaded (out/vs/a.test.js, vs/a.test): the source whose path ends the same, without the extension.
+				const tail = ref.file.replace(/\\/g, '/').replace(/^(?:.*\/)?(?:out|out-build|dist|build|lib)\//, '').replace(/^\.\//, '').replace(/\.[cm]?[jt]sx?$/, '');
+				if (tail.includes('/')) {
+					candidates = all.filter(file => file.uri.path.replace(/\.[cm]?[jt]sx?$/, '').endsWith(`/${tail}`));
+				}
+			}
 			exact = candidates.length === 1;
 		} else if (ref.fileHint) {
 			const suffix = `/${ref.fileHint}`;

@@ -20,9 +20,14 @@ export const IDLE_GC_REGROWTH_BYTES = 24 * 1024 * 1024;
  * to, and the pages it pooled. 30 s after 15 seeded chats (dev build, round 8) the server's footprint was 233 MB
  * with a 97 MB heap; a plain `gc()` left it at 232, a `last-resort` one took it to 161 (62 ms on the quiet server).
  */
-export function memoryReducingGc(globals: { gc?: (options?: object) => unknown } = globalThis as { gc?: (options?: object) => unknown }): (() => unknown) | undefined {
+export function memoryReducingGc(globals: { gc?: (options?: object) => unknown; Bun?: { gc(force: boolean): unknown } } = globalThis as { gc?: (options?: object) => unknown }): (() => unknown) | undefined {
 	const gc = globals.gc;
-	return gc ? () => gc({ type: 'major', execution: 'sync', flavor: 'last-resort' }) : undefined;
+	if (gc) {
+		return () => gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+	}
+	// The Bun build (see voltBunRuntime): a synchronous full collection of JavaScriptCore's heap.
+	const bun = globals.Bun;
+	return bun ? () => bun.gc(true) : undefined;
 }
 
 /**
@@ -45,6 +50,8 @@ export class ServerMemoryReducer extends Disposable {
 		private readonly delayMs = IDLE_GC_DELAY_MS,
 		private readonly recheckMs = IDLE_GC_RECHECK_MS,
 		private readonly rss: () => number = () => process.memoryUsage.rss(),
+		/** Something left much garbage (chats read or unloaded): worth a collection once that is over and the server is quiet. */
+		onDidRelease: Event<unknown> = Event.None,
 	) {
 		super();
 		if (!this.gc) {
@@ -59,6 +66,12 @@ export class ServerMemoryReducer extends Disposable {
 				if (!this.running.size) {
 					this.schedule();
 				}
+			}
+		}));
+		this._register(onDidRelease(() => {
+			// Each one puts it off, so a window going through its chats is not interrupted by it
+			if (!this.running.size) {
+				this.schedule();
 			}
 		}));
 		this._register(toDisposable(() => this.cancel()));

@@ -5,16 +5,16 @@
 
 import Vinyl from 'vinyl';
 import through from 'through';
-import * as builder from './builder';
+import * as builder from './builder.ts';
 import ts from 'typescript';
 import { Readable, Writable, Duplex } from 'stream';
 import { dirname } from 'path';
-import { strings } from './utils';
+import { strings } from './utils.ts';
 import { readFileSync, statSync } from 'fs';
 import log from 'fancy-log';
-import { ESBuildTranspiler, ITranspiler, OxcTranspiler, RolldownTranspiler, TscTranspiler } from './transpiler';
-import { DevTranspileEngine } from './devEngine';
-import colors = require('ansi-colors');
+import { ESBuildTranspiler, type ITranspiler, OxcTranspiler, RolldownTranspiler, TscTranspiler } from './transpiler.ts';
+import type { DevTranspileEngine } from './devEngine.ts';
+import colors from 'ansi-colors';
 
 export interface IncrementalCompiler {
 	(token?: any): Readable & Writable;
@@ -108,7 +108,7 @@ export function create(
 			if (!file.contents) {
 				return;
 			}
-			if (!config.transpileOnlyIncludesDts && file.path.endsWith('.d.ts')) {
+			if (!config.transpileOnlyIncludesDts && /\.d\.[cm]?ts$/.test(file.path)) {
 				return;
 			}
 
@@ -137,10 +137,10 @@ export function create(
 				: engine === 'esbuild'
 					? new ESBuildTranspiler(logFn, printDiagnostic, projectPath, cmdLine)
 					: new TscTranspiler(logFn, printDiagnostic, projectPath, cmdLine);
-		result = <any>(() => createTranspileStream(transpiler));
+		result = (() => createTranspileStream(transpiler)) as IncrementalCompiler;
 	} else {
 		const _builder = builder.createTypeScriptBuilder({ logFn }, projectPath, cmdLine);
-		result = <any>((token: builder.CancellationToken) => createCompileStream(_builder, token));
+		result = ((token: builder.CancellationToken) => createCompileStream(_builder, token)) as IncrementalCompiler;
 	}
 
 	result.src = (opts?: { cwd?: string; base?: string }) => {
@@ -170,5 +170,5 @@ export function create(
 		};
 	};
 
-	return <IncrementalCompiler>result;
+	return result as IncrementalCompiler;
 }

@@ -566,6 +566,7 @@ export class McpHost extends Disposable {
 		const rpc = async (method: string, params: unknown, notify = false, token = CancellationToken.None): Promise<unknown> => {
 			const id = notify ? undefined : nextId++;
 			const ctx = await this.requestService.request({
+				callSite: 'volt.mcpHost',
 				type: 'POST',
 				url: config.url,
 				headers: {

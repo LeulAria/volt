@@ -10,7 +10,7 @@ import { joinPath } from '../../../../base/common/resources.js';
 import { URI } from '../../../../base/common/uri.js';
 import { IEnvironmentService } from '../../../../platform/environment/common/environment.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
-import { AgentSessionAttention, AgentSessionStatus, IAgentForkOrigin, IAgentHistoryListOptions, IAgentHistoryService, IAgentSessionAppendAssistant, IAgentSessionDraft, IAgentSessionHandle, IAgentSessionLifecycle, IAgentSessionMeta, IAgentSessionTranscript, IAgentSessionTruncation, IAgentSessionWorkspace } from '../../voltRuntime/common/history/agentHistory.js';
+import { AgentSessionAttention, AgentSessionStatus, IAgentForkOrigin, IAgentHistoryListOptions, IAgentHistoryService, IAgentImportedChat, IAgentSessionAppendAssistant, IAgentSessionDraft, IAgentSessionHandle, IAgentSessionLifecycle, IAgentSessionMeta, IAgentSessionTranscript, IAgentSessionTruncation, IAgentSessionWorkspace } from '../../voltRuntime/common/history/agentHistory.js';
 import { describeWorkspace, matchesHistoryListOptions, parseAttachmentRef, searchSessions, sortSessions } from '../../voltRuntime/common/history/agentHistoryLog.js';
 import { IVoltWindowScopeService } from '../../voltWindowScope/common/voltWindowScope.js';
 import { IAgentServerClientService } from './agentServerClient.js';
@@ -149,6 +149,7 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 	setUnread(id: string, unread: boolean): Promise<void> { return this.client.call('history.setUnread', id, unread); }
 	clearWoke(id: string): Promise<void> { return this.client.call('history.clearWoke', id); }
 	markAllRead(): Promise<void> { return this.client.call('history.markAllRead'); }
+	importChats(chats: readonly IAgentImportedChat[]): Promise<readonly string[]> { return this.client.call('history.importChats', chats); }
 	adoptFromDisk(refresh?: readonly string[]): Promise<void> { return this.client.call('history.adoptFromDisk', refresh ?? []); }
 	setAttention(id: string, attention: AgentSessionAttention | undefined): Promise<void> { return this.client.call('history.setAttention', id, attention); }
 	settleRunning(id: string, status: Exclude<AgentSessionStatus, 'running' | 'idle'>): Promise<void> { return this.client.call('history.settleRunning', id, status); }

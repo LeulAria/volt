@@ -220,6 +220,8 @@ export interface IAgentProjectUsageService {
 	/** Fires after counted chats change. */
 	readonly onDidChange: Event<void>;
 	totals(root: URI): IProjectUsageTotals;
+	/** What one chat has spent, with the turns it dropped since. Undefined for a chat that was never counted (no turn yet). */
+	chat(chatId: string): IProjectUsageTally | undefined;
 	/** Counts every chat that changed since it was last counted. */
 	refresh(): Promise<void>;
 }
@@ -262,6 +264,11 @@ export class AgentProjectUsageService extends Disposable implements IAgentProjec
 
 	totals(root: URI): IProjectUsageTotals {
 		return projectUsageTotals(this.records, projectUsageRoot(root), id => !!this.history.get(id));
+	}
+
+	chat(chatId: string): IProjectUsageTally | undefined {
+		const record = this.records.get(chatId);
+		return record ? addTallies(record.live, record.retired) : undefined;
 	}
 
 	refresh(): Promise<void> {

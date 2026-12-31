@@ -7,13 +7,11 @@ import { getActiveWindow } from '../../../../base/browser/dom.js';
 import { BugIndicatingError } from '../../../../base/common/errors.js';
 import { autorun, runOnChange } from '../../../../base/common/observable.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
-import { ILogService } from '../../../../platform/log/common/log.js';
 import { EditorOption } from '../../../common/config/editorOptions.js';
 import { Position } from '../../../common/core/position.js';
 import { Range } from '../../../common/core/range.js';
 import type { ViewportData } from '../../../common/viewLayout/viewLinesViewportData.js';
 import type { ViewContext } from '../../../common/viewModel/viewContext.js';
-import { TextureAtlasPage } from '../../gpu/atlas/textureAtlasPage.js';
 import { BindingId, type IGpuRenderStrategy } from '../../gpu/gpu.js';
 import { GPULifecycle } from '../../gpu/gpuDisposable.js';
 import { quadVertices } from '../../gpu/gpuUtils.js';
@@ -23,26 +21,17 @@ import { ViewPart } from '../../view/viewPart.js';
 import { ViewLineOptions } from '../viewLines/viewLineOptions.js';
 import type * as viewEvents from '../../../common/viewEvents.js';
 import { CursorColumns } from '../../../common/core/cursorColumns.js';
-import { TextureAtlas } from '../../gpu/atlas/textureAtlas.js';
 import { createContentSegmenter, type IContentSegmenter } from '../../gpu/contentSegmenter.js';
 import { ViewportRenderStrategy } from '../../gpu/renderStrategy/viewportRenderStrategy.js';
-import { FullFileRenderStrategy } from '../../gpu/renderStrategy/fullFileRenderStrategy.js';
 import { MutableDisposable } from '../../../../base/common/lifecycle.js';
 import type { ViewLineRenderingData } from '../../../common/viewModel.js';
 import { GlyphRasterizer } from '../../gpu/raster/glyphRasterizer.js';
-
-const enum GlyphStorageBufferInfo {
-	FloatsPerEntry = 2 + 2 + 2,
-	BytesPerEntry = GlyphStorageBufferInfo.FloatsPerEntry * 4,
-	Offset_TexturePosition = 0,
-	Offset_TextureSize = 2,
-	Offset_OriginPosition = 4,
-}
+import type { IViewLineHitTestProvider } from '../../controller/mouseHandler.js';
 
 /**
  * The GPU implementation of the ViewLines part.
  */
-export class ViewLinesGpu extends ViewPart implements IViewLines {
+export class ViewLinesGpu extends ViewPart implements IViewLines, IViewLineHitTestProvider {
 
 	private readonly canvas: HTMLCanvasElement;
 
@@ -58,10 +47,6 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 	private _vertexBuffer!: GPUBuffer;
 
-	private _glyphStorageBuffer!: GPUBuffer;
-	private _atlasGpuTexture!: GPUTexture;
-	private readonly _atlasGpuTextureVersions: number[] = [];
-
 	private _initialized = false;
 
 	private readonly _glyphRasterizer: MutableDisposable<GlyphRasterizer> = this._register(new MutableDisposable());
@@ -72,7 +57,6 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 		context: ViewContext,
 		private readonly _viewGpuContext: ViewGpuContext,
 		@IInstantiationService private readonly _instantiationService: IInstantiationService,
-		@ILogService private readonly _logService: ILogService,
 	) {
 		super(context);
 
@@ -98,19 +82,17 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 	async initWebgpu() {
 		// #region General
 
-		this._device = ViewGpuContext.deviceSync || await ViewGpuContext.device;
+		this._device = ViewGpuContext.deviceSync ?? await ViewGpuContext.requestDevice(this._instantiationService);
 
 		if (this._store.isDisposed) {
 			return;
 		}
 
 		const atlas = ViewGpuContext.atlas;
+		const atlasResources = ViewGpuContext.atlasResources;
 
 		// Rerender when the texture atlas deletes glyphs
 		this._register(atlas.onDidDeleteGlyphs(() => {
-			this._atlasGpuTextureVersions.length = 0;
-			this._atlasGpuTextureVersions[0] = 0;
-			this._atlasGpuTextureVersions[1] = 0;
 			this._renderStrategy.value!.reset();
 		}));
 
@@ -123,6 +105,7 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 		this._renderPassColorAttachment = {
 			view: null!, // Will be filled at render time
+			clearValue: { r: 0, g: 0, b: 0, a: 0 },
 			loadOp: 'load',
 			storeOp: 'store',
 		};
@@ -196,33 +179,16 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 		const fontFamily = this._context.configuration.options.get(EditorOption.fontFamily);
 		const fontSize = this._context.configuration.options.get(EditorOption.fontSize);
-		this._glyphRasterizer.value = this._register(new GlyphRasterizer(fontSize, fontFamily, this._viewGpuContext.devicePixelRatio.get(), ViewGpuContext.decorationStyleCache));
+		this._glyphRasterizer.value = this._register(new GlyphRasterizer(fontSize, fontFamily, this._viewGpuContext.devicePixelRatio.get(), ViewGpuContext.decorationStyleCache, this.canvas));
 		this._register(runOnChange(this._viewGpuContext.devicePixelRatio, () => {
 			this._refreshGlyphRasterizer();
 		}));
 
 
-		this._renderStrategy.value = this._instantiationService.createInstance(FullFileRenderStrategy, this._context, this._viewGpuContext, this._device, this._glyphRasterizer as { value: GlyphRasterizer });
-		// this._renderStrategy.value = this._instantiationService.createInstance(ViewportRenderStrategy, this._context, this._viewGpuContext, this._device);
-
-		this._glyphStorageBuffer = this._register(GPULifecycle.createBuffer(this._device, {
-			label: 'Monaco glyph storage buffer',
-			size: TextureAtlas.maximumPageCount * (TextureAtlasPage.maximumGlyphCount * GlyphStorageBufferInfo.BytesPerEntry),
-			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-		})).object;
-		this._atlasGpuTextureVersions[0] = 0;
-		this._atlasGpuTextureVersions[1] = 0;
-		this._atlasGpuTexture = this._register(GPULifecycle.createTexture(this._device, {
-			label: 'Monaco atlas texture',
-			format: 'rgba8unorm',
-			size: { width: atlas.pageSize, height: atlas.pageSize, depthOrArrayLayers: TextureAtlas.maximumPageCount },
-			dimension: '2d',
-			usage: GPUTextureUsage.TEXTURE_BINDING |
-				GPUTextureUsage.COPY_DST |
-				GPUTextureUsage.RENDER_ATTACHMENT,
-		})).object;
-
-		this._updateAtlasStorageBufferAndTexture();
+		const renderStrategy = this._instantiationService.createInstance(ViewportRenderStrategy, this._context, this._viewGpuContext, this._device, this._glyphRasterizer as { value: GlyphRasterizer });
+		this._renderStrategy.value = renderStrategy;
+		this._register(renderStrategy.onDidChangeBindGroupEntries(() => this._rebuildBindGroup?.()));
+		this._register(atlasResources.onDidChangeTexture(() => this._rebuildBindGroup?.()));
 
 		// #endregion Storage buffers
 
@@ -236,70 +202,30 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 		// #endregion Vertex buffer
 
-		// #region Shader module
-
-		const module = this._device.createShaderModule({
-			label: 'Monaco shader module',
-			code: this._renderStrategy.value!.wgsl,
-		});
-
-		// #endregion Shader module
-
 		// #region Pipeline
 
-		this._pipeline = this._device.createRenderPipeline({
-			label: 'Monaco render pipeline',
-			layout: 'auto',
-			vertex: {
-				module,
-				buffers: [
-					{
-						arrayStride: 2 * Float32Array.BYTES_PER_ELEMENT, // 2 floats, 4 bytes each
-						attributes: [
-							{ shaderLocation: 0, offset: 0, format: 'float32x2' },  // position
-						],
-					}
-				]
-			},
-			fragment: {
-				module,
-				targets: [
-					{
-						format: presentationFormat,
-						blend: {
-							color: {
-								srcFactor: 'src-alpha',
-								dstFactor: 'one-minus-src-alpha'
-							},
-							alpha: {
-								srcFactor: 'src-alpha',
-								dstFactor: 'one-minus-src-alpha'
-							},
-						},
-					}
-				],
-			},
-		});
+		this._pipeline = getPipeline(this._device, presentationFormat, renderStrategy.wgsl);
 
 		// #endregion Pipeline
 
 		// #region Bind group
 
+		const sampler = this._device.createSampler({
+			label: 'Monaco atlas sampler',
+			magFilter: 'nearest',
+			minFilter: 'nearest',
+		});
 		this._rebuildBindGroup = () => {
 			this._bindGroup = this._device.createBindGroup({
 				label: 'Monaco bind group',
 				layout: this._pipeline.getBindGroupLayout(0),
 				entries: [
 					// TODO: Pass in generically as array?
-					{ binding: BindingId.GlyphInfo, resource: { buffer: this._glyphStorageBuffer } },
+					{ binding: BindingId.GlyphInfo, resource: { buffer: atlasResources.glyphBuffer } },
 					{
-						binding: BindingId.TextureSampler, resource: this._device.createSampler({
-							label: 'Monaco atlas sampler',
-							magFilter: 'nearest',
-							minFilter: 'nearest',
-						})
+						binding: BindingId.TextureSampler, resource: sampler
 					},
-					{ binding: BindingId.Texture, resource: this._atlasGpuTexture.createView() },
+					{ binding: BindingId.Texture, resource: atlasResources.createTextureView() },
 					{ binding: BindingId.LayoutInfoUniform, resource: { buffer: layoutInfoUniformBuffer } },
 					{ binding: BindingId.AtlasDimensionsUniform, resource: { buffer: atlasInfoUniformBuffer } },
 					...this._renderStrategy.value!.bindGroupEntries
@@ -323,87 +249,6 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 		}
 	}
 
-	private _refreshRenderStrategy(viewportData: ViewportData) {
-		if (this._renderStrategy.value?.type === 'viewport') {
-			return;
-		}
-		if (viewportData.endLineNumber < FullFileRenderStrategy.maxSupportedLines && this._viewportMaxColumn(viewportData) < FullFileRenderStrategy.maxSupportedColumns) {
-			return;
-		}
-		this._logService.trace(`File is larger than ${FullFileRenderStrategy.maxSupportedLines} lines or ${FullFileRenderStrategy.maxSupportedColumns} columns, switching to viewport render strategy`);
-		const viewportRenderStrategy = this._instantiationService.createInstance(ViewportRenderStrategy, this._context, this._viewGpuContext, this._device, this._glyphRasterizer as { value: GlyphRasterizer });
-		this._renderStrategy.value = viewportRenderStrategy;
-		this._register(viewportRenderStrategy.onDidChangeBindGroupEntries(() => this._rebuildBindGroup?.()));
-		this._rebuildBindGroup?.();
-	}
-
-	private _viewportMaxColumn(viewportData: ViewportData): number {
-		let maxColumn = 0;
-		let lineData: ViewLineRenderingData;
-		for (let i = viewportData.startLineNumber; i <= viewportData.endLineNumber; i++) {
-			lineData = viewportData.getViewLineRenderingData(i);
-			maxColumn = Math.max(maxColumn, lineData.maxColumn);
-		}
-		return maxColumn;
-	}
-
-	private _updateAtlasStorageBufferAndTexture() {
-		for (const [layerIndex, page] of ViewGpuContext.atlas.pages.entries()) {
-			if (layerIndex >= TextureAtlas.maximumPageCount) {
-				console.log(`Attempt to upload atlas page [${layerIndex}], only ${TextureAtlas.maximumPageCount} are supported currently`);
-				continue;
-			}
-
-			// Skip the update if it's already the latest version
-			if (page.version === this._atlasGpuTextureVersions[layerIndex]) {
-				continue;
-			}
-
-			this._logService.trace('Updating atlas page[', layerIndex, '] from version ', this._atlasGpuTextureVersions[layerIndex], ' to version ', page.version);
-
-			const entryCount = GlyphStorageBufferInfo.FloatsPerEntry * TextureAtlasPage.maximumGlyphCount;
-			const values = new Float32Array(entryCount);
-			let entryOffset = 0;
-			for (const glyph of page.glyphs) {
-				values[entryOffset + GlyphStorageBufferInfo.Offset_TexturePosition] = glyph.x;
-				values[entryOffset + GlyphStorageBufferInfo.Offset_TexturePosition + 1] = glyph.y;
-				values[entryOffset + GlyphStorageBufferInfo.Offset_TextureSize] = glyph.w;
-				values[entryOffset + GlyphStorageBufferInfo.Offset_TextureSize + 1] = glyph.h;
-				values[entryOffset + GlyphStorageBufferInfo.Offset_OriginPosition] = glyph.originOffsetX;
-				values[entryOffset + GlyphStorageBufferInfo.Offset_OriginPosition + 1] = glyph.originOffsetY;
-				entryOffset += GlyphStorageBufferInfo.FloatsPerEntry;
-			}
-			if (entryOffset / GlyphStorageBufferInfo.FloatsPerEntry > TextureAtlasPage.maximumGlyphCount) {
-				throw new Error(`Attempting to write more glyphs (${entryOffset / GlyphStorageBufferInfo.FloatsPerEntry}) than the GPUBuffer can hold (${TextureAtlasPage.maximumGlyphCount})`);
-			}
-			this._device.queue.writeBuffer(
-				this._glyphStorageBuffer,
-				layerIndex * GlyphStorageBufferInfo.FloatsPerEntry * TextureAtlasPage.maximumGlyphCount * Float32Array.BYTES_PER_ELEMENT,
-				values,
-				0,
-				GlyphStorageBufferInfo.FloatsPerEntry * TextureAtlasPage.maximumGlyphCount
-			);
-			if (page.usedArea.right - page.usedArea.left > 0 && page.usedArea.bottom - page.usedArea.top > 0) {
-				this._device.queue.copyExternalImageToTexture(
-					{ source: page.source },
-					{
-						texture: this._atlasGpuTexture,
-						origin: {
-							x: page.usedArea.left,
-							y: page.usedArea.top,
-							z: layerIndex
-						}
-					},
-					{
-						width: page.usedArea.right - page.usedArea.left + 1,
-						height: page.usedArea.bottom - page.usedArea.top + 1
-					},
-				);
-			}
-			this._atlasGpuTextureVersions[layerIndex] = page.version;
-		}
-	}
-
 	public prepareRender(ctx: RenderingContext): void {
 		throw new BugIndicatingError('Should not be called');
 	}
@@ -423,19 +268,26 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 	// start to cost.
 
 	override onConfigurationChanged(e: viewEvents.ViewConfigurationChangedEvent): boolean {
+		this._viewGpuContext.updateLayout();
 		this._refreshGlyphRasterizer();
 		return true;
 	}
 	override onCursorStateChanged(e: viewEvents.ViewCursorStateChangedEvent): boolean { return true; }
 	override onDecorationsChanged(e: viewEvents.ViewDecorationsChangedEvent): boolean { return true; }
-	override onFlushed(e: viewEvents.ViewFlushedEvent): boolean { return true; }
+	override onFlushed(e: viewEvents.ViewFlushedEvent): boolean {
+		return true;
+	}
 
 	override onLinesChanged(e: viewEvents.ViewLinesChangedEvent): boolean { return true; }
-	override onLinesDeleted(e: viewEvents.ViewLinesDeletedEvent): boolean { return true; }
+	override onLinesDeleted(e: viewEvents.ViewLinesDeletedEvent): boolean {
+		return true;
+	}
 	override onLinesInserted(e: viewEvents.ViewLinesInsertedEvent): boolean { return true; }
 	override onLineMappingChanged(e: viewEvents.ViewLineMappingChangedEvent): boolean { return true; }
 	override onRevealRangeRequest(e: viewEvents.ViewRevealRangeRequestEvent): boolean { return true; }
 	override onScrollChanged(e: viewEvents.ViewScrollChangedEvent): boolean { return true; }
+	override onTokensChanged(e: viewEvents.ViewTokensChangedEvent): boolean { return true; }
+	override onTokensColorsChanged(e: viewEvents.ViewTokensColorsChangedEvent): boolean { return true; }
 	override onThemeChanged(e: viewEvents.ViewThemeChangedEvent): boolean { return true; }
 	override onZonesChanged(e: viewEvents.ViewZonesChangedEvent): boolean { return true; }
 
@@ -454,13 +306,12 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 			glyphRasterizer.fontSize !== fontSize ||
 			glyphRasterizer.devicePixelRatio !== devicePixelRatio
 		) {
-			this._glyphRasterizer.value = new GlyphRasterizer(fontSize, fontFamily, devicePixelRatio, ViewGpuContext.decorationStyleCache);
+			this._glyphRasterizer.value = new GlyphRasterizer(fontSize, fontFamily, devicePixelRatio, ViewGpuContext.decorationStyleCache, this.canvas);
 		}
 	}
 
 	public renderText(viewportData: ViewportData): void {
 		if (this._initialized) {
-			this._refreshRenderStrategy(viewportData);
 			return this._renderText(viewportData);
 		} else {
 			this._initViewportData = this._initViewportData ?? [];
@@ -469,13 +320,17 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 	}
 
 	private _renderText(viewportData: ViewportData): void {
-		this._viewGpuContext.rectangleRenderer.draw(viewportData);
+		if (!this.canvas.isConnected) {
+			// Glyphs take their smoothing from the page (see GlyphRasterizer), and every editor shares them
+			return;
+		}
+		this._renderPassColorAttachment.loadOp = this._viewGpuContext.rectangleRenderer.draw(viewportData) ? 'load' : 'clear';
 
 		const options = new ViewLineOptions(this._context.configuration, this._context.theme.type);
 
 		this._renderStrategy.value!.update(viewportData, options);
 
-		this._updateAtlasStorageBufferAndTexture();
+		ViewGpuContext.atlasResources.update();
 
 		const encoder = this._device.createCommandEncoder({ label: 'Monaco command encoder' });
 
@@ -486,7 +341,11 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 		// Only draw the content area
 		const contentLeft = Math.ceil(this._viewGpuContext.contentLeft.get() * this._viewGpuContext.devicePixelRatio.get());
-		pass.setScissorRect(contentLeft, 0, this.canvas.width - contentLeft, this.canvas.height);
+		// The text ends where a minimap on the right begins: the DOM's lines are as wide as the content
+		const { minimap } = this._context.configuration.options.get(EditorOption.layoutInfo);
+		const minimapLeft = minimap.minimapWidth > 0 ? Math.floor(minimap.minimapLeft * this._viewGpuContext.devicePixelRatio.get()) : 0;
+		const contentRight = Math.min(this.canvas.width, minimapLeft > contentLeft ? minimapLeft : this.canvas.width);
+		pass.setScissorRect(contentLeft, 0, Math.max(0, contentRight - contentLeft), this.canvas.height);
 
 		pass.setBindGroup(0, this._bindGroup);
 
@@ -500,6 +359,66 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 		this._lastViewportData = viewportData;
 		this._lastViewLineOptions = options;
+
+	}
+
+	/** The widest of the lines the GPU draws in this frame: they have no DOM nodes to measure. */
+	measureMaxLineWidth(viewportData: ViewportData, viewLineOptions: ViewLineOptions): number {
+		const dpr = getActiveWindow().devicePixelRatio;
+		let localMaxLineWidth = 0;
+
+		for (let lineNumber = viewportData.startLineNumber; lineNumber <= viewportData.endLineNumber; lineNumber++) {
+			if (!this._viewGpuContext.canRender(viewLineOptions, viewportData, lineNumber)) {
+				continue;
+			}
+
+			const lineData = viewportData.getViewLineRenderingData(lineNumber);
+			const lineWidth = this._computeLineWidth(lineData, viewLineOptions, dpr);
+			localMaxLineWidth = Math.max(localMaxLineWidth, lineWidth);
+		}
+
+		return localMaxLineWidth;
+	}
+
+	/**
+	 * Compute the width of a line in CSS pixels.
+	 */
+	private _computeLineWidth(lineData: ViewLineRenderingData, viewLineOptions: ViewLineOptions, dpr: number): number {
+		const content = lineData.content;
+		let contentSegmenter: IContentSegmenter | undefined;
+		if (!(lineData.isBasicASCII && viewLineOptions.useMonospaceOptimizations)) {
+			contentSegmenter = createContentSegmenter(lineData, viewLineOptions);
+		}
+
+		let width = 0;
+		let tabXOffset = 0;
+
+		for (let x = 0; x < content.length; x++) {
+			let chars: string;
+			if (lineData.isBasicASCII && viewLineOptions.useMonospaceOptimizations) {
+				chars = content.charAt(x);
+			} else {
+				const segment = contentSegmenter!.getSegmentAtIndex(x);
+				if (segment === undefined) {
+					continue;
+				}
+				chars = segment;
+			}
+
+			if (chars === '\t') {
+				const offsetBefore = x + tabXOffset;
+				tabXOffset = CursorColumns.nextRenderTabStop(x + tabXOffset, lineData.tabSize);
+				width += viewLineOptions.spaceWidth * (tabXOffset - offsetBefore);
+				tabXOffset -= x + 1;
+			} else if (lineData.isBasicASCII && viewLineOptions.useMonospaceOptimizations) {
+				width += viewLineOptions.spaceWidth;
+			} else {
+				// Nothing measures characters until the device is there
+				width += this._renderStrategy.value ? this._renderStrategy.value.glyphRasterizer.getTextMetrics(chars).width / dpr : viewLineOptions.spaceWidth;
+			}
+		}
+
+		return width;
 	}
 
 	linesVisibleRangesForRange(_range: Range, includeNewLines: boolean): LineVisibleRanges[] | null {
@@ -573,7 +492,25 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 		const viewportData = this._lastViewportData;
 		const viewLineOptions = this._lastViewLineOptions;
 
-		if (!viewportData || !viewLineOptions || lineNumber < viewportData.startLineNumber || lineNumber > viewportData.endLineNumber) {
+		if (!viewportData || !viewLineOptions) {
+			return null;
+		}
+		return this._measureLineRange(viewportData, viewLineOptions, lineNumber, startColumn, endColumn);
+	}
+
+	/**
+	 * Where a range of a line is in the frame being put together, before the line is drawn: revealing
+	 * the cursor sideways needs it. `null` for a line the DOM draws.
+	 */
+	measureLineRange(viewportData: ViewportData, viewLineOptions: ViewLineOptions, lineNumber: number, startColumn: number, endColumn: number): VisibleRanges | null {
+		if (lineNumber < viewportData.startLineNumber || lineNumber > viewportData.endLineNumber || !this._viewGpuContext.canRender(viewLineOptions, viewportData, lineNumber)) {
+			return null;
+		}
+		return this._measureLineRange(viewportData, viewLineOptions, lineNumber, startColumn, endColumn);
+	}
+
+	private _measureLineRange(viewportData: ViewportData, viewLineOptions: ViewLineOptions, lineNumber: number, startColumn: number, endColumn: number): VisibleRanges | null {
+		if (lineNumber < viewportData.startLineNumber || lineNumber > viewportData.endLineNumber) {
 			return null;
 		}
 
@@ -583,6 +520,9 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 		let contentSegmenter: IContentSegmenter | undefined;
 		if (!(lineData.isBasicASCII && viewLineOptions.useMonospaceOptimizations)) {
+			if (!this._renderStrategy.value) {
+				return null; // Nothing measures characters until the device is there
+			}
 			contentSegmenter = createContentSegmenter(lineData, viewLineOptions);
 		}
 
@@ -654,7 +594,8 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 		const lineRange = this._visibleRangesForLineRange(lineNumber, 1, lineData.maxColumn);
 		const lastRange = lineRange?.ranges.at(-1);
 		if (lastRange) {
-			return lastRange.width;
+			// Total line width is the left offset plus width of the last range
+			return lastRange.left + lastRange.width;
 		}
 
 		return undefined;
@@ -711,4 +652,40 @@ export class ViewLinesGpu extends ViewPart implements IViewLines {
 
 		return new Position(lineNumber, column + 1);
 	}
+}
+
+const pipelines = new WeakMap<GPUDevice, GPURenderPipeline>();
+
+/** The pipeline that draws text: the editors of a window share it, so its shader is compiled once. */
+function getPipeline(device: GPUDevice, format: GPUTextureFormat, wgsl: string): GPURenderPipeline {
+	let pipeline = pipelines.get(device);
+	if (!pipeline) {
+		const module = device.createShaderModule({ label: 'Monaco shader module', code: wgsl });
+		pipeline = device.createRenderPipeline({
+			label: 'Monaco render pipeline',
+			layout: 'auto',
+			vertex: {
+				module,
+				buffers: [{
+					arrayStride: 2 * Float32Array.BYTES_PER_ELEMENT, // 2 floats, 4 bytes each
+					attributes: [
+						{ shaderLocation: 0, offset: 0, format: 'float32x2' },  // position
+					],
+				}]
+			},
+			fragment: {
+				module,
+				targets: [{
+					format,
+					blend: {
+						color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' },
+						// The canvas is premultiplied: the text's coverage adds up as it is.
+						alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' },
+					},
+				}],
+			},
+		});
+		pipelines.set(device, pipeline);
+	}
+	return pipeline;
 }

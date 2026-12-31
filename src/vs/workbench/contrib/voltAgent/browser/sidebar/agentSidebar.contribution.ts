@@ -25,6 +25,7 @@ import {
 import { AgentThreadAttentionService, IAgentThreadAttentionService } from '../attention/agentThreadAttention.js';
 import { AgentChatBackgroundContribution } from '../chat/agentChatBackground.js';
 import { AgentChatWidthContribution } from '../chat/agentChatWidth.js';
+import { AgentPageCrumbProviders } from '../chrome/agentPageCrumbProviders.js';
 import { AGENT_COMPACT_LIST_SETTING } from '../home/agentHomeDensity.js';
 import { showProjectIconPicker } from './agentProjectIconPicker.js';
 import { AgentSidebarDecorationsContribution } from './agentSidebarDecorations.js';
@@ -110,6 +111,7 @@ class AgentThreadAttentionStarter implements IWorkbenchContribution {
 }
 
 registerWorkbenchContribution2(AgentThreadAttentionStarter.ID, AgentThreadAttentionStarter, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AgentPageCrumbProviders.ID, AgentPageCrumbProviders, WorkbenchPhase.AfterRestored);
 // The rail and the list's width must be known before the list is first drawn.
 registerWorkbenchContribution2(AgentSidebarRailContribution.ID, AgentSidebarRailContribution, WorkbenchPhase.BlockRestore);
 registerWorkbenchContribution2(AgentSidebarDecorationsContribution.ID, AgentSidebarDecorationsContribution, WorkbenchPhase.BlockRestore);

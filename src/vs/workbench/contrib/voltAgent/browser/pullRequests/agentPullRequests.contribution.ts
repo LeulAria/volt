@@ -402,7 +402,7 @@ registerAction2(class extends Action2 {
 		const progressService = accessor.get(IProgressService);
 		const notificationService = accessor.get(INotificationService);
 		const repository = [...scmService.repositories].find(candidate => URI.isUri(rootUri) && candidate.provider.rootUri?.toString() === rootUri.toString())
-			?? accessor.get(ISCMViewService).activeRepository.get();
+			?? accessor.get(ISCMViewService).activeRepository.get()?.repository;
 		const root = repository?.provider.rootUri;
 		if (!repository || !root || root.scheme !== 'file') {
 			return;

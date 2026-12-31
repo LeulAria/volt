@@ -95,7 +95,7 @@ const ORCHESTRATOR_METHODS = ['submit', 'move', 'resumeLimit', 'configureLimit',
 const HISTORY_METHODS = [
 	'search', 'rename', 'setAgentTitle', 'delete', 'setPinned', 'setArchived', 'setSettled', 'setAutoSettle', 'setSnoozed', 'restoreLifecycle',
 	'setUnread', 'clearWoke', 'markAllRead', 'setAttention', 'settleRunning', 'pinSessionWorkspace', 'pinSessionParent', 'putAttachment', 'getAttachment',
-	'attachmentResource', 'flushAll', 'readTranscript', 'adoptFromDisk',
+	'attachmentResource', 'flushAll', 'readTranscript', 'adoptFromDisk', 'importChats',
 ] as const;
 const HANDLE_METHODS = ['load', 'loadDraft', 'saveDraft', 'setMeta', 'appendUser', 'appendAssistant', 'truncate', 'flush'] as const;
 const PROJECT_METHODS = ['registerProject', 'registerScratchProject', 'unregisterProject', 'bindSession', 'rebindUnstartedSession'] as const;

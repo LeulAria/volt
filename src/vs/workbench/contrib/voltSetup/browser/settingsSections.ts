@@ -18,6 +18,8 @@ import { IVoltProjectSettingsService } from './projectSettingsService.js';
 import { VoltStorageView } from './storageView.js';
 
 export const VOLT_SETUP_COMMAND_ID = 'volt.setup.open';
+export const VOLT_SHOW_INTRO_COMMAND_ID = 'volt.intro.show';
+export const VOLT_IMPORT_CHATS_COMMAND_ID = 'volt.setup.importChats';
 export { VOLT_PROJECT_SETTINGS_COMMAND_ID };
 export const VOLT_MANAGE_STORAGE_COMMAND_ID = 'volt.storage.manage';
 

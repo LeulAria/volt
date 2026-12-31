@@ -16,6 +16,9 @@ import { pathToFileURL } from 'node:url';
 
 const releaseAndCiScripts = /^build\/volt\/(ci|release)\//;
 
+/** What the root install (pnpm) installs, and the Node.js it runs on. */
+const rootDependencies = [/^package\.json$/, /^pnpm-lock\.yaml$/, /^pnpm-workspace\.yaml$/, /^\.pnpmfile\.mjs$/, /^\.nvmrc$/];
+
 /**
  * Each job's trigger paths (repository-relative, `/` separators). A file can wake several jobs.
  * @type {Record<string, { include: RegExp[], exclude?: RegExp[] }>}
@@ -23,12 +26,12 @@ const releaseAndCiScripts = /^build\/volt\/(ci|release)\//;
 export const areas = {
 	// Type check, layer checks and unit tests over src/.
 	src: {
-		include: [/^src\//, /^test\//, /^build\//, /^remote\//, /^scripts\//, /^resources\//, /^\.eslint-plugin-local\//, /^(package|package-lock)\.json$/, /^\.npmrc$/, /^\.nvmrc$/, /^product\.json$/, /^gulpfile\.js$/, /^eslint\.config\.js$/],
+		include: [/^src\//, /^test\//, /^build\//, /^remote\//, /^scripts\//, /^resources\//, /^\.eslint-plugin-local\//, ...rootDependencies, /^product\.json$/, /^gulpfile\.mjs$/,/^eslint\.config\.js$/],
 		exclude: [releaseAndCiScripts],
 	},
 	// Built-in extensions compile.
 	extensions: {
-		include: [/^extensions\//, /^build\//, /^(package|package-lock)\.json$/, /^\.npmrc$/, /^\.nvmrc$/],
+		include: [/^extensions\//, /^build\//, ...rootDependencies],
 		exclude: [releaseAndCiScripts],
 	},
 	cli: { include: [/^cli\//] },

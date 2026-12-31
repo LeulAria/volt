@@ -6,7 +6,7 @@
 import { Event } from '../../../../../base/common/event.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { IKeyMods, IQuickPickSeparator, IQuickInputService, IQuickPick, ItemActivation } from '../../../../../platform/quickinput/common/quickInput.js';
-import { IEditorService } from '../../../../services/editor/common/editorService.js';
+import { IEditorService, SIDE_GROUP } from '../../../../services/editor/common/editorService.js';
 import { IRange } from '../../../../../editor/common/core/range.js';
 import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { IQuickAccessRegistry, Extensions as QuickaccessExtensions } from '../../../../../platform/quickinput/common/quickAccess.js';
@@ -26,15 +26,29 @@ import { onUnexpectedError } from '../../../../../base/common/errors.js';
 import { ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
 import { IQuickAccessTextEditorContext } from '../../../../../editor/contrib/quickAccess/browser/editorNavigationQuickAccess.js';
-import { IOutlineService, OutlineTarget } from '../../../../services/outline/browser/outline.js';
+import { IOutline, IOutlineService, OutlineTarget } from '../../../../services/outline/browser/outline.js';
 import { isCompositeEditor } from '../../../../../editor/browser/editorBrowser.js';
 import { ITextEditorOptions } from '../../../../../platform/editor/common/editor.js';
-import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IOutlineModelService } from '../../../../../editor/contrib/documentSymbols/browser/outlineModel.js';
 import { ILanguageFeaturesService } from '../../../../../editor/common/services/languageFeatures.js';
 import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
 import { accessibilityHelpIsShown, accessibleViewIsShown } from '../../../accessibility/browser/accessibilityConfiguration.js';
 import { matchesFuzzyIconAware, parseLabelWithIcons } from '../../../../../base/common/iconLabels.js';
+import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
+
+/**
+ * A single navigable entry backing the "no text editor" symbol picks
+ * (editor-pane outline). Provides the label to render and how to
+ * reveal/preview the underlying element.
+ */
+interface INavigablePickEntry {
+	readonly label: string;
+	readonly description?: string;
+	readonly ariaLabel?: string;
+	readonly iconClasses?: string[];
+	reveal(): void;
+	preview(): IDisposable;
+}
 
 export class GotoSymbolQuickAccessProvider extends AbstractGotoSymbolQuickAccessProvider {
 
@@ -42,14 +56,14 @@ export class GotoSymbolQuickAccessProvider extends AbstractGotoSymbolQuickAccess
 
 	constructor(
 		@IEditorService private readonly editorService: IEditorService,
-		@IEditorGroupsService private readonly editorGroupService: IEditorGroupsService,
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@ILanguageFeaturesService languageFeaturesService: ILanguageFeaturesService,
 		@IOutlineService private readonly outlineService: IOutlineService,
 		@IOutlineModelService outlineModelService: IOutlineModelService,
+		@IEditorGroupsService private readonly editorGroupService: IEditorGroupsService,
 	) {
 		super(languageFeaturesService, outlineModelService, {
-			openSideBySideDirection: () => this.configuration.openSideBySideDirection
+			openSideBySideDirection: () => this.editorGroupService.supportsSplitting ? this.configuration.openSideBySideDirection : undefined
 		});
 		this.onDidActiveTextEditorControlChange = this.editorService.onDidActiveEditorChange;
 	}
@@ -81,7 +95,7 @@ export class GotoSymbolQuickAccessProvider extends AbstractGotoSymbolQuickAccess
 	protected override gotoLocation(context: IQuickAccessTextEditorContext, options: { range: IRange; keyMods: IKeyMods; forceSideBySide?: boolean; preserveFocus?: boolean }): void {
 
 		// Check for sideBySide use
-		if ((options.keyMods.alt || (this.configuration.openEditorPinned && options.keyMods.ctrlCmd) || options.forceSideBySide) && this.editorService.activeEditor) {
+		if (this.editorGroupService.supportsSplitting && (options.keyMods.alt || (this.configuration.openEditorPinned && options.keyMods.ctrlCmd) || options.forceSideBySide) && this.editorService.activeEditor) {
 			context.restoreViewState?.(); // since we open to the side, restore view state in this editor
 
 			const editorOptions: ITextEditorOptions = {
@@ -90,7 +104,7 @@ export class GotoSymbolQuickAccessProvider extends AbstractGotoSymbolQuickAccess
 				preserveFocus: options.preserveFocus
 			};
 
-			this.editorGroupService.sideGroup.openEditor(this.editorService.activeEditor, editorOptions);
+			this.editorService.openEditor(this.editorService.activeEditor, editorOptions, SIDE_GROUP);
 		}
 
 		// Otherwise let parent handle it
@@ -129,6 +143,7 @@ export class GotoSymbolQuickAccessProvider extends AbstractGotoSymbolQuickAccess
 		if (this.canPickWithOutlineService()) {
 			return this.doGetOutlinePicks(picker);
 		}
+
 		return super.provideWithoutTextEditor(picker);
 	}
 
@@ -167,74 +182,7 @@ export class GotoSymbolQuickAccessProvider extends AbstractGotoSymbolQuickAccess
 				}
 			}));
 
-			const entries = outline.config.quickPickDataSource.getQuickPickElements();
-
-			const items: IGotoSymbolQuickPickItem[] = entries.map((entry, idx) => {
-				return {
-					kind: SymbolKind.File,
-					index: idx,
-					score: 0,
-					label: entry.label,
-					description: entry.description,
-					ariaLabel: entry.ariaLabel,
-					iconClasses: entry.iconClasses
-				};
-			});
-
-			disposables.add(picker.onDidAccept(() => {
-				picker.hide();
-				const [entry] = picker.selectedItems;
-				if (entry && entries[entry.index]) {
-					outline.reveal(entries[entry.index].element, {}, false, false);
-				}
-			}));
-
-			const updatePickerItems = () => {
-				const filteredItems = items.filter(item => {
-					if (picker.value === '@') {
-						// default, no filtering, scoring...
-						item.score = 0;
-						item.highlights = undefined;
-						return true;
-					}
-
-					const trimmedQuery = picker.value.substring(AbstractGotoSymbolQuickAccessProvider.PREFIX.length).trim();
-					const parsedLabel = parseLabelWithIcons(item.label);
-					const score = fuzzyScore(trimmedQuery, trimmedQuery.toLowerCase(), 0,
-						parsedLabel.text, parsedLabel.text.toLowerCase(), 0,
-						{ firstMatchCanBeWeak: true, boostFullMatch: true });
-
-					if (!score) {
-						return false;
-					}
-
-					item.score = score[1];
-					item.highlights = { label: matchesFuzzyIconAware(trimmedQuery, parsedLabel) ?? undefined };
-					return true;
-				});
-
-				if (filteredItems.length === 0) {
-					const label = localize('empty', 'No matching entries');
-					picker.items = [{ label, index: -1, kind: SymbolKind.String }];
-					picker.ariaLabel = label;
-				} else {
-					picker.items = filteredItems;
-				}
-			};
-			updatePickerItems();
-			disposables.add(picker.onDidChangeValue(updatePickerItems));
-
-			const previewDisposable = new MutableDisposable();
-			disposables.add(previewDisposable);
-
-			disposables.add(picker.onDidChangeActive(() => {
-				const [entry] = picker.activeItems;
-				if (entry && entries[entry.index]) {
-					previewDisposable.value = outline.preview(entries[entry.index].element);
-				} else {
-					previewDisposable.clear();
-				}
-			}));
+			this.installNavigablePicks(picker, disposables, this.outlineToNavigableEntries(outline));
 
 		}).catch(err => {
 			onUnexpectedError(err);
@@ -244,6 +192,86 @@ export class GotoSymbolQuickAccessProvider extends AbstractGotoSymbolQuickAccess
 		});
 
 		return disposables;
+	}
+
+	private outlineToNavigableEntries<E>(outline: IOutline<E>): INavigablePickEntry[] {
+		return outline.config.quickPickDataSource.getQuickPickElements().map(element => ({
+			label: element.label,
+			description: element.description,
+			ariaLabel: element.ariaLabel,
+			iconClasses: element.iconClasses,
+			reveal: () => outline.reveal(element.element, {}, false, false),
+			preview: () => outline.preview(element.element)
+		}));
+	}
+
+	private installNavigablePicks(picker: IQuickPick<IGotoSymbolQuickPickItem, { useSeparators: true }>, disposables: DisposableStore, entries: readonly INavigablePickEntry[]): void {
+		const items: IGotoSymbolQuickPickItem[] = entries.map((entry, index) => {
+			return {
+				kind: SymbolKind.File,
+				index,
+				score: 0,
+				label: entry.label,
+				description: entry.description,
+				ariaLabel: entry.ariaLabel,
+				iconClasses: entry.iconClasses
+			};
+		});
+
+		disposables.add(picker.onDidAccept(() => {
+			picker.hide();
+			const [item] = picker.selectedItems;
+			if (item) {
+				entries[item.index]?.reveal();
+			}
+		}));
+
+		const updatePickerItems = () => {
+			const filteredItems = items.filter(item => {
+				if (picker.value === '@') {
+					// default, no filtering, scoring...
+					item.score = 0;
+					item.highlights = undefined;
+					return true;
+				}
+
+				const trimmedQuery = picker.value.substring(AbstractGotoSymbolQuickAccessProvider.PREFIX.length).trim();
+				const parsedLabel = parseLabelWithIcons(item.label);
+				const score = fuzzyScore(trimmedQuery, trimmedQuery.toLowerCase(), 0,
+					parsedLabel.text, parsedLabel.text.toLowerCase(), 0,
+					{ firstMatchCanBeWeak: true, boostFullMatch: true });
+
+				if (!score) {
+					return false;
+				}
+
+				item.score = score[1];
+				item.highlights = { label: matchesFuzzyIconAware(trimmedQuery, parsedLabel) ?? undefined };
+				return true;
+			});
+
+			if (filteredItems.length === 0) {
+				const label = localize('empty', 'No matching entries');
+				picker.items = [{ label, index: -1, kind: SymbolKind.String }];
+				picker.ariaLabel = label;
+			} else {
+				picker.items = filteredItems;
+			}
+		};
+		updatePickerItems();
+		disposables.add(picker.onDidChangeValue(updatePickerItems));
+
+		const previewDisposable = new MutableDisposable();
+		disposables.add(previewDisposable);
+
+		disposables.add(picker.onDidChangeActive(() => {
+			const [item] = picker.activeItems;
+			if (item) {
+				previewDisposable.value = entries[item.index]?.preview();
+			} else {
+				previewDisposable.clear();
+			}
+		}));
 	}
 }
 

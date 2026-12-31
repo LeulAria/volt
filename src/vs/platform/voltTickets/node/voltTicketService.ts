@@ -26,6 +26,11 @@ import { TrackerOAuth } from './trackers/trackerOAuth.js';
 import { createTrackerSession, ITrackerRateLimitInfo, TrackerFetch } from './trackers/trackerSession.js';
 import { ITrackerSecret, ITrackerSecretStore, ITrackerVaultRecord, TrackerVault } from './trackers/trackerVault.js';
 import { TrelloTracker } from './trackers/trelloTracker.js';
+import { SentryTracker } from './trackers/sentryTracker.js';
+import { AsanaTracker } from './trackers/asanaTracker.js';
+import { ClickupTracker } from './trackers/clickupTracker.js';
+import { ShortcutTracker } from './trackers/shortcutTracker.js';
+import { YoutrackTracker } from './trackers/youtrackTracker.js';
 
 const CLI_TOKEN_TTL_MS = 5 * 60_000;
 const DEFAULT_LIST = 30;
@@ -85,6 +90,11 @@ export class VoltTicketService extends Disposable implements IVoltTicketService 
 			linear: adapters?.linear ?? new LinearTracker(),
 			jira: adapters?.jira ?? new JiraTracker(),
 			trello: adapters?.trello ?? new TrelloTracker(),
+			sentry: adapters?.sentry ?? new SentryTracker(),
+			asana: adapters?.asana ?? new AsanaTracker(),
+			clickup: adapters?.clickup ?? new ClickupTracker(),
+			shortcut: adapters?.shortcut ?? new ShortcutTracker(),
+			youtrack: adapters?.youtrack ?? new YoutrackTracker(),
 			merge: adapters?.merge ?? new MergeTracker(),
 		};
 		this.vault = new TrackerVault(secretStore, logService);
@@ -115,7 +125,7 @@ export class VoltTicketService extends Disposable implements IVoltTicketService 
 		const label = VOLT_TICKET_PROVIDER_LABELS[provider];
 		const host = cleanHost(request.host) ?? VOLT_TRACKER_DEFAULT_HOSTS[provider];
 		if (!host) {
-			throw new VoltTicketError('failed', `Enter your ${label} site, like acme.atlassian.net.`);
+			throw new VoltTicketError('failed', `Enter your ${label} site, like ${provider === 'youtrack' ? 'acme.youtrack.cloud' : 'acme.atlassian.net'}.`);
 		}
 		if (!/^[\w.-]+(:\d+)?$/.test(host)) {
 			throw new VoltTicketError('failed', `"${host}" is not a server name.`);
@@ -498,6 +508,12 @@ export class VoltTicketService extends Disposable implements IVoltTicketService 
 				}
 				return { 'Authorization': `OAuth oauth_consumer_key="${stored.secret.apiKey}", oauth_token="${token}"` };
 			}
+			case 'sentry':
+			case 'asana':
+			case 'youtrack': return { 'Authorization': `Bearer ${token}` };
+			// ClickUp takes a personal token as it is, Shortcut in a header of its own.
+			case 'clickup': return { 'Authorization': token };
+			case 'shortcut': return { 'Shortcut-Token': token };
 			case 'merge': {
 				if (!stored.secret.accountToken) {
 					throw new VoltTicketError('auth', `${label} needs the linked account's token. Connect it again in ${INTEGRATIONS}.`);

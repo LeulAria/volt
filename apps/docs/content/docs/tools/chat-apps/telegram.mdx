@@ -1,0 +1,53 @@
+---
+title: Telegram
+description: >-
+  Connect a Telegram bot to Volt: make it with BotFather, paste its token in Volt and say hello to get a pairing code.
+icon: chat:telegram
+---
+
+Write to your bot in Telegram, or name it in a group, and a Volt chat starts on your computer. The agent answers in the
+same thread (a topic in a group with topics), asks there when it needs you and posts the result.
+
+Telegram is in beta. Threads, pairing, projects and approvals work as on [Slack and Telegram](/docs/tools/slack-and-telegram).
+
+## Connect Telegram
+
+<Steps>
+<Step>
+
+### Make a bot
+
+In Telegram, open **@BotFather** and send `/newbot`. Choose a name and a username that ends in `bot`. BotFather answers with
+a token.
+
+</Step>
+<Step>
+
+### Connect it in Volt
+
+Open **Library > Connected**, choose **Connect a Chat App** and click the **Telegram** card. Paste the token in **Bot token**
+and choose **Connect**. If you press **Connect** with the field empty, the dialog says **Enter a value for Bot token.** and
+marks the field.
+
+</Step>
+<Step>
+
+### Say hello
+
+Open your bot in Telegram and send it a message. It answers with a pairing code.
+
+</Step>
+</Steps>
+
+Volt asks Telegram for new messages with long polling. There is no webhook to set up. A bot can be read by one program at a
+time, so do not use a token that another program already uses. In a group with topics, a topic is a thread.
+
+Next, [pair the people](/docs/tools/slack-and-telegram#pair-people) who may use the bot and
+[choose its projects](/docs/tools/slack-and-telegram#choose-the-project).
+
+## Next steps
+
+<Cards>
+  <Card title="Slack and Telegram" href="/docs/tools/slack-and-telegram" description="Threads, pairing, projects, approvals and troubleshooting." />
+  <Card title="Chat apps" href="/docs/tools/chat-apps" description="Every app and what it can do." />
+</Cards>

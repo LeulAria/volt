@@ -232,6 +232,11 @@
 	opacity: 0.6;
 }
 
+.volt-settings-crumb[hidden],
+.volt-settings-crumb-sep[hidden] {
+	display: none;
+}
+
 .volt-settings-crumb-sep {
 	display: inline-flex;
 	flex-shrink: 0;

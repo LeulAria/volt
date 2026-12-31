@@ -27,6 +27,7 @@ import {
   docsSidebarComponents,
 } from "@/components/docs/sidebar";
 import { DocsTopBar } from "@/components/docs/topBar";
+import { TryVoltButton } from "@/components/download/tryVolt";
 import { getMDXComponents } from "@/components/mdx";
 import { DOCS_REDIRECTS } from "@/lib/docsSections";
 import { docsOptions } from "@/lib/layout.shared";
@@ -146,6 +147,10 @@ const clientLoader = browserCollections.docs.createClientLoader({
           <DocsBody className="docs-body docs-home-body">
             <MDX components={getMDXComponents()} />
           </DocsBody>
+          {/* The home is the first page: Next leads on to Install Volt. */}
+          <div className="docs-home-pager">
+            <DocsPager />
+          </div>
           {feedback}
         </DocsPage>
       );
@@ -159,24 +164,32 @@ const clientLoader = browserCollections.docs.createClientLoader({
         footer={{ component: <DocsPager /> }}
       >
         <header className="docs-head">
-          <PageBreadcrumb className="docs-eyebrow" />
-          <DocsTitle>{frontmatter.title}</DocsTitle>
+          <div className="docs-head-top">
+            <div className="docs-head-title">
+              <PageBreadcrumb className="docs-eyebrow" />
+              <DocsTitle>{frontmatter.title}</DocsTitle>
+            </div>
+            <div className="docs-actions">
+              <MarkdownCopyButton markdownUrl={markdownUrl} />
+              <ViewOptionsPopover
+                markdownUrl={markdownUrl}
+                githubUrl={githubUrl}
+              />
+            </div>
+          </div>
           <DocsDescription className="docs-lead">
             {frontmatter.description}
           </DocsDescription>
           {path === DOCS_INSTALL_FILE ? (
-            <Link to="/download" className="docs-head-download">
-              <ArrowDownToLine aria-hidden="true" className="size-4" />
-              Download Volt
-            </Link>
+            <div className="docs-head-cta">
+              <Link to="/download" className="docs-head-download">
+                <ArrowDownToLine aria-hidden="true" className="size-4" />
+                Download Volt
+              </Link>
+              {/* Or run it from npm without installing: the same dialog as the download page. */}
+              <TryVoltButton bare className="docs-head-quick" />
+            </div>
           ) : null}
-          <div className="docs-actions">
-            <MarkdownCopyButton markdownUrl={markdownUrl} />
-            <ViewOptionsPopover
-              markdownUrl={markdownUrl}
-              githubUrl={githubUrl}
-            />
-          </div>
         </header>
         <DocsBody className="docs-body">
           <MDX components={getMDXComponents()} />

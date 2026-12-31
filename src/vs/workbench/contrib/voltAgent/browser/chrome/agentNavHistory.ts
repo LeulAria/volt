@@ -3,6 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Event } from '../../../../../base/common/event.js';
+
 /**
  * Open-sidebar header chrome for the back/forward arrows.
  * The drag strip must stop this far from the sidebar's right edge or it covers the arrows.
@@ -24,6 +26,24 @@ export interface IAgentNavEntry {
 	/** Same key means the same place, so a repeat visit does not grow the stack. */
 	readonly key: string;
 	open(): Promise<void>;
+}
+
+/** The part of an editor input that {@link createEditorReveal} needs. */
+interface IDisposableEditor {
+	readonly onWillDispose: Event<void>;
+	isDisposed(): boolean;
+}
+
+/**
+ * Shows `editor` while it is open, and opens its place anew once it is closed. The history keeps up to
+ * 50 of these, so a closed editor must be let go: a chat's input holds its whole transcript.
+ */
+export function createEditorReveal<T extends IDisposableEditor>(editor: T, reveal: (editor: T) => Promise<void>, reopen: () => Promise<void>): () => Promise<void> {
+	let open: T | undefined = editor.isDisposed() ? undefined : editor;
+	if (open) {
+		Event.once(open.onWillDispose)(() => open = undefined);
+	}
+	return () => open ? reveal(open) : reopen();
 }
 
 /**

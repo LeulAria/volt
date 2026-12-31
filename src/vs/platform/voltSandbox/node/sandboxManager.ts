@@ -667,7 +667,10 @@ export class SandboxManager {
 		// listening sandbox, a window that can reach minutes back and outlast the wait), awaited before
 		// the result is reported. The read writes a marker and waits for it, so a workload that swallowed
 		// its error and exited at once still has its refusal in the answer (DENIAL-FLUSH-1).
-		await prepared.flushDenials(DENIAL_FLUSH_MS, spawnedAt);
+		// A launcher that was never spawned refused nothing: there is no read to wait for.
+		if (child.pid !== undefined) {
+			await prepared.flushDenials(DENIAL_FLUSH_MS, spawnedAt);
+		}
 		listener.dispose();
 		await prepared.dispose();
 		// Disposing reads the last accounting (a cgroup's OOM kill), so the listener goes after it.

@@ -65,6 +65,7 @@ import { TestInstantiationService } from '../../../../platform/instantiation/tes
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { runWithFakedTimers } from '../../../../base/test/common/timeTravelScheduler.js';
 import { timeout } from '../../../../base/common/async.js';
+import { FormattingOptions } from '../../../../editor/common/languages.js';
 
 function assertRejects(fn: () => Promise<any>, message: string = 'Expected rejection') {
 	return fn().then(() => assert.ok(false, message), _err => assert.ok(true));
@@ -83,6 +84,7 @@ suite('ExtHostLanguageFeatureCommands', function () {
 	let rpcProtocol: TestRPCProtocol;
 	let extHost: ExtHostLanguageFeatures;
 	let mainThread: MainThreadLanguageFeatures;
+	let mainThreadCommands: MainThreadCommands;
 	let commands: ExtHostCommands;
 	let disposables: vscode.Disposable[] = [];
 
@@ -179,7 +181,7 @@ suite('ExtHostLanguageFeatureCommands', function () {
 			}
 		});
 		rpcProtocol.set(ExtHostContext.ExtHostCommands, commands);
-		rpcProtocol.set(MainContext.MainThreadCommands, insta.createInstance(MainThreadCommands, rpcProtocol));
+		mainThreadCommands = rpcProtocol.set(MainContext.MainThreadCommands, insta.createInstance(MainThreadCommands, rpcProtocol));
 		ExtHostApiCommands.register(commands);
 
 		const diagnostics = new ExtHostDiagnostics(rpcProtocol, new NullLogService(), new class extends mock<IExtHostFileSystemInfo>() { }, extHostDocumentsAndEditors);
@@ -204,6 +206,7 @@ suite('ExtHostLanguageFeatureCommands', function () {
 		setUnexpectedErrorHandler(originalErrorHandler);
 		model.dispose();
 		mainThread.dispose();
+		mainThreadCommands.dispose();
 
 		(<OutlineModelService>insta.get(IOutlineModelService)).dispose();
 		insta.dispose();
@@ -298,7 +301,10 @@ suite('ExtHostLanguageFeatureCommands', function () {
 		}));
 
 		await rpcProtocol.sync();
-		const edits = await commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeFormatDocumentProvider', model.uri);
+		const edits = await commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeFormatDocumentProvider', model.uri, {
+			insertSpaces: false,
+			tabSize: 4,
+		} satisfies FormattingOptions);
 		assert.strictEqual(edits.length, 1);
 	});
 
@@ -867,6 +873,7 @@ suite('ExtHostLanguageFeatureCommands', function () {
 			provideCompletionItems(): any {
 				const a = new types.CompletionItem('item1');
 				const b = new types.CompletionItem('item2');
+				// eslint-disable-next-line local/code-no-any-casts
 				return new types.CompletionList(<any>[a, b], true);
 			}
 		}, []));

@@ -47,6 +47,9 @@ export class ViewportData {
 
 	private readonly _model: IViewModel;
 
+	/** Every view part asks for the same lines in a frame: each is put together once. */
+	private readonly _lineRenderingData: (ViewLineRenderingData | undefined)[] = [];
+
 	public readonly lineHeight: number;
 
 	constructor(
@@ -74,7 +77,11 @@ export class ViewportData {
 	}
 
 	public getViewLineRenderingData(lineNumber: number): ViewLineRenderingData {
-		return this._model.getViewportViewLineRenderingData(this.visibleRange, lineNumber);
+		return this._lineRenderingData[lineNumber - this.startLineNumber] ??= this._model.getViewportViewLineRenderingData(this.visibleRange, lineNumber);
+	}
+
+	public getViewLineContinuesWithWrappedLine(lineNumber: number): boolean {
+		return this._model.getViewLineContinuesWithWrappedLine(lineNumber);
 	}
 
 	public getDecorationsInViewport(): ViewModelDecoration[] {

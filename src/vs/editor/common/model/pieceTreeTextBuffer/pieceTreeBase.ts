@@ -704,7 +704,9 @@ export class PieceTreeBase {
 			offsetInBuffer = (offset: number) => offset + start;
 			searcher.reset(0);
 		} else {
-			searchText = buffer.buffer;
+			// Stop at `end`: the buffer can be much larger than this node (e.g. the change buffer of
+			// an append-only model) and can contain text of other pieces after it.
+			searchText = buffer.buffer.substring(0, end);
 			offsetInBuffer = (offset: number) => offset;
 			searcher.reset(start);
 		}
@@ -1703,7 +1705,7 @@ export class PieceTreeBase {
 			prevNewLength
 		);
 
-		updateTreeMetadata(this, prev, - 1, -1);
+		updateTreeMetadata(this, prev, -1, -1);
 		if (prev.piece.length === 0) {
 			nodesToDel.push(prev);
 		}
@@ -1720,7 +1722,7 @@ export class PieceTreeBase {
 			newLength
 		);
 
-		updateTreeMetadata(this, next, - 1, -1);
+		updateTreeMetadata(this, next, -1, -1);
 		if (next.piece.length === 0) {
 			nodesToDel.push(next);
 		}

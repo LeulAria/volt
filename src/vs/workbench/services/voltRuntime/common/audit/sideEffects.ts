@@ -137,8 +137,21 @@ function operands(piece: string): string[] {
 	return words(piece).slice(1).filter(word => !word.startsWith('-'));
 }
 
+/** One pattern per flag letter (`r`, `R`): compiling it for every word of every command was most of `hasFlag`. */
+const SHORT_FLAG = new Map<string, RegExp>();
+
+function shortFlag(short: string): RegExp {
+	let pattern = SHORT_FLAG.get(short);
+	if (!pattern) {
+		pattern = new RegExp(`^-[A-Za-z]*${short}[A-Za-z]*$`);
+		SHORT_FLAG.set(short, pattern);
+	}
+	return pattern;
+}
+
 function hasFlag(piece: string, short: string, long?: string): boolean {
-	return words(piece).slice(1).some(word => (long && word === long) || (new RegExp(`^-[A-Za-z]*${short}[A-Za-z]*$`).test(word)));
+	const pattern = shortFlag(short);
+	return words(piece).slice(1).some(word => (long && word === long) || pattern.test(word));
 }
 
 type Finding = Omit<ISideEffect, 'command' | 'callId' | 'failed'>;

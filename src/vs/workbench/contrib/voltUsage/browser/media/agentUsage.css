@@ -895,7 +895,7 @@
 	position: absolute;
 	inset: 0;
 	background: rgba(0, 0, 0, 0.5);
-	animation: volt-usage-fade-in 160ms ease both;
+	animation: volt-usage-fade-in 160ms ease backwards;
 }
 
 .vs .volt-usage-dialog-backdrop,
@@ -928,7 +928,7 @@
 	isolation: isolate;
 	box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
 	outline: none;
-	animation: volt-usage-dialog-in 220ms var(--volt-usage-ease) both;
+	animation: volt-usage-dialog-in 220ms var(--volt-usage-ease) backwards;
 }
 
 .vs .volt-usage-dialog,
@@ -1364,7 +1364,7 @@
 
 .volt-usage-runway-past .col.animate .part {
 	transform-origin: bottom;
-	animation: volt-usage-bar-rise 520ms var(--volt-usage-ease) both;
+	animation: volt-usage-bar-rise 520ms var(--volt-usage-ease) backwards;
 	animation-delay: calc(var(--volt-usage-i) * 8ms);
 }
 
@@ -1882,7 +1882,7 @@
 
 /* Fills in a column at a time, left to right, the first time the page shows. */
 .volt-usage-calendar-graph .cell.animate {
-	animation: volt-usage-cell-in 360ms var(--volt-usage-ease) both;
+	animation: volt-usage-cell-in 360ms var(--volt-usage-ease) backwards;
 	animation-delay: calc(var(--volt-usage-col) * 22ms);
 }
 

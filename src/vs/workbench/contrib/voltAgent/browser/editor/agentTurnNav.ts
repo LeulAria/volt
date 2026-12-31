@@ -42,6 +42,19 @@ const LANDING_OFFSET = 8;
 /** Ticks never drop below this many, however short the thread is. */
 const TICKS_MIN = 12;
 
+/** What one pass reads from the layout before it writes anything. */
+interface ITurnNavMeasure {
+	readonly above: boolean;
+	readonly below: boolean;
+	/** The drawn messages on screen, `-1` when none is. */
+	readonly firstDrawn: number;
+	readonly lastDrawn: number;
+	/** Sent messages not drawn yet. */
+	readonly skipped: number;
+	/** Exchanges drawn. */
+	readonly drawn: number;
+}
+
 /** The rail of each thread, so keyboard commands can step through its messages. */
 const navs = new WeakMap<AgentThreadView, AgentTurnNav>();
 
@@ -252,8 +265,12 @@ export class AgentTurnNav extends Disposable {
 		const column = (reply ?? inner.querySelector('.volt-agent-turn:not(.user)') ?? inner.querySelector('.volt-agent-turn.user .volt-agent-bubble') ?? inner.querySelector('.volt-agent-turn'))?.getBoundingClientRect();
 		const gutter = column ? column.left - threadRect.left : 0;
 		const show = this.turns.length > 1 && gutter >= RAIL_WIDTH + 2 && threadRect.height > 0;
+		// Measured with the boxes above, before the rail's own classes and styles are written: read
+		// after them, the exchanges' boxes restyled and laid the thread out a second time per layout.
+		// The rail is absolutely placed, so nothing written here moves an exchange.
+		const measured = show ? this.measure() : undefined;
 		this.element.classList.toggle('hidden', !show);
-		if (!show) {
+		if (!measured) {
 			this.hideCard();
 			return;
 		}
@@ -268,7 +285,7 @@ export class AgentTurnNav extends Disposable {
 		this.element.style.left = `${Math.max(2, Math.floor((gutter - RAIL_WIDTH) / 2))}px`;
 		// Lines would crowd the text: dots, and the one under the pointer grows into its line.
 		this.element.classList.toggle('compact', gutter < COMPACT_GUTTER);
-		this.sync();
+		this.apply(measured);
 	}
 
 	private arrow(icon: ThemeIcon, label: string, direction: -1 | 1): HTMLButtonElement {
@@ -334,6 +351,11 @@ export class AgentTurnNav extends Disposable {
 
 	/** Lights the ticks of messages on screen and enables the arrows that have somewhere to go. */
 	private sync(): void {
+		this.apply(this.measure());
+	}
+
+	/** The layout reads of {@link sync}: which drawn messages are on screen, and whether any is above or below. */
+	private measure(): ITurnNavMeasure {
 		const viewport = this.thread.scroll.getDomNode().getBoundingClientRect();
 		const landing = viewport.top + LANDING_OFFSET;
 		const skipped = this.undrawn?.count() ?? 0;
@@ -351,6 +373,11 @@ export class AgentTurnNav extends Disposable {
 		const above = skipped > 0 || (exchanges.length > 0 && rectAt(0).top < landing - 2);
 		const below = exchanges.length > 0 && rectAt(exchanges.length - 1).top > landing + 2;
 		const [firstDrawn, lastDrawn] = turnNavVisibleRange(exchanges.length, rectAt, viewport.top + 1, viewport.bottom - 1);
+		return { above, below, firstDrawn, lastDrawn, skipped, drawn: exchanges.length };
+	}
+
+	/** The writes of {@link sync}, from what {@link measure} read. */
+	private apply({ above, below, firstDrawn, lastDrawn, skipped, drawn }: ITurnNavMeasure): void {
 		const first = firstDrawn < 0 ? -1 : firstDrawn + skipped;
 		const last = lastDrawn < 0 ? -1 : lastDrawn + skipped;
 		const start = turnNavWindowStart(this.turns.length, this.ticks.length, this.windowStart, first, last);
@@ -367,7 +394,7 @@ export class AgentTurnNav extends Disposable {
 		const dims = this.thread.scroll.getScrollDimensions();
 		this.up.disabled = !above;
 		this.down.disabled = !below || pos.scrollTop >= dims.scrollHeight - dims.height - 1;
-		const idle = !turnNavHasOffscreen(exchanges.length, firstDrawn, lastDrawn, skipped);
+		const idle = !turnNavHasOffscreen(drawn, firstDrawn, lastDrawn, skipped);
 		this.element.classList.toggle('idle', idle);
 		if (idle) {
 			this.hideCard();

@@ -149,7 +149,7 @@ export class GraphRenderer extends GitGraphCellRenderer<IGraphTemplate> {
 			return;
 		}
 		if (row.flat) {
-			template.root.prepend(searchNode(row.vm.isCurrent));
+			template.root.prepend(searchNode(row.vm.kind === 'HEAD'));
 			return;
 		}
 		const svg = renderSCMHistoryItemGraph(row.vm, g);
@@ -228,7 +228,7 @@ export class MessageRenderer extends GitGraphCellRenderer<IMessageTemplate> {
 		}
 		const item = row.vm.historyItem;
 		template.root.classList.remove('wip');
-		template.root.classList.toggle('current', row.vm.isCurrent);
+		template.root.classList.toggle('current', row.vm.kind === 'HEAD');
 		template.subject.textContent = item.subject;
 		template.detail.textContent = '';
 		template.disposables.add(this.host.hoverService.setupManagedHover(getDefaultHoverDelegate('element'), template.root, () => commitHover(this.host.themeService, item, row.agents)));

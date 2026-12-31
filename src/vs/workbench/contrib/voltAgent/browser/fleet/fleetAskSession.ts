@@ -28,7 +28,7 @@ const LISTS = [
 function guidance(scope: FleetAskScope): string {
 	if (scope === 'tickets') {
 		return [
-			'You are the Fleet assistant on Volt\'s Fleet page, Issues tab. The user asks about the issues of their projects\' tracker: which need them, what is in review, what the backlog holds, what an issue\'s chats are doing.',
+			'You are the Fleet assistant on Volt\'s Fleet page, Tracker tab. The user asks about the issues of their projects\' tracker: which need them, what is in review, what the backlog holds, what an issue\'s chats are doing.',
 			'Read the tracker with the volt MCP ticket tools: `list_tickets` for the issues (filter by state or assignee), `read_ticket` for one issue with its description, comments and the Volt chats linked to it. For what a linked chat is doing use `thread_inspect` and `thread_read`; `fleet_status` gives every chat at once.',
 			LISTS,
 		].join('\n');

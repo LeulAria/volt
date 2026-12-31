@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import '../media/agentViewSidebars.css';
-import { $, addDisposableListener, append, EventHelper, isHTMLElement } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, EventHelper, isHTMLElement, runAtThisOrScheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
@@ -210,6 +210,9 @@ function createStrokeIcon(owner: HTMLElement, pathD: string, strokeWidth = '1.5'
 	return svg;
 }
 
+/** After every other callback of the frame (the default is 0, higher runs first). */
+const OVERLAY_FRAME_PRIORITY = -10000;
+
 /**
  * Agent-layout sidebar chrome: a left toggle for the agent list, a right
  * panel button, and a right dock that collapses to an icon rail.
@@ -320,7 +323,10 @@ class AgentViewSidebarsContribution extends Disposable {
 	/** Watches the chat column the actions sit in; opening tools beside the chat narrows it. */
 	private readonly chatResize: ResizeObserver;
 	private observedChat: HTMLElement | undefined;
+	private readonly overlayFrame = this._register(new MutableDisposable());
 	private windowNarrow = false;
+	/** See {@link observedChatWidth}. */
+	private chatWidth: number | undefined;
 	/** The transcript's scrollable the toolbar sits in, observed so the card's height limit follows it. */
 	private observedScroller: HTMLElement | undefined;
 	/** Last {@link usesPopup}; the button's label and the popup follow its changes. */
@@ -672,7 +678,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		for (const action of this.dockActions()) {
 			this.createRailButton(rail, action);
 		}
-		// The chat's ticket, while it has one: the same page the toolbar's Ticket row opens.
+		// The chat's ticket, while it has one: opens where the toolbar's Ticket row does.
 		const ticketControl = this.ticketControl;
 		if (ticketControl) {
 			const ticketRail = this.createRailButton(rail, {
@@ -743,6 +749,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		this._register(CommandsRegistry.registerCommand(SHOW_AGENTS_IN_SIDE_TOOLBAR_COMMAND_ID, () => this.revealInToolbar(this.lineage.element), 'public'));
 
 		this.chatResize = new ResizeObserver(() => {
+			this.chatWidth = this.observedChat?.clientWidth;
 			this.syncDockToWindow();
 			this.layoutOverlay();
 		});
@@ -1037,8 +1044,9 @@ class AgentViewSidebarsContribution extends Disposable {
 		// Floating or beside the transcript changes whether a narrow column collapses them.
 		this.syncDockToWindow();
 		this.syncQuickOpenHost();
-		// Another chat's transcript: the card's height limit is that one's.
-		this.layoutOverlay();
+		// Another chat's transcript: the card's height limit is that one's. Read at the end of this frame, before it is
+		// painted, when the switch has made its other changes.
+		this.overlayFrame.value ??= runAtThisOrScheduleAtNextAnimationFrame(mainWindow, () => this.layoutOverlay(), OVERLAY_FRAME_PRIORITY);
 	}
 
 	/**
@@ -1106,8 +1114,16 @@ class AgentViewSidebarsContribution extends Disposable {
 		}
 		return quickOpenNarrowForSpace(
 			this.layoutService.mainContainerDimension?.width ?? 0,
-			this.observedChat?.clientWidth ?? 0,
+			this.observedChatWidth(),
 		);
+	}
+
+	/**
+	 * The chat column's width as its observer last saw it, which reports a change before the frame with it is painted.
+	 * Reading it from the element here laid the window out up to four times in one chat switch.
+	 */
+	private observedChatWidth(): number {
+		return this.chatWidth ??= this.observedChat?.clientWidth ?? 0;
 	}
 
 	private observeChatColumn(): void {
@@ -1120,6 +1136,7 @@ class AgentViewSidebarsContribution extends Disposable {
 			this.chatResize.unobserve(this.observedChat);
 		}
 		this.observedChat = next;
+		this.chatWidth = undefined;
 		if (next) {
 			this.chatResize.observe(next);
 		}
@@ -1183,7 +1200,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		if (this.hasSurfaces()) {
 			return false;
 		}
-		const chatWidth = this.observedChat?.clientWidth ?? 0;
+		const chatWidth = this.observedChatWidth();
 		return chatWidth > 0 && chatWidth <= QUICK_OPEN_POPUP_CHAT_WIDTH;
 	}
 
@@ -1364,6 +1381,7 @@ class AgentViewSidebarsContribution extends Disposable {
 	 * Measured rather than left to the flex chain's percentages, which let the card run past its room.
 	 */
 	private layoutOverlay(): void {
+		this.overlayFrame.clear();
 		const scroller = this.quickOpen.parentElement;
 		if (scroller !== this.observedScroller) {
 			// The transcript's height changes without the chat's (a taller composer, the queue): follow it too.

@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Schemas } from '../../../../../base/common/network.js';
 import { runWhenWindowIdle } from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { Disposable, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -25,7 +24,7 @@ import { isNewEmptyWindow } from '../../../../browser/parts/titlebar/layoutModeS
 import { AgentEditorInput } from '../editor/agentEditorInput.js';
 import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { markAgentSwitch } from '../editor/agentSwitchTiming.js';
-import { saveFirstScreen } from '../editor/agentFirstScreen.js';
+import { saveEmptyChat, saveFirstScreen } from '../editor/agentFirstScreen.js';
 import { AGENT_USAGE_INPUT_ID } from '../../../voltUsage/common/voltUsage.js';
 import { AgentPullRequestsPageInput } from '../pullRequests/agentPullRequestsPageInput.js';
 import { AgentFleetPageInput } from '../fleet/agentFleetPageInput.js';
@@ -147,6 +146,8 @@ class AgentPanelsContribution extends Disposable {
 			const messages = active instanceof AgentEditorInput ? AgentEditorInput.loadedMessages(active.sessionId) : undefined;
 			if (active instanceof AgentEditorInput && messages) {
 				saveFirstScreen(storageService, active.sessionId, messages);
+				const empty = !messages.length && !active.draft.trim() && !active.draftMentions?.length && !active.promptQueue.length;
+				saveEmptyChat(storageService, empty ? active.sessionId : undefined);
 			}
 		}));
 		this._register(this.editorService.onDidActiveEditorChange(() => this.onActiveEditor()));
@@ -212,8 +213,10 @@ class AgentPanelsContribution extends Disposable {
 		if (shownAgentChat() === active.sessionId) {
 			this.followChat(active.sessionId);
 		}
-		// Opening a chat that woke from its snooze is seeing it; the sidebar drops "Woke".
-		if (this.history.get(active.sessionId)?.wokeAt !== undefined) {
+		// Opening a chat that woke from its snooze, or was just imported, is seeing it; the sidebar drops
+		// "Woke", or the app the chat came from.
+		const shown = this.history.get(active.sessionId);
+		if (shown?.wokeAt !== undefined || shown?.importNew) {
 			void this.history.clearWoke(active.sessionId);
 		}
 		for (const group of this.editorGroupsService.mainPart.groups) {
@@ -503,7 +506,7 @@ class AgentPanelTabsContribution extends Disposable {
 		let nonAgentEditors = 0;
 		for (const group of this.editorGroupsService.mainPart.groups) {
 			const active = group.activeEditor;
-			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput) && !(active instanceof AgentFleetPageInput) && active.resource?.scheme !== Schemas.voltTicket) {
+			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput) && !(active instanceof AgentFleetPageInput)) {
 				nonAgentEditors++;
 			}
 		}

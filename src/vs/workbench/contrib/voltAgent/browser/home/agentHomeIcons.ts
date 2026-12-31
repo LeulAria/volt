@@ -65,6 +65,14 @@ export function createHomeSearchIcon(): HTMLElement {
 	return createHomeSvgIcon('search', AGENT_HOME_SEARCH_ICON_PATH);
 }
 
+/** A speech bubble with two lines of text and a tail at the bottom left: a chat about something (Fleet's Ask). */
+const AGENT_HOME_CHAT_BUBBLE_ICON_PATH = 'M7 9H17M7 13H11M22 12C22 17.5228 17.5228 22 12 22H3.10288C2.67314 22 2.44361 21.4937 2.72681 21.1705L4.73812 18.875C3.04094 17.0829 2 14.663 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z';
+
+export function createHomeChatBubbleIcon(): HTMLElement {
+	// The weight it was drawn with, as New Chat's paper plane.
+	return createHomeSvgIcon('chat-bubble', AGENT_HOME_CHAT_BUBBLE_ICON_PATH, { strokeWidth: '1' });
+}
+
 export function createHomeNewChatIcon(): HTMLElement {
 	return createHomeSvgIcon('new-chat', AGENT_HOME_NEW_CHAT_ICON_PATH, { strokeWidth: '1' });
 }
@@ -359,8 +367,8 @@ export function createHomeLibraryIcon(): HTMLElement {
 	return createHomeStrokeIcon('library', AGENT_HOME_LIBRARY_ICON_PATHS, '1.5');
 }
 
-/** Fleet: three agents, linked. Many of them at work at once. */
-export const AGENT_HOME_FLEET_ICON_PATHS = [
+/** Subagents: an agent on top and the two it hands work to, linked. */
+export const AGENT_HOME_SUBAGENT_ICON_PATHS = [
 	'M12 2.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
 	'M5.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
 	'M18.5 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z',
@@ -369,8 +377,8 @@ export const AGENT_HOME_FLEET_ICON_PATHS = [
 	'M8.5 18h7',
 ] as const;
 
-export function createHomeFleetIcon(): HTMLElement {
-	return createHomeStrokeIcon('fleet', AGENT_HOME_FLEET_ICON_PATHS, '1.5');
+export function createHomeSubagentIcon(): HTMLElement {
+	return createHomeStrokeIcon('subagent', AGENT_HOME_SUBAGENT_ICON_PATHS, '1.5');
 }
 
 /** Lucide rotate-cw for the footer's Check for Updates, stroked like the icons beside it. */

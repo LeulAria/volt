@@ -23,6 +23,7 @@ export interface ISseRetry {
 
 export async function requestText(requestService: IRequestService, url: string, init: IHttpInit, token: CancellationToken): Promise<{ status: number; text: string }> {
 	const ctx = await requestService.request({
+		callSite: 'volt.httpStream',
 		type: init.type ?? 'GET',
 		url,
 		headers: init.headers,
@@ -65,6 +66,7 @@ export async function* requestSseStream(requestService: IRequestService, url: st
 
 async function openSse(requestService: IRequestService, url: string, init: IHttpInit, token: CancellationToken): Promise<IRequestContext> {
 	const ctx = await requestService.request({
+		callSite: 'volt.httpStream',
 		type: init.type ?? 'POST',
 		url,
 		headers: init.headers,

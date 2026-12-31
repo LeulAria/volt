@@ -6,7 +6,7 @@
 import { getWindow } from '../../../../../base/browser/dom.js';
 import { disposableTimeout, RunOnceScheduler, timeout } from '../../../../../base/common/async.js';
 import { decodeBase64, VSBuffer } from '../../../../../base/common/buffer.js';
-import { Disposable, DisposableMap, MutableDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableMap } from '../../../../../base/common/lifecycle.js';
 import { isAbsolute } from '../../../../../base/common/path.js';
 import { basename, dirname, joinPath } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -27,7 +27,6 @@ import { MOTION_GUIDE_TOPICS, motionGuide, motionGuideUsesKit } from '../../../.
 import { MOTION_CHECK_USES, describeSpeed, filmNoteBlock, motionOutput, MOTION_ASSETS_TOOL_NAME, MOTION_GUIDE_TOOL_NAME, MOTION_OPEN_TOOL_NAME, MOTION_RENDER_KINDS, MOTION_RENDER_TOOL_NAME, MOTION_TEMPLATES, MOTION_TOOLS } from '../../../../services/voltRuntime/common/motion/motionTools.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { localize } from '../../../../../nls.js';
-import { soundQuiet } from '../../../voltSound/common/soundQuiet.js';
 import { promptChat } from '../artifacts/agentArtifactComments.js';
 import type { IAgentDisplayMention } from '../composer/agentMentions.js';
 import { IVoltBrowserComments } from '../preview/browserCommentStore.js';
@@ -78,8 +77,6 @@ export class MotionToolProvider extends Disposable implements IVoltHostToolProvi
 	/** Chats that have the kit's functions in their context already. */
 	private readonly kitRead = new Set<string>();
 	/** Volt's own music is away while a film plays. */
-	private readonly quiet = this._register(new MutableDisposable());
-	private readonly quietEnd = this._register(new RunOnceScheduler(() => this.quiet.clear(), 7_000));
 	/** The new theme's variables are on the window a moment after the event. */
 	private readonly themeSoon = this._register(new RunOnceScheduler(() => this.sendTheme(), 200));
 	private readonly checks = new Map<string, { readonly mtime: number; readonly problems: readonly string[]; readonly facts: readonly string[] }>();
@@ -102,16 +99,6 @@ export class MotionToolProvider extends Disposable implements IVoltHostToolProvi
 		super();
 		this._register(themeService.onDidColorThemeChange(() => this.themeSoon.schedule()));
 		this.themeSoon.schedule();
-		this._register(this.motion.onDidPlay(playing => {
-			if (playing) {
-				this.quiet.value ??= soundQuiet.hold('away');
-				// A tab that was closed says nothing more: its hold runs out.
-				this.quietEnd.schedule();
-			} else {
-				this.quietEnd.cancel();
-				this.quiet.clear();
-			}
-		}));
 		this._register(this.motion.onDidNote(note => void this.note(note)));
 		this._register(this.motion.onDidProgress(progress => {
 			const render = this.renders.get(progress.id);

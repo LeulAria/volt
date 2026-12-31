@@ -146,21 +146,21 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Type check src/
-        run: npm run compile-check-ts-native
+        run: pnpm run compile-check-ts-native
 
       - name: Layer rules (common, browser, node, electron-*)
         if: ${{ !cancelled() }}
-        run: npm run valid-layers-check
+        run: pnpm run valid-layers-check
 
       - name: Class field initialization order
         if: ${{ !cancelled() }}
-        run: npm run define-class-fields-check
+        run: pnpm run define-class-fields-check
 
       # Every Volt command says who may run it (internal, exported:<capability>, public); see
       # build/volt/ci/commandVisibility.mjs.
       - name: Volt command visibility
         if: ${{ !cancelled() }}
-        run: npm run volt-command-visibility-check
+        run: pnpm run volt-command-visibility-check
 
       - name: Git spawns go through HostGit (K.4)
         if: ${{ !cancelled() }}
@@ -187,7 +187,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       - name: Run Volt unit tests
-        run: npm run test-volt-bun
+        run: pnpm run test-volt-bun
 
   test-node:
     name: Unit Tests (Node)
@@ -205,10 +205,10 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Transpile src/
-        run: npm run gulp transpile-client-esbuild
+        run: pnpm run gulptranspile-client-esbuild
 
       - name: Run Node unit tests
-        run: npm run test-node
+        run: pnpm run test-node
 
   test-electron:
     name: Unit Tests (Electron)
@@ -232,20 +232,21 @@ jobs:
           ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get install -y xvfb libgbm1 libxkbfile1
 
       - name: Transpile src/
-        run: npm run gulp transpile-client-esbuild
+        run: pnpm run gulptranspile-client-esbuild
 
-      # .build/electron is keyed by the Electron version, which .npmrc pins.
+      # .build/electron is keyed by the Electron version (`nativeBuild` in package.json), whose
+      # checksums change with it.
       - name: Cache Electron
         uses: actions/cache@v6
         with:
           path: .build/electron
-          key: volt-electron-linux-x64-${{ hashFiles('.npmrc', 'build/checksums/electron.txt') }}
+          key: volt-electron-linux-x64-${{ hashFiles('build/checksums/electron.txt') }}
 
       - name: Download Electron
         run: |
           set -e
           for i in {1..3}; do
-            npm run electron x64 && break
+            pnpm run electron x64 && break
             if [ "$i" -eq 3 ]; then echo "Electron download failed" >&2; exit 1; fi
             sleep 5
           done
@@ -293,6 +294,8 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - uses: ./.github/actions/setup-pnpm
+
       # Pure-JS dependencies only (mocha, glob, esbuild): no native modules, no Electron. The gulp
       # transpile task also loads build/'s own dependencies, which the root postinstall would add.
       - name: Install dependencies without scripts
@@ -300,8 +303,8 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
         run: |
           set -e
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund --prefix build
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm -C build install --frozen-lockfile --ignore-scripts
 
       # Volt runs only /usr/bin/bwrap, and refuses one that fails its CVE-2026-87766 trial (Ubuntu
       # 24.04's own 0.9.0 does), so the runner gets the pinned 0.13.1 release built from source, as
@@ -328,7 +331,7 @@ jobs:
           /usr/bin/bwrap --version | grep -qx "bubblewrap ${BWRAP_VERSION}"
 
       - name: Transpile src/
-        run: npm run gulp transpile-client-esbuild
+        run: pnpm run gulptranspile-client-esbuild
 
       # The Seatbelt backend spawns through its helper (TCC disclaim, attestation from outside);
       # tests run without VSCODE_DEV, so it goes into out/ and the helper manifest as in a package.
@@ -336,13 +339,15 @@ jobs:
         if: runner.os == 'macOS'
         run: node build/volt/sandbox-helper/build.mjs --force --install out
 
-      # The LIFE-PATH terminal tests start real PTYs; the install above skipped native builds.
+      # The LIFE-PATH terminal tests start real PTYs; the install above skipped native builds. With npx,
+      # not pnpm: the root's .pnpmfile.mjs makes pnpm's scripts build for Electron, and pnpm refuses to
+      # run in node-pty's folder, whose own package.json pins npm.
       - name: Build node-pty for Node
         run: cd node_modules/node-pty && npx --yes node-gyp@11 rebuild
 
       - name: Policy, composition, capability and profile tests
         run: >-
-          npm run test-node --
+          pnpm run test-node
           --run src/vs/platform/voltSandbox/test/common/sandboxCore.test.ts
           --run src/vs/platform/voltSandbox/test/common/sandboxPolicy.test.ts
           --run src/vs/platform/voltSandbox/test/common/sandboxInheritance.test.ts
@@ -356,7 +361,7 @@ jobs:
         env:
           VOLT_SANDBOX_REQUIRED: '1'
         run: >-
-          npm run test-node --
+          pnpm run test-node
           --run src/vs/platform/voltSandbox/test/node/sandboxSecurity.test.ts
           --run src/vs/platform/voltSandbox/test/node/sandboxAttestation.test.ts
           --run src/vs/platform/voltSandbox/test/node/sandboxPty.test.ts
@@ -383,7 +388,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Compile built-in extensions
-        run: npm run gulp compile-extensions
+        run: pnpm run gulpcompile-extensions
 
   cli:
     name: Rust CLI
@@ -618,13 +623,15 @@ jobs:
           "$RUNNER_TEMP/actionlint" -color .github/workflows/volt-*.yml
 
       # Workflow security: script injection, unpinned third-party actions, risky triggers, for the CI
-      # and pull request workflows. The release workflows (volt-build, -beta, -nightly, -stable) are not
-      # listed yet: they interpolate workflow inputs into scripts, which zizmor reports.
+      # and pull request workflows and the actions they use (the other actions are VS Code's). The release
+      # workflows (volt-build, -beta, -nightly, -stable) are not listed yet: they interpolate workflow
+      # inputs into scripts, which zizmor reports.
       - name: zizmor
         run: |
           pipx run zizmor==1.32.0 --offline --no-progress --config .github/zizmor.yml --min-severity low \
             .github/workflows/volt-ci.yml .github/workflows/volt-pr.yml .github/workflows/volt-pr-review.yml \
-            .github/workflows/volt-labels.yml .github/workflows/volt-stale.yml .github/actions
+            .github/workflows/volt-labels.yml .github/workflows/volt-stale.yml .github/actions/setup-volt \
+            .github/actions/setup-pnpm .github/actions/restore-pnpm-store .github/actions/save-pnpm-store
 
   # New or updated dependencies with a known high or critical vulnerability fail. Uses GitHub's
   # dependency graph, so it needs no install and only runs for pull requests. Until the graph is

@@ -19,14 +19,13 @@ import { ThemeIcon } from '../../../../base/common/themables.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
 import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
-import { ICommandService } from '../../../../platform/commands/common/commands.js';
+import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IContextViewService } from '../../../../platform/contextview/browser/contextView.js';
 import { IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { IFileService } from '../../../../platform/files/common/files.js';
 import { IHoverService } from '../../../../platform/hover/browser/hover.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
 import { WorkbenchList } from '../../../../platform/list/browser/listService.js';
-import { INativeHostService } from '../../../../platform/native/common/native.js';
 import { INotificationService } from '../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
@@ -317,7 +316,6 @@ export class CloudMachinesPage extends Disposable {
 	private readonly storage: IStorageService;
 	private readonly contextView: IContextViewService;
 	private readonly hover: IHoverService;
-	private readonly nativeHost: INativeHostService | undefined;
 
 	private setup: ICloudSetupStatus | undefined;
 	private machines: readonly ICloudMachine[] = [];
@@ -344,7 +342,6 @@ export class CloudMachinesPage extends Disposable {
 			storage: accessor.get(IStorageService),
 			contextView: accessor.get(IContextViewService),
 			hover: accessor.get(IHoverService),
-			nativeHost: accessor.getIfExists(INativeHostService),
 		}));
 		this.cloud = services.cloud;
 		this.commands = services.commands;
@@ -356,7 +353,6 @@ export class CloudMachinesPage extends Disposable {
 		this.storage = services.storage;
 		this.contextView = services.contextView;
 		this.hover = services.hover;
-		this.nativeHost = services.nativeHost;
 
 		this._register(this.cloud.onDidChangeSetup(setup => this.applySetup(setup)));
 		this._register(this.cloud.onDidChangeMachine(machine => {
@@ -640,7 +636,10 @@ export class CloudMachinesPage extends Disposable {
 					const stack = await this.cloud.cloudFormation();
 					await this.opener.open(URI.parse(stack.consoleUrl), { openExternal: true });
 					// The console asks for the template as a file: show where Volt saved it.
-					await this.nativeHost?.showItemInFolder(stack.templatePath);
+					// Desktop only: a browser tab has no file manager to show it in.
+					if (CommandsRegistry.getCommand('revealFileInOS')) {
+						await this.commands.executeCommand('revealFileInOS', URI.file(stack.templatePath));
+					}
 				})));
 				const save = this.button(control, Codicon.save, localize('voltCloud.saveTemplate', "Save Template…"));
 				this.host.store.add(save.onDidClick(() => void this.run(save, async () => {

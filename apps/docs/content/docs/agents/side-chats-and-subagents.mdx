@@ -55,6 +55,19 @@ under fixed headings, and the parent chat continues when the reports arrive. Unt
 | Above the composer | **1 subagent running** or the number running, with **Stop all** and **Resume**. |
 | Review | Each subagent's changes in the turn's review and the turns view. |
 
+### Several subagents at once
+
+When an agent starts four or more subagents together, the chat folds them into one card. Its header names how many there
+are and how far they got (**3 of 6 done · 1 needs input**), with the time since the first one started and a progress bar
+along its edge. Click the header to fold or open the card.
+
+<Screenshot src="/docs/shots/agents/side-chats-and-subagents-5.webp" alt="A card of six subagents: the header reads 3 of 6 done, 1 needs input, 1 failed, over a list of rows with state icons, the model and the step each is on" caption="Several subagents in one card." />
+
+Each agent is a row in a list. Its icon shows its state: a spinner while it works, a bell when it needs you, a check once
+it is done, a cross if it failed. The second line has the agent's mark, its model and the step it is on. Point at a row,
+or move to it with the keyboard, for **Open Chat** and **Stop** (or **Resume** on an agent that stopped). Click a row or
+press <kbd>Enter</kbd> to open its chat.
+
 ### Steer, resume and retry
 
 | Action | Applies to |
@@ -67,8 +80,20 @@ under fixed headings, and the parent chat continues when the reports arrive. Unt
 
 ### Run a task in a subagent yourself
 
-A task the agent marked as independent in its Tasks card has **Run in subagent** and **Run in new chat**. Another agent
-takes it with a brief.
+A task the agent marked as independent in its Tasks card has two small buttons at the end of its row. They show when you
+point at the row or move to it with the keyboard. Another agent takes the task with a brief.
+
+| Button | What happens |
+| --- | --- |
+| **Run in subagent** (an agent linked to two others) | A subagent does the task while this chat goes on. Its report comes back to this chat. |
+| **Run in new chat** (the paper plane, as on **New Chat**) | A chat of its own does the task, in the same checkout. |
+
+While the other agent starts, both buttons are dimmed. Then the row reads **Running in** and the agent's name; click it to
+open its chat. When it ends, the row reads **Done by** or **Stopped in**.
+
+For example, the Tasks card lists "Write tests for the date parser" while the chat still works on the parser. Point at that
+row and click **Run in subagent**. The row reads **Running in** with the subagent's name, and the chat keeps going on the
+parser.
 
 ### Example: split an audit across subagents
 

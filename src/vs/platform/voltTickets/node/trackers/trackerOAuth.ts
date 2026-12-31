@@ -54,6 +54,12 @@ function providerConfig(provider: VoltTicketProvider, host: string): IOAuthProvi
 			throw new VoltTicketError('unsupported', 'Trello has no browser sign-in in Volt. Connect it with an API key and a token.');
 		case 'merge':
 			throw new VoltTicketError('unsupported', 'Merge has no browser sign-in in Volt. Connect it with your Merge API key and a linked account\'s token.');
+		case 'sentry':
+		case 'asana':
+		case 'clickup':
+		case 'shortcut':
+		case 'youtrack':
+			throw new VoltTicketError('unsupported', `${VOLT_TICKET_PROVIDER_LABELS[provider]} has no browser sign-in in Volt. Connect it with a token.`);
 	}
 }
 

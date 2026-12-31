@@ -15,7 +15,7 @@
 #   scripts/volt-sandbox-linux-test.sh vm-setup <lima vm>                  prepare an Ubuntu 24.04 Lima VM (Landlock, systemd user cgroups) like the rig
 #   scripts/volt-sandbox-linux-test.sh vm <lima vm>                        the second-layer, security and attestation suites there, Landlock and cgroups required
 #
-# Set VOLT_SANDBOX_NO_TRANSPILE=1 to skip `npm run transpile-client-oxc` (out/ is already fresh).
+# Set VOLT_SANDBOX_NO_TRANSPILE=1 to skip `pnpm run transpile-client-oxc` (out/ is already fresh).
 #
 # The container needs three relaxations, none of which the sandbox relies on in production:
 # - seccomp=unconfined: Docker's default filter refuses the unshare/clone flags bubblewrap needs.
@@ -51,7 +51,7 @@ DOCKER_FLAGS=(
 transpile() {
 	if [[ "${VOLT_SANDBOX_NO_TRANSPILE:-}" != "1" ]]; then
 		echo "Transpiling src -> out ..." >&2
-		(cd "$ROOT" && npm run -s transpile-client-oxc >/dev/null)
+		(cd "$ROOT" && pnpm run -s transpile-client-oxc >/dev/null)
 	fi
 	snapshot
 }

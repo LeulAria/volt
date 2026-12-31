@@ -30,6 +30,7 @@ registerThemingParticipant((theme, collector) => {
 		const titleBackground = theme.getColor(TITLE_BAR_ACTIVE_BACKGROUND);
 		if (titleBackground) {
 			const metaElementId = 'monaco-workbench-meta-theme-color';
+			// eslint-disable-next-line eslint-js/no-restricted-syntax
 			let metaElement = mainWindow.document.getElementById(metaElementId) as HTMLMetaElement | null;
 			if (!metaElement) {
 				metaElement = createMetaElement();
@@ -65,8 +66,11 @@ registerThemingParticipant((theme, collector) => {
 // The bundled Geist Mono only loads once something renders with it, which is
 // after the editor has measured (and cached) the fallback font's metrics.
 // Load it up front and re-measure so editors and the terminal pick it up.
-mainWindow.document.fonts.load('12px "Geist Mono"').then(fonts => {
-	if (fonts.length) {
-		FontMeasurements.clearAllFontInfos();
+// `load` finds nothing when this runs before the style sheet with the font is there: whenever a face
+// of it arrives, the widths read until then are the fallback font's (0.4% off, a column in 270).
+void mainWindow.document.fonts.load('12px "Geist Mono"').then(undefined, () => { /* ignore */ });
+mainWindow.document.fonts.addEventListener('loadingdone', event => {
+	if (event.fontfaces.some(face => /^["']?Geist Mono["']?$/.test(face.family))) {
+		FontMeasurements.clearMeasuredFontInfos('Geist Mono');
 	}
-}, () => { /* ignore */ });
+});

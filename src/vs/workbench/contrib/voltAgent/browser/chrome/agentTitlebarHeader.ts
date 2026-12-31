@@ -7,7 +7,7 @@ import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { createAwsIcon } from '../cloud/cloudIcons.js';
 import { formatHourly, formatRemaining, isLiveMachine, isMachineStarting, machineLabel, machineStateLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
 import '../media/agentTitlebarHeader.css';
-import { $, addDisposableListener, append, isHTMLElement } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, getWindow, isHTMLElement, runAtThisOrScheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
 import { tildify } from '../../../../../base/common/labels.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -15,20 +15,20 @@ import { Schemas } from '../../../../../base/common/network.js';
 import { autorun } from '../../../../../base/common/observable.js';
 import { basename } from '../../../../../base/common/resources.js';
 import { URI } from '../../../../../base/common/uri.js';
-import { localize } from '../../../../../nls.js';
+import { localize, localize2 } from '../../../../../nls.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IKeybindingService } from '../../../../../platform/keybinding/common/keybinding.js';
 import { IWorkspaceContextService } from '../../../../../platform/workspace/common/workspace.js';
 import { WorkbenchPhase, registerWorkbenchContribution2 } from '../../../../common/contributions.js';
-import { getLayoutMode, onDidChangeLayoutMode } from '../../../../browser/parts/titlebar/layoutModeSwitch.js';
+import { getLayoutMode, LayoutModeContext, onDidChangeLayoutMode } from '../../../../browser/parts/titlebar/layoutModeSwitch.js';
 import { EditorInput } from '../../../../common/editor/editorInput.js';
 import { IEditorGroupsService } from '../../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { IPathService } from '../../../../services/path/common/pathService.js';
-import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
+import { AgentSessionStatus, IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { isLiveTaskState } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { isMultitaskTask } from '../../../../services/voltRuntime/common/orchestration/orchestratorViews.js';
@@ -36,11 +36,12 @@ import { IVoltSessionContextService, projectIdForRoot, uriFromStoredRoot } from 
 import { AGENT_HOME_NEW_CHAT_ICON_PATH } from '../home/agentHomeIcons.js';
 import { scratchProjectLabel } from '../home/agentHomeWorkspace.js';
 import { ISCMService, ISCMViewService } from '../../../scm/common/scm.js';
-import { automationsTrail } from '../../../voltAutomations/common/voltAutomations.js';
+import { automationsTrail, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../voltAutomations/common/voltAutomations.js';
+import { IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { dateTimeFormat } from '../ui/dateTime/voltDateTime.js';
 import { skillsTrail } from '../../../voltSkills/common/voltSkills.js';
-import { ticketsTrail } from '../tickets/agentTicketPageInput.js';
 import { IAgentPageCrumb } from '../customize/agentMarketplaceView.js';
-import { AgentEditorInput, NEW_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { AgentEditorInput, NEW_AGENT_COMMAND_ID, OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { localEnvironmentLabel } from '../home/agentHomeFilter.js';
 import { ScratchBoardEditorInput } from '../scratchBoard/scratchBoardInput.js';
@@ -49,6 +50,14 @@ import { AGENT_USAGE_INPUT_ID } from '../../../voltUsage/common/voltUsage.js';
 import { displayComputerName, IUsageEnvironmentSelection, showUsageEnvironmentMenu, usageEnvironmentTriggerLabel, usageMachineName } from '../usage/agentUsageEnvironmentMenu.js';
 import { subagentCountsLabel } from './agentSubagents.js';
 import { setAgentTooltip } from './agentTooltip.js';
+import { IVoltCrumb, IVoltCrumbChoice, isVoltCrumbSource, VoltBreadcrumbs, VoltCrumbProviders } from './voltBreadcrumbs.js';
+import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { Codicon } from '../../../../../base/common/codicons.js';
+import { ThemeIcon } from '../../../../../base/common/themables.js';
+import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
+import { ContextKeyExpr } from '../../../../../platform/contextkey/common/contextkey.js';
+import { KeybindingWeight } from '../../../../../platform/keybinding/common/keybindingsRegistry.js';
+import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
 
 const QUICK_OPEN_COMMAND_ID = 'workbench.action.quickOpenWithModes';
 const HEADER_TITLE_WORD_LIMIT = 6;
@@ -86,6 +95,30 @@ export function fitTitlebarLevel(current: number, fitsAt: (level: number) => boo
 		level++;
 	}
 	return level;
+}
+
+/** The breadcrumbs of the window's title bar, for the Focus Breadcrumbs commands. */
+let activeBreadcrumbs: VoltBreadcrumbs | undefined;
+export function agentBreadcrumbs(): VoltBreadcrumbs | undefined {
+	return activeBreadcrumbs;
+}
+
+function chatStatusIcon(status: AgentSessionStatus): ThemeIcon {
+	switch (status) {
+		case 'running': return Codicon.loading;
+		case 'error': return Codicon.error;
+		case 'interrupted': case 'cancelled': return Codicon.debugStop;
+		default: return Codicon.commentDiscussion;
+	}
+}
+
+function chatStatusWord(status: AgentSessionStatus): string | undefined {
+	switch (status) {
+		case 'running': return localize('voltAgent.header.working', "working");
+		case 'error': return localize('voltAgent.header.failed', "failed");
+		case 'interrupted': return localize('voltAgent.header.interrupted', "interrupted");
+		default: return undefined;
+	}
 }
 
 /** Folder glyph shown beside the project path. */
@@ -343,6 +376,9 @@ function headerProcessEnv(): { COMPUTERNAME?: string; HOSTNAME?: string } | unde
 	return vscode?.process?.env;
 }
 
+/** After every other callback of the frame (the default is 0, higher runs first). */
+const FIT_FRAME_PRIORITY = -10000;
+
 /**
  * Primary title bar in agent layout.
  * Open sidebar: project name / short tab title. Hover shows the project, its branch when there is one, and the folder,
@@ -366,8 +402,13 @@ class AgentTitlebarHeaderContribution extends Disposable {
 	/** Customize's trail after its title: Marketplace, then the open skill or plugin. */
 	private readonly crumbsEl: HTMLElement;
 	private readonly crumbStore = this._register(new DisposableStore());
+	/** VS Code's breadcrumbs: where the page is, each crumb with a picker of the places beside it. */
+	private readonly breadcrumbs: VoltBreadcrumbs;
+	private readonly crumbSource = this._register(new MutableDisposable());
 	private crumbs: readonly IAgentPageCrumb[] = [];
 	private titleHome: (() => void) | undefined;
+	/** Chat id → the automation run it holds, for runs that each get a new chat; built when first asked. */
+	private automationRuns: Map<string, { readonly automationId: string; readonly name: string; readonly at: number }> | undefined;
 	private readonly envButton: HTMLButtonElement;
 	private readonly envLabel: HTMLElement;
 	private readonly laptop: HTMLElement;
@@ -387,6 +428,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 	private machineLabel: string;
 	/** Watches the title bar's left column; it narrows when the window, the sidebar or the tools beside the chat change. */
 	private readonly fitObserver = new ResizeObserver(() => this.fit());
+	private readonly fitFrame = this._register(new MutableDisposable());
 	private fitTarget: HTMLElement | undefined;
 	private fitLevel = 0;
 
@@ -406,8 +448,14 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IAgentOrchestratorService private readonly orchestrator: IAgentOrchestratorService,
 		@IAgentCloudMachinesService private readonly cloudMachines: IAgentCloudMachinesService,
+		@IAutomationService private readonly automations: IAutomationService,
+		@IInstantiationService instantiationService: IInstantiationService,
 	) {
 		super();
+		this._register(this.automations.onDidChange(() => {
+			this.automationRuns = undefined;
+			this.scheduleRender();
+		}));
 		this.machineLabel = machineDisplayName(getComputerName()) ?? usageMachineName(headerProcessEnv(), localEnvironmentLabel());
 		// The desktop reports the computer's name shortly after startup.
 		this._register(onDidChangeComputerName(() => {
@@ -452,6 +500,20 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		}));
 		this.crumbsEl = append(this.titleCluster, $('span.volt-agent-primary-header-crumbs'));
 		this.crumbsEl.hidden = true;
+		// The breadcrumbs draw the project, the title and the page's trail; the old labels stay for the hover card's math only.
+		this.titleCluster.classList.add('volt-has-breadcrumbs');
+		this.breadcrumbs = this._register(instantiationService.createInstance(VoltBreadcrumbs, this.titleCluster));
+		this._register(this.breadcrumbs.onDidLeave(() => this.editorGroupsService.activeGroup.focus()));
+		this._register(this.breadcrumbs.onDidChangeFocus(() => this.hideHover()));
+		this._register(VoltCrumbProviders.onDidChange(() => this.scheduleRender()));
+		activeBreadcrumbs = this.breadcrumbs;
+		this._register({
+			dispose: () => {
+				if (activeBreadcrumbs === this.breadcrumbs) {
+					activeBreadcrumbs = undefined;
+				}
+			}
+		});
 		this.envButton = append(this.titleCluster, $('button.volt-agent-primary-header-env')) as HTMLButtonElement;
 		this.envButton.type = 'button';
 		this.envButton.hidden = true;
@@ -489,7 +551,13 @@ class AgentTitlebarHeaderContribution extends Disposable {
 			event.stopPropagation();
 			void this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
 		}));
-		this._register(addDisposableListener(this.titleCluster, 'mouseenter', () => this.showHover()));
+		// The path and branch card belongs to the project crumb; the others open pickers.
+		this._register(addDisposableListener(this.titleCluster, 'mouseover', event => {
+			const target = event.target as HTMLElement | null;
+			if (target?.closest('.volt-crumb.project, .volt-agent-primary-header-env, .volt-agent-primary-header-laptop')) {
+				this.showHover();
+			}
+		}));
 		this._register(addDisposableListener(this.titleCluster, 'mouseleave', () => this.scheduleHideHover()));
 		this._register(addDisposableListener(this.hover, 'mouseenter', () => this.hideTimer.clear()));
 		this._register(addDisposableListener(this.hover, 'mouseleave', () => this.scheduleHideHover()));
@@ -560,6 +628,12 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		if (editor) {
 			this.editorListeners.add(editor.onDidChangeLabel(() => this.scheduleRender()));
 		}
+		const pane = this.mainPane();
+		this.crumbSource.value = isVoltCrumbSource(pane) ? pane.onDidChangeCrumbs(() => this.scheduleRender()) : undefined;
+	}
+
+	private mainPane() {
+		return this.editorGroupsService.mainPart.activeGroup?.activeEditorPane;
 	}
 
 	private watchRepositories(): void {
@@ -597,8 +671,17 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		}
 	}
 
+	/**
+	 * Fits the row at the end of this frame, before it is painted: by then a chat switch has made its other changes, so
+	 * reading the widths does not lay the window out once more in between.
+	 */
+	private scheduleFit(): void {
+		this.fitFrame.value ??= runAtThisOrScheduleAtNextAnimationFrame(getWindow(this.element), () => this.fit(), FIT_FRAME_PRIORITY);
+	}
+
 	/** Drops title bar items, least needed first, until the row fits beside the buttons on the right. */
 	private fit(): void {
+		this.fitFrame.clear();
 		const left = this.element.parentElement;
 		const container = left?.parentElement;
 		if (!left || !container) {
@@ -715,11 +798,13 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		this.laptop.hidden = usageOpen;
 		this.titleLabel.hidden = usageOpen;
 		const automations = automationsTrail(editor);
-		const tickets = ticketsTrail(editor);
-		const crumbs = usageOpen ? [] : skillsTrail(editor)?.crumbs ?? automations?.crumbs ?? tickets?.crumbs ?? [];
+		const pageCrumbs = usageOpen ? undefined : skillsTrail(editor)?.crumbs ?? automations?.crumbs;
+		// A chat an automation run started: Automations / its automation / when it ran.
+		const run = !usageOpen && !pageCrumbs && editor instanceof AgentEditorInput ? this.automationRunTrail(editor.sessionId) : undefined;
+		const crumbs = pageCrumbs ?? run?.crumbs ?? [];
 		this.renderCrumbs(crumbs);
-		// Automations links back to its list from a page past it; Tickets to Fleet's Tickets tab.
-		this.titleHome = (automations && crumbs.length ? automations.home : undefined) ?? (tickets && crumbs.length ? tickets.home : undefined);
+		// Automations links back to its list from a page past it.
+		this.titleHome = (automations && crumbs.length ? automations.home : undefined) ?? run?.home;
 		this.titleLabel.classList.toggle('link', !!this.titleHome);
 		if (this.titleHome) {
 			this.titleLabel.setAttribute('role', 'link');
@@ -743,28 +828,140 @@ class AgentTitlebarHeaderContribution extends Disposable {
 			this.envButton.setAttribute('aria-label', trigger);
 			this.titleCluster.hidden = false;
 			this.titleCluster.setAttribute('aria-label', `${lead} / ${trigger}`);
+			this.breadcrumbs.setCrumbs([{ id: 'usage', label: lead, icon: Codicon.graph }]);
 		} else {
-			const short = shortTabTitle(full);
+			const short = run ? run.title : shortTabTitle(full);
 			this.titleCluster.hidden = short.length === 0;
 			this.titleLabel.textContent = short;
-			const folder = this.folderUri();
+			const folder = run ? undefined : this.folderUri();
 			const project = folder ? this.projectName(folder) : editor instanceof ScratchBoardEditorInput ? scratchProjectLabel() : '';
 			this.projectLabel.textContent = project;
 			this.projectLabel.hidden = !project;
 			this.projectSeparator.hidden = !project;
-			if (short.length > 0) {
-				const trail = [full, ...crumbs.map(crumb => crumb.label)].join(' / ');
-				this.titleCluster.setAttribute('aria-label', project ? `${project} / ${trail}` : trail);
+			const projectCrumb = folder && project ? this.projectCrumb(folder, project) : project ? { id: `project:${project}`, label: project, className: 'project' } : undefined;
+			const titleCrumb: IVoltCrumb | undefined = short ? {
+				id: `title:${editor?.typeId ?? ''}:${editor instanceof AgentEditorInput ? editor.sessionId : editor?.resource?.toString() ?? ''}`,
+				label: short,
+				className: 'title',
+				tooltip: full && full !== short ? full : undefined,
+				run: this.titleHome,
+				choices: editor instanceof AgentEditorInput && !run ? () => this.chatChoices(editor.sessionId, short) : undefined,
+			} : undefined;
+			const base = [projectCrumb, titleCrumb, ...crumbs.map((crumb, i): IVoltCrumb => ({ id: `page:${i}:${crumb.label}`, label: crumb.label, run: crumb.run }))]
+				.filter((crumb): crumb is IVoltCrumb => !!crumb);
+			const trail = VoltCrumbProviders.crumbsFor({ input: editor, pane: this.mainPane(), project: projectCrumb, base });
+			this.breadcrumbs.setCrumbs(trail);
+			this.titleCluster.hidden = trail.length === 0;
+			if (trail.length) {
+				this.titleCluster.setAttribute('aria-label', trail.map(crumb => crumb.label).join(' / '));
 			} else {
 				this.titleCluster.removeAttribute('aria-label');
 			}
 		}
 		this.renderAgentsBadge(usageOpen);
 		// A longer title or another page's crumbs can need room the column does not have.
-		this.fit();
+		this.scheduleFit();
 		if (!this.hover.classList.contains('hidden')) {
 			this.showHover();
 		}
+	}
+
+	/** The project crumb: its picker lists every project; picking one opens its newest chat (or a new chat there). */
+	private projectCrumb(folder: URI, label: string): IVoltCrumb {
+		const currentId = projectIdForRoot(folder);
+		return {
+			id: `project:${currentId}`,
+			label,
+			className: 'project',
+			choices: () => this.sessionContext.projects
+				.filter(project => !project.scratch || project.id === currentId)
+				.map((project): IVoltCrumbChoice => ({
+					id: project.id,
+					label: project.displayName || basename(project.root),
+					description: this.userHome ? tildify(project.root.fsPath, this.userHome) : project.root.fsPath,
+					icon: Codicon.folder,
+					current: project.id === currentId,
+					run: () => this.openProject(project.id),
+				})),
+		};
+	}
+
+	private openProject(projectId: string): void {
+		const newest = this.history.list({ includeArchived: false, inWindow: true })
+			.filter(meta => meta.workspaceId === projectId && !meta.subagent && !meta.parentId)
+			.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+		if (newest) {
+			void this.commandService.executeCommand(OPEN_AGENT_COMMAND_ID, newest.id);
+			return;
+		}
+		this.sessionContext.selectProject(projectId);
+		void this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
+	}
+
+	/** The chat crumb's picker: the project's chats, newest first, the running and waiting ones marked. */
+	private chatChoices(sessionId: string, title: string): readonly IVoltCrumbChoice[] {
+		const current = this.history.get(sessionId);
+		const workspaceId = current?.workspaceId;
+		const chats = this.history.list({ includeArchived: false, inWindow: true })
+			.filter(meta => !meta.subagent && (meta.id === sessionId || (!!workspaceId && meta.workspaceId === workspaceId)))
+			.sort((a, b) => b.updatedAt - a.updatedAt)
+			.slice(0, 60);
+		const fresh = localize('voltAgent.header.newChat', "New Agent");
+		// A draft is not in the history until its first message: it is still where the user is.
+		const here: IVoltCrumbChoice[] = chats.some(meta => meta.id === sessionId) ? [] : [{ id: sessionId, label: title || fresh, icon: Codicon.commentDiscussion, current: true, run: () => undefined }];
+		return [
+			...here,
+			...chats.map((meta): IVoltCrumbChoice => ({
+				id: meta.id,
+				label: meta.title || fresh,
+				description: meta.attention ? localize('voltAgent.header.needsYou', "needs you") : chatStatusWord(meta.status),
+				icon: meta.attention ? Codicon.bellDot : chatStatusIcon(meta.status),
+				current: meta.id === sessionId,
+				run: () => void this.commandService.executeCommand(OPEN_AGENT_COMMAND_ID, meta.id),
+			})),
+			{
+				id: 'new', label: localize('voltAgent.header.newAgentHere', "New Agent in This Project"), icon: Codicon.add, run: () => {
+					if (workspaceId) {
+						this.sessionContext.selectProject(workspaceId);
+					}
+					void this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
+				}
+			},
+		];
+	}
+
+	/**
+	 * The trail of a chat an automation run started (not a chat an automation posts into every
+	 * time): "Automations" links to the list, the automation's name to its Run History, and the
+	 * run's date and time ends it.
+	 */
+	private automationRunTrail(sessionId: string): { readonly title: string; readonly crumbs: readonly IAgentPageCrumb[]; readonly home: () => void } | undefined {
+		if (!this.automationRuns) {
+			this.automationRuns = new Map();
+			for (const automation of this.automations.list()) {
+				if (automation.threadId) {
+					continue;
+				}
+				for (const entry of automation.runs) {
+					if (entry.threadId && !this.automationRuns.has(entry.threadId)) {
+						this.automationRuns.set(entry.threadId, { automationId: automation.id, name: automation.name, at: entry.startedAt ?? entry.at });
+					}
+				}
+			}
+		}
+		const run = this.automationRuns.get(sessionId);
+		if (!run) {
+			return undefined;
+		}
+		const when = dateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(run.at);
+		return {
+			title: localize('voltAgent.header.automations', "Automations"),
+			crumbs: [
+				{ label: run.name, run: () => void this.commandService.executeCommand(OPEN_AUTOMATIONS_COMMAND_ID, run.automationId, 'runs') },
+				{ label: when },
+			],
+			home: () => void this.commandService.executeCommand(OPEN_AUTOMATIONS_COMMAND_ID),
+		};
 	}
 
 	/** "3 subagents running" for the chat in the main editor: live Volt and harness agents it started. */
@@ -987,3 +1184,38 @@ class AgentTitlebarHeaderContribution extends Disposable {
 
 // Before restore, so the header is in the first frame instead of popping in after the editors load.
 registerWorkbenchContribution2(AgentTitlebarHeaderContribution.ID, AgentTitlebarHeaderContribution, WorkbenchPhase.BlockRestore);
+
+/** Agent layout, with no text editor whose own breadcrumbs these keys belong to. */
+const AGENT_BREADCRUMBS_KEYS = ContextKeyExpr.and(LayoutModeContext.isEqualTo('agent'), ContextKeyExpr.not('breadcrumbsPossible'));
+
+registerAction2(class FocusAgentBreadcrumbsAction extends Action2 {
+	constructor() {
+		super({
+			id: 'workbench.action.voltAgent.focusBreadcrumbs',
+			title: localize2('voltAgent.focusBreadcrumbs', "Focus Breadcrumbs"),
+			category: localize2('voltAgent.category', "Volt"),
+			f1: true,
+			precondition: LayoutModeContext.isEqualTo('agent'),
+			keybinding: { weight: KeybindingWeight.WorkbenchContrib + 1, primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Semicolon, when: AGENT_BREADCRUMBS_KEYS },
+		});
+	}
+	run(): void {
+		agentBreadcrumbs()?.focus();
+	}
+});
+
+registerAction2(class FocusAndPickAgentBreadcrumbsAction extends Action2 {
+	constructor() {
+		super({
+			id: 'workbench.action.voltAgent.focusAndSelectBreadcrumbs',
+			title: localize2('voltAgent.focusAndSelectBreadcrumbs', "Focus and Select Breadcrumbs"),
+			category: localize2('voltAgent.category', "Volt"),
+			f1: true,
+			precondition: LayoutModeContext.isEqualTo('agent'),
+			keybinding: { weight: KeybindingWeight.WorkbenchContrib + 1, primary: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.Period, when: AGENT_BREADCRUMBS_KEYS },
+		});
+	}
+	run(): void {
+		agentBreadcrumbs()?.focusAndPick();
+	}
+});

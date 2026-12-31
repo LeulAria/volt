@@ -1,0 +1,215 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The agent window's breadcrumbs (voltBreadcrumbs.ts): VS Code's BreadcrumbsWidget in the title bar. */
+
+.volt-breadcrumbs {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: center;
+	min-width: 0;
+	height: 22px;
+	-webkit-app-region: no-drag;
+}
+
+.volt-breadcrumbs > .monaco-scrollable-element {
+	flex: 0 1 auto;
+	min-width: 0;
+	height: 22px;
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs {
+	height: 22px;
+	font-size: 13px;
+	background: transparent;
+	outline: none;
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item {
+	display: flex;
+	align-items: center;
+	height: 22px;
+	padding: 0 3px;
+	border-radius: 4px;
+	color: var(--vscode-descriptionForeground);
+	cursor: default;
+	white-space: nowrap;
+}
+
+/* VS Code's chevron after each crumb, quieter than the labels; none after the last. */
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item:first-of-type::before {
+	content: none;
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item > .codicon-chevron-right {
+	margin: 0 -2px 0 3px;
+	color: var(--vscode-descriptionForeground);
+	opacity: 0.6;
+	font-size: 14px;
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item.last > .codicon-chevron-right {
+	display: none;
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item.last {
+	color: var(--vscode-titleBar-activeForeground, var(--vscode-foreground));
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item.actionable {
+	cursor: pointer;
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item.actionable:hover {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-breadcrumb-focusForeground, var(--vscode-foreground));
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item.focused {
+	color: var(--vscode-breadcrumb-focusForeground, var(--vscode-foreground));
+}
+
+.volt-breadcrumbs.focused .monaco-breadcrumbs .monaco-breadcrumb-item.focused {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item.selected {
+	background: var(--vscode-toolbar-activeBackground, var(--vscode-toolbar-hoverBackground));
+	color: var(--vscode-breadcrumb-activeSelectionForeground, var(--vscode-foreground));
+}
+
+.volt-breadcrumbs .volt-crumb-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin-right: 4px;
+}
+
+.volt-breadcrumbs .volt-crumb-icon > .codicon {
+	font-size: 14px;
+}
+
+.volt-breadcrumbs .volt-crumb-icon svg,
+.volt-breadcrumbs .volt-crumb-icon img {
+	width: 14px;
+	height: 14px;
+}
+
+.volt-breadcrumbs .volt-crumb-label {
+	max-width: 260px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The picker: VS Code's breadcrumb picker look (arrow, background, border, shadow). */
+.monaco-workbench .volt-crumb-picker {
+	position: relative;
+	outline: none;
+}
+
+.monaco-workbench .volt-crumb-picker .arrow {
+	position: absolute;
+	width: 0;
+	border-style: solid;
+	border-color: transparent transparent var(--vscode-breadcrumbPicker-background);
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-picker-tree {
+	box-sizing: border-box;
+	padding-top: 2px;
+	overflow: hidden;
+	border: 1px solid var(--vscode-widget-border, transparent);
+	border-radius: 6px;
+	background: var(--vscode-breadcrumbPicker-background);
+	box-shadow: var(--vscode-shadow-lg);
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice {
+	display: flex;
+	align-items: center;
+	height: 22px;
+	min-width: 0;
+	padding-right: 8px;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice-icon {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	margin-right: 6px;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice-icon[hidden] {
+	display: none;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice-icon svg,
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice-icon img {
+	width: 14px;
+	height: 14px;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice .monaco-icon-label {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice.group .monaco-icon-label .label-name {
+	color: var(--vscode-descriptionForeground);
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-choice-current {
+	display: inline-flex;
+	flex: none;
+	margin-left: 6px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench .volt-crumb-picker .monaco-highlighted-label .highlight {
+	font-weight: bold;
+}
+
+/* In the title bar the breadcrumbs draw what the project, title and trail labels drew. */
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-title.volt-has-breadcrumbs > .volt-agent-primary-header-project,
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-title.volt-has-breadcrumbs > .volt-agent-primary-header-separator,
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-title.volt-has-breadcrumbs > .volt-agent-primary-header-label,
+.monaco-workbench.volt-layout-agent .volt-agent-primary-header-title.volt-has-breadcrumbs > .volt-agent-primary-header-crumbs {
+	display: none !important;
+}
+
+/* A narrow title bar drops the project crumb first, as it dropped the project label. */
+.monaco-workbench.volt-layout-agent .titlebar-container.volt-fit-no-project .volt-breadcrumbs .volt-crumb.project {
+	display: none;
+}
+
+.monaco-workbench .volt-crumb-picker.flat .monaco-tl-twistie {
+	width: 6px !important;
+	padding-left: 0 !important;
+}
+
+/* The filter field atop a long picker. */
+.monaco-workbench .volt-crumb-picker .volt-crumb-picker-input {
+	box-sizing: border-box;
+	height: 34px;
+	padding: 4px 6px;
+}
+
+.monaco-workbench .volt-crumb-picker .volt-crumb-picker-input .monaco-inputbox {
+	height: 26px;
+	border-radius: 4px;
+	font-size: 12px;
+}

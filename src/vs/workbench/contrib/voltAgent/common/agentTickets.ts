@@ -218,39 +218,6 @@ export function ticketActivity(chats: readonly ITicketChatState[]): TicketActivi
 /** Lists put the tickets that need the user first, then the ones being worked on. */
 export const TICKET_ACTIVITY_RANK: Record<TicketActivity, number> = { needsYou: 0, review: 1, working: 2, idle: 3, none: 4 };
 
-/**
- * How far the work on a ticket has come, from what Volt can see: no chat yet, a chat on it, a pull
- * request open, one merged, and the ticket closed in its tracker (done or canceled). Each step is
- * done, the current one, or still to come, so a ticket reads as "done or not" at a glance.
- */
-export type TicketStage = 'todo' | 'working' | 'review' | 'merged' | 'done';
-export type TicketStepState = 'done' | 'current' | 'todo';
-
-export interface ITicketProgressInput {
-	/** The tracker's state, normalized. */
-	readonly state: 'open' | 'started' | 'done' | 'canceled';
-	readonly chats: number;
-	/** States of the pull requests the ticket's chats opened. */
-	readonly pullRequests: readonly ('open' | 'draft' | 'merged' | 'closed')[];
-}
-
-export interface ITicketProgress {
-	readonly stage: TicketStage;
-	readonly steps: readonly { readonly id: 'chat' | 'pullRequest' | 'merged' | 'closed'; readonly state: TicketStepState }[];
-}
-
-export function ticketProgress(input: ITicketProgressInput): ITicketProgress {
-	const closed = input.state === 'done' || input.state === 'canceled';
-	const merged = input.pullRequests.includes('merged');
-	const reviewing = input.pullRequests.some(state => state === 'open' || state === 'draft');
-	const stage: TicketStage = closed ? 'done' : merged ? 'merged' : reviewing ? 'review' : input.chats ? 'working' : 'todo';
-	const order: TicketStage[] = ['todo', 'working', 'review', 'merged', 'done'];
-	const at = order.indexOf(stage);
-	const step = (id: ITicketProgress['steps'][number]['id'], reachedAt: number): ITicketProgress['steps'][number] =>
-		({ id, state: at > reachedAt || (at === reachedAt && stage === 'done') ? 'done' : at === reachedAt ? 'current' : 'todo' });
-	return { stage, steps: [step('chat', 1), step('pullRequest', 2), step('merged', 3), step('closed', 4)] };
-}
-
 //#region The ticket workflow (Fleet's Issues tab)
 
 /**
@@ -293,6 +260,8 @@ export interface ITicketWorkflowInput {
 	readonly chats: readonly ITicketWorkflowChat[];
 	readonly pullRequests: readonly ITicketWorkflowPullRequest[];
 }
+
+export type TicketStepState = 'done' | 'current' | 'todo';
 
 export interface ITicketWorkflow {
 	readonly stage: TicketWorkflowStage;

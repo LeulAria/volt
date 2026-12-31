@@ -4,6 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { SimpleFindWidget } from '../../../codeEditor/browser/find/simpleFindWidget.js';
+import { IAccessibilityService } from '../../../../../platform/accessibility/common/accessibility.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IContextKey, IContextKeyService, RawContextKey } from '../../../../../platform/contextkey/common/contextkey.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
@@ -43,6 +45,8 @@ export class AgentFindWidget extends SimpleFindWidget {
 		@IContextKeyService contextKeyService: IContextKeyService,
 		@IHoverService hoverService: IHoverService,
 		@IKeybindingService keybindingService: IKeybindingService,
+		@IConfigurationService configurationService: IConfigurationService,
+		@IAccessibilityService accessibilityService: IAccessibilityService,
 	) {
 		super({
 			showCommonFindToggles: true,
@@ -54,7 +58,7 @@ export class AgentFindWidget extends SimpleFindWidget {
 			previousMatchActionId: AGENT_FIND_PREVIOUS_COMMAND_ID,
 			nextMatchActionId: AGENT_FIND_NEXT_COMMAND_ID,
 			closeWidgetActionId: AGENT_FIND_HIDE_COMMAND_ID,
-		}, contextViewService, contextKeyService, hoverService, keybindingService);
+		}, contextViewService, contextKeyService, hoverService, keybindingService, configurationService, accessibilityService);
 
 		this.findWidgetVisible = CONTEXT_AGENT_FIND_WIDGET_VISIBLE.bindTo(contextKeyService);
 		this.findWidgetFocused = CONTEXT_AGENT_FIND_WIDGET_FOCUSED.bindTo(contextKeyService);

@@ -29,7 +29,7 @@ import { MXC_HELPER_DIGESTS, MXC_HELPER_ID, WXC_EXEC_DIGESTS, WXC_EXEC_HELPER_ID
  * - **Downloaded helpers** (FFF, the device hub) are checked against digests pinned in Volt's code.
  * - **Unsigned helpers developer mode**: running from sources (`VSCODE_DEV`), helpers may still be
  *   compiled at runtime. {@link trustDeveloperHelper} pins what was built (or found) for the rest of
- *   the session, and the window shows an "Unsigned helpers" badge. Packaged builds never take this path.
+ *   the session. Packaged builds never take this path.
  *
  * Every refusal has a reason; nothing falls back to running an unchecked binary.
  *

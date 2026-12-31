@@ -54,6 +54,31 @@ export function channelBadges(entry: Pick<IVoltChannelCatalogEntry, 'stage' | 't
 	].join(' · ');
 }
 
+export type ChannelPillKind = 'beta' | 'preview' | 'outbound' | 'webhook' | 'unavailable';
+
+export interface IChannelPill {
+	readonly kind: ChannelPillKind;
+	readonly label: string;
+}
+
+/** The same words as {@link channelBadges}, one pill each. */
+export function channelPills(entry: Pick<IVoltChannelCatalogEntry, 'stage' | 'transport' | 'unavailable'>): readonly IChannelPill[] {
+	if (entry.unavailable) {
+		return [{ kind: 'unavailable', label: localize('voltChannels.unavailable', "Not available") }];
+	}
+	return [
+		entry.stage === 'beta' ? { kind: 'beta', label: localize('voltChannels.beta', "Beta") } : { kind: 'preview', label: localize('voltChannels.preview', "Preview") },
+		entry.transport === 'webhook' ? { kind: 'webhook', label: localize('voltChannels.needsRelay', "Needs a relay") } : { kind: 'outbound', label: localize('voltChannels.outbound', "Works behind any router") },
+	];
+}
+
+/** Whether an app matches what was typed in the list's search: its name, words or badges. */
+export function channelMatches(entry: Pick<IVoltChannelCatalogEntry, 'kind' | 'label' | 'description' | 'stage' | 'transport' | 'unavailable'>, query: string): boolean {
+	const words = query.trim().toLowerCase().split(/\s+/).filter(word => !!word);
+	const text = `${entry.label} ${entry.kind} ${entry.description} ${channelBadges(entry)}`.toLowerCase();
+	return words.every(word => text.includes(word));
+}
+
 //#endregion
 
 //#region A connection

@@ -1364,7 +1364,7 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					args: [],
 					acpAdapter: {
 						command: 'claude-agent-acp',
-						package: '@agentclientprotocol/claude-agent-acp@0.106.0',
+						package: '@agentclientprotocol/claude-agent-acp@0.119.2',
 					},
 					env: {
 						CLAUDE_CODE_ENABLE_TODO_TOOLS: '1',
@@ -1972,6 +1972,50 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 					name: 'restack_stack',
 					class: 'escapes',
 				},
+				{
+					name: 'link_ticket',
+					class: 'safe',
+				},
+				{
+					name: 'unlink_ticket',
+					class: 'safe',
+				},
+				{
+					name: 'read_ticket',
+					class: 'safe',
+				},
+				{
+					name: 'log_ticket',
+					class: 'safe',
+				},
+				{
+					name: 'list_tickets',
+					class: 'safe',
+				},
+				{
+					name: 'update_ticket',
+					class: 'network',
+				},
+				{
+					name: 'comment_ticket',
+					class: 'network',
+				},
+				{
+					name: 'link_ticket_pull_request',
+					class: 'network',
+				},
+				{
+					name: 'create_ticket',
+					class: 'network',
+				},
+				{
+					name: 'delete_ticket',
+					class: 'network',
+				},
+				{
+					name: 'link_tickets',
+					class: 'network',
+				},
 			],
 			voltSlotItems: [
 				{
@@ -2013,6 +2057,11 @@ export const VOLT_FEATURE_MANIFESTS: readonly IVoltPluginManifest[] = [
 						id: 'agents.send',
 						class: 'medium',
 						reason: 'Links a pull request to its chat, and wakes the chat when a watched pull request changes.',
+					},
+					{
+						id: 'net.connect',
+						class: 'low',
+						reason: 'The ticket tools change tickets in the user\'s trackers (GitHub, GitLab, Linear, Jira, Trello or a self-hosted server).',
 					},
 					{
 						id: 'spawn.unsandboxed',

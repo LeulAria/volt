@@ -244,3 +244,34 @@
 	padding-left: 5px;
 	padding-right: 5px;
 }
+
+/*
+ * Volt keeps the dialog's look of before VS Code 1.106. From there on: only what its newer markup needs
+ * (messages that scroll, custom icons, the shadow element).
+ */
+.monaco-dialog-box {
+	max-height: 90vh;
+}
+
+.monaco-dialog-box .dialog-message-row,
+.monaco-dialog-box.align-vertical .dialog-message-row .dialog-message-container {
+	min-height: 0;
+}
+
+.monaco-dialog-box .dialog-message-row .dialog-message-container {
+	overflow-x: hidden;
+	overflow-y: auto;
+}
+
+.monaco-dialog-box .dialog-message-row > .dialog-icon.custom-icon {
+	display: flex;
+	flex: 0 0 auto;
+}
+
+.monaco-dialog-box .dialog-message-row .dialog-message-container .dialog-message-detail {
+	white-space: pre-wrap;
+}
+
+.monaco-dialog-modal-block .dialog-shadow {
+	border-radius: 3px;
+}

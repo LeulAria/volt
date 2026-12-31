@@ -98,7 +98,7 @@ composer whether to go on.
 | `volt.awake.batteryFloorPercent` | `20` | On battery, Lid-Closed Mode lets the computer sleep below this charge. `0` turns the floor off. |
 | `volt.agentServer.enabled` | `true` | Run agents in a background process, so they keep working while a window reloads or closes. It stops after 15 minutes with no window and nothing to do. Applies after a restart. |
 | `volt.window.keepNextWindowReady` | `true` | Keep the next window loaded, so new windows show at once. Uses the memory of one more window. |
-| `volt.setup.showOnFirstLaunch` | `true` | Show the setup the first time the agent window opens. **Volt: Set Up Agents and Projects** brings it back. |
+| `volt.setup.showOnFirstLaunch` | `true` | Show the intro (agents, projects, phone) the first time the agent window opens. **Volt: Show Intro** brings it back. |
 
 <Callout type="warn" title="Lid-Closed Mode">
   Use Lid-Closed Mode on a hard, ventilated surface, never in a bag.
@@ -150,7 +150,7 @@ control.
 | `volt.appearance.windowTransparency` | `false` | Show the desktop through the sidebar (macOS vibrancy, Windows acrylic). Uses more GPU memory. |
 | `volt.chat.width` | `default` | Widest the transcript and composer grow: `narrow` (600px), `default` (728px), `wide` (960px), `full`, or 480 to 2400 pixels. |
 | `volt.agent.sidebar.compactList` | `false` | Show the sidebar's chats as a denser list. |
-| `volt.agent.statusBar.visible` | `false` | Show the status bar at the bottom of the agent window. |
+| `volt.agent.statusBar.visible` | `true` | Show the status bar at the bottom of the agent window. |
 | `volt.agent.editor.lineNumbers` | `false` | Show line numbers in the agent text area. |
 
 ## Customize Volt
@@ -243,7 +243,7 @@ How Volt checks an agent's work. Set these by ID.
 | `volt.agent.trajectory.enabled` | `true` | Record model requests of the agents Volt runs itself for the Trajectory panel. In memory only; nothing is saved or sent. |
 | `volt.agent.tools.engine` | `true` | Repair, share and explain agents' calls to Volt's tools, and keep very long results out of their context. |
 | `volt.agent.tools.slimLists` | `true` | Shorten the descriptions of less common tools for agents that show their model every tool at once. |
-| `volt.agent.ide.autoOpenTabs` | `true` | When an agent uses tests, the debugger, git, notebooks or Docker, open that as a tab beside the chat. |
+| `volt.agent.ide.autoOpenTabs` | `true` | When an agent uses the debugger, git, notebooks or Docker, open that as a tab beside the chat. Test runs show on the run card above the composer instead, and a call that failed opens nothing. |
 | `volt.artifacts.enabled` | `true` | Keep every version of the documents, sheets, slides, images, videos and audio agents produce, listed under each chat. |
 
 ### Terminals and run
@@ -294,21 +294,6 @@ Voice chat, replies read aloud, local voices and dictation. See [Voice](/docs/ag
 | `volt.agent.composer.voice.realtimeModel` | `gpt-4o-transcribe` | The OpenAI realtime model dictation uses. |
 | `volt.agent.composer.voice.transcriptionEndpoint` | `""` | Base URL of an OpenAI-compatible speech-to-text server, such as `http://localhost:8000/v1`. |
 | `volt.agent.composer.voice.transcriptionModel` | `whisper-1` | The model sent to that server. |
-
-## Sound
-
-Music that follows what your agents do, and three cues. See [Sound](/docs/tools/sound).
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `volt.sound.enabled` | `true` | Play the soundscape. The title bar's player also changes this. |
-| `volt.sound.volume` | `50` | Music volume, 0 to 100. |
-| `volt.sound.cueVolume` | `60` | Volume of the cues: an agent needs you, a turn finished, a turn failed. `0` turns them off. |
-| `volt.sound.muted` | `false` | Mute both, keeping their volumes. |
-| `volt.sound.soundscape` | `daylight` | The soundscape for chats without their own. |
-| `volt.sound.source` | `procedural` | Where music comes from: `procedural`, `library` or `ai`. Without usable tracks, Volt composes it. |
-| `volt.sound.restAfterMinutes` | `10` | Minutes without a running agent before the music fades out. `0` keeps it playing. |
-| `volt.sound.quietForVoices` | `true` | Lower the music while Volt reads aloud or a video plays; stop it while you dictate or are in a voice call. |
 
 ## Code Intelligence
 
@@ -474,6 +459,7 @@ Connect issue trackers, start agents on their issues and keep tickets in step. S
 | `volt.tickets.automation.mergeMovesToDone` | `false` | When that pull request merges, move the ticket to the first done status. |
 | `volt.tickets.automation.commentOnFailure` | `false` | When a run fails, leave the ticket open and comment that it failed. |
 | `volt.tickets.agentWrites` | `ask` | Whether agents may change tickets: `ask`, `allow` or `never`. |
+| `volt.tickets.triggers` | `{}` | One [trigger](/docs/tools/tickets#triggers-start-agents-by-themselves) per tracker: poll it and start agents on the issues that match. User settings only. |
 | `volt.tickets.branchTemplate` | `{type}/{id}-{title}` | Names a branch made from a ticket. |
 | `volt.tickets.oauthClients` | `{}` | Client ids of OAuth apps for browser sign-in, by tracker (`linear`, `gitlab`, `jira`). |
 

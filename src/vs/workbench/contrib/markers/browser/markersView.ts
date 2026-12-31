@@ -46,7 +46,7 @@ import { ResourceListDnDHandler } from '../../../browser/dnd.js';
 import { ResourceLabels } from '../../../browser/labels.js';
 import { FilterViewPane, IViewPaneOptions } from '../../../browser/parts/views/viewPane.js';
 import { EditorResourceAccessor, SideBySideEditor } from '../../../common/editor.js';
-import { Memento, MementoObject } from '../../../common/memento.js';
+import { Memento } from '../../../common/memento.js';
 import { IViewDescriptorService } from '../../../common/views.js';
 import { ACTIVE_GROUP, IEditorService, SIDE_GROUP } from '../../../services/editor/common/editorService.js';
 import { Markers, MarkersContextKeys, MarkersViewMode } from '../common/markers.js';
@@ -65,6 +65,18 @@ function createResourceMarkersIterator(resourceMarkers: ResourceMarkers): Iterab
 
 		return { element: m, children };
 	});
+}
+
+interface IMarkersPanelState {
+	filter?: string;
+	filterHistory?: string[];
+	showErrors?: boolean;
+	showWarnings?: boolean;
+	showInfos?: boolean;
+	useFilesExclude?: boolean;
+	activeFile?: boolean;
+	multiline?: boolean;
+	viewMode?: MarkersViewMode;
 }
 
 export interface IProblemsWidget {
@@ -115,8 +127,8 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 
 	private currentHeight = 0;
 	private currentWidth = 0;
-	private readonly memento: Memento;
-	private readonly panelState: MementoObject;
+	private readonly memento: Memento<IMarkersPanelState>;
+	private readonly panelState: IMarkersPanelState;
 
 	private cachedFilterStats: { total: number; filtered: number } | undefined = undefined;
 
@@ -142,7 +154,7 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 		@IThemeService themeService: IThemeService,
 		@IHoverService hoverService: IHoverService,
 	) {
-		const memento = new Memento(Markers.MARKERS_VIEW_STORAGE_ID, storageService);
+		const memento = new Memento<IMarkersPanelState>(Markers.MARKERS_VIEW_STORAGE_ID, storageService);
 		const panelState = memento.getMemento(StorageScope.WORKSPACE, StorageTarget.MACHINE);
 		super({
 			...options,
@@ -150,15 +162,15 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 				ariaLabel: Messages.MARKERS_PANEL_FILTER_ARIA_LABEL,
 				placeholder: Messages.MARKERS_PANEL_FILTER_PLACEHOLDER,
 				focusContextKey: MarkersContextKeys.MarkerViewFilterFocusContextKey.key,
-				text: panelState['filter'] || '',
-				history: panelState['filterHistory'] || []
+				text: panelState.filter || '',
+				history: panelState.filterHistory || []
 			}
 		}, keybindingService, contextMenuService, configurationService, contextKeyService, viewDescriptorService, instantiationService, openerService, themeService, hoverService);
 		this.memento = memento;
 		this.panelState = panelState;
 
 		this.markersModel = this._register(instantiationService.createInstance(MarkersModel));
-		this.markersViewModel = this._register(instantiationService.createInstance(MarkersViewModel, this.panelState['multiline'], this.panelState['viewMode'] ?? this.getDefaultViewMode()));
+		this.markersViewModel = this._register(instantiationService.createInstance(MarkersViewModel, this.panelState.multiline, this.panelState.viewMode ?? this.getDefaultViewMode()));
 		this._register(this.onDidChangeVisibility(visible => this.onDidChangeMarkersViewVisibility(visible)));
 		this._register(this.markersViewModel.onDidChangeViewMode(_ => this.onDidChangeViewMode()));
 
@@ -171,12 +183,12 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 		this.rangeHighlightDecorations = this._register(this.instantiationService.createInstance(RangeHighlightDecorations));
 
 		this.filters = this._register(new MarkersFilters({
-			filterHistory: this.panelState['filterHistory'] || [],
-			showErrors: this.panelState['showErrors'] !== false,
-			showWarnings: this.panelState['showWarnings'] !== false,
-			showInfos: this.panelState['showInfos'] !== false,
-			excludedFiles: !!this.panelState['useFilesExclude'],
-			activeFile: !!this.panelState['activeFile'],
+			filterHistory: this.panelState.filterHistory || [],
+			showErrors: this.panelState.showErrors !== false,
+			showWarnings: this.panelState.showWarnings !== false,
+			showInfos: this.panelState.showInfos !== false,
+			excludedFiles: !!this.panelState.useFilesExclude,
+			activeFile: !!this.panelState.activeFile,
 		}, this.contextKeyService));
 
 		// Update filter, whenever the "files.exclude" setting is changed
@@ -321,7 +333,7 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 				if (markerOrChange instanceof Marker) {
 					this.widget.updateMarker(markerOrChange);
 				} else {
-					if (markerOrChange.added.size || markerOrChange.removed.size) {
+					if (markerOrChange.added.size || markerOrChange.removed.size || this.filters.activeFile) {
 						// Reset complete widget
 						this.resetWidget();
 					} else {
@@ -474,14 +486,14 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 		return table;
 	}
 
-	private createTree(parent: HTMLElement): IProblemsWidget {
-		const onDidChangeRenderNodeCount = new Relay<ITreeNode<any, any>>();
+	private createTree(parent: HTMLElement,): IProblemsWidget {
+		const onDidChangeRenderNodeCount = this.widgetDisposables.add(new Relay<ITreeNode<any, any>>());
 
-		const treeLabels = this.instantiationService.createInstance(ResourceLabels, this);
+		const treeLabels = this.widgetDisposables.add(this.instantiationService.createInstance(ResourceLabels, this));
 
 		const virtualDelegate = new VirtualDelegate(this.markersViewModel);
 		const renderers = [
-			this.instantiationService.createInstance(ResourceMarkersRenderer, treeLabels, onDidChangeRenderNodeCount.event),
+			this.widgetDisposables.add(this.instantiationService.createInstance(ResourceMarkersRenderer, treeLabels, onDidChangeRenderNodeCount.event)),
 			this.instantiationService.createInstance(MarkerRenderer, this.markersViewModel),
 			this.instantiationService.createInstance(RelatedInformationRenderer)
 		];
@@ -550,12 +562,15 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 				this.onActiveEditorChanged();
 			}
 		}));
-		disposables.push(toDisposable(() => this.markersModel.reset()));
 
 		// Markers View Model
 		this.markersModel.resourceMarkers.forEach(resourceMarker => resourceMarker.markers.forEach(marker => this.markersViewModel.add(marker)));
 		disposables.push(this.markersViewModel.onDidChange(marker => this.onDidChangeViewState(marker)));
-		disposables.push(toDisposable(() => this.markersModel.resourceMarkers.forEach(resourceMarker => this.markersViewModel.remove(resourceMarker.resource))));
+		disposables.push(toDisposable(() => {
+			// Remove view state before resetting the resources used to find it.
+			this.markersModel.resourceMarkers.forEach(resourceMarker => this.markersViewModel.remove(resourceMarker.resource));
+			this.markersModel.reset();
+		}));
 
 		// Markers Filters
 		disposables.push(this.filters.onDidChange((event: IMarkersFiltersChangeEvent) => {
@@ -596,12 +611,11 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 	}
 
 	private onDidChangeViewMode(): void {
-		if (this.widgetContainer && this.widget) {
-			this.widgetContainer.textContent = '';
-			this.widgetDisposables.clear();
+		if (!this.widgetContainer || !this.widget) {
+			return;
 		}
 
-		// Save selection
+		// Save selection and focus BEFORE disposing the widget
 		const selection = new Set<Marker>();
 		for (const marker of this.widget.getSelection()) {
 			if (marker instanceof ResourceMarkers) {
@@ -611,13 +625,16 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 			}
 		}
 
-		// Save focus
 		const focus = new Set<Marker>();
 		for (const marker of this.widget.getFocus()) {
 			if (marker instanceof Marker || marker instanceof MarkerTableItem) {
 				focus.add(marker);
 			}
 		}
+
+		// Now dispose the widget and clear the container
+		this.widgetContainer.textContent = '';
+		this.widgetDisposables.clear();
 
 		// Create new widget
 		this.createWidget(this.widgetContainer);
@@ -884,15 +901,15 @@ export class MarkersView extends FilterViewPane implements IMarkersView {
 	}
 
 	override saveState(): void {
-		this.panelState['filter'] = this.filterWidget.getFilterText();
-		this.panelState['filterHistory'] = this.filters.filterHistory;
-		this.panelState['showErrors'] = this.filters.showErrors;
-		this.panelState['showWarnings'] = this.filters.showWarnings;
-		this.panelState['showInfos'] = this.filters.showInfos;
-		this.panelState['useFilesExclude'] = this.filters.excludedFiles;
-		this.panelState['activeFile'] = this.filters.activeFile;
-		this.panelState['multiline'] = this.markersViewModel.multiline;
-		this.panelState['viewMode'] = this.markersViewModel.viewMode;
+		this.panelState.filter = this.filterWidget.getFilterText();
+		this.panelState.filterHistory = this.filters.filterHistory;
+		this.panelState.showErrors = this.filters.showErrors;
+		this.panelState.showWarnings = this.filters.showWarnings;
+		this.panelState.showInfos = this.filters.showInfos;
+		this.panelState.useFilesExclude = this.filters.excludedFiles;
+		this.panelState.activeFile = this.filters.activeFile;
+		this.panelState.multiline = this.markersViewModel.multiline;
+		this.panelState.viewMode = this.markersViewModel.viewMode;
 
 		this.memento.saveMemento();
 		super.saveState();

@@ -1047,11 +1047,18 @@ html:has(body[data-scroll-locked]) {
 
 .docs-body :where(h2):not(:where(.not-prose, .not-prose *)) {
   font-size: 1.375rem;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   margin-top: 2.75rem;
   margin-bottom: 1rem;
+}
+
+/* On a page, each section opens on a hairline across the column, so the page reads in parts. */
+.docs-body:not(.docs-home-body) > :where(h2):not(:first-child) {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--color-fd-border);
 }
 
 .docs-body :where(h3):not(:where(.not-prose, .not-prose *)) {
@@ -1091,7 +1098,20 @@ html:has(body[data-scroll-locked]) {
   overflow-wrap: anywhere;
 }
 
-/* Tables: full width, flush with the text, hairlines between rows, no box and no zebra */
+/*
+ * Tables: a card with rounded corners, the header on a faint band, hairlines between rows and
+ * columns, every even row on a faint band of its own and a light on the row under the pointer.
+ * The first column names things, so it reads in the text's own colour; the rest is softer.
+ * fumadocs wraps each table in a scrolling div: that is the card.
+ */
+.docs-body :where(div:has(> table)):not(:where(.not-prose, .not-prose *)) {
+  margin-block: 1.25rem 1.75rem;
+  overflow: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  background: var(--color-fd-card);
+}
+
 .docs-body :where(table):not(:where(.not-prose, .not-prose *)) {
   width: 100%;
   font-size: 0.9375rem;
@@ -1107,21 +1127,60 @@ html:has(body[data-scroll-locked]) {
 .docs-body :where(thead th):not(:where(.not-prose, .not-prose *)) {
   text-align: start;
   font-weight: 500;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: var(--color-fd-muted-foreground);
-  background: transparent;
-  padding: 0.5rem 1.25rem 0.625rem 0;
+  background: color-mix(in srgb, var(--color-fd-foreground) 3%, transparent);
+  padding: 0.625rem 1rem;
   border: 0;
   border-bottom: 1px solid var(--color-fd-border);
   white-space: nowrap;
 }
 
 .docs-body :where(tbody td):not(:where(.not-prose, .not-prose *)) {
-  padding: 0.75rem 1.25rem 0.75rem 0;
+  padding: 0.75rem 1rem;
   border: 0;
   border-bottom: 1px solid var(--color-fd-border);
   vertical-align: top;
   background: transparent;
+  color: color-mix(in srgb, var(--color-fd-foreground) 76%, var(--color-fd-background));
+  transition: background-color 120ms ease;
+}
+
+/* a hairline between columns, in the header and the body alike (after the cells' `border: 0`) */
+.docs-body :where(thead th + th, tbody td + td):not(:where(.not-prose, .not-prose *)) {
+  border-inline-start: 1px solid var(--color-fd-border);
+}
+
+.docs-body :where(tbody td:first-child):not(:where(.not-prose, .not-prose *)) {
+  min-width: 7.5rem;
+  color: var(--color-fd-foreground);
+  font-weight: 500;
+}
+
+/* Code in a cell (a command, a key): on one line, a lighter chip than in running text. */
+.docs-body :where(td :not(pre) > code):not(:where(.not-prose, .not-prose *)) {
+  white-space: nowrap;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+  font-size: 0.8125rem;
+}
+
+/* A term that links to its page: the link colour is enough, the underline comes on hover. */
+.docs-body :where(tbody td:first-child a):not(:where(.not-prose, .not-prose *)) {
+  text-decoration-color: transparent;
+}
+
+.docs-body :where(tbody td:first-child a:hover):not(:where(.not-prose, .not-prose *)) {
+  text-decoration-color: currentColor;
+}
+
+.docs-body :where(tbody tr:nth-child(even) td):not(:where(.not-prose, .not-prose *)) {
+  background: color-mix(in srgb, var(--color-fd-foreground) 3%, transparent);
+}
+
+.docs-body :where(tbody tr:hover td):not(:where(.not-prose, .not-prose *)) {
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
 }
 
 .docs-body :where(tbody tr:last-child td):not(:where(.not-prose, .not-prose *)) {
@@ -1247,8 +1306,20 @@ html:has(body[data-scroll-locked]) {
   padding-top: 0.125rem;
 }
 
+/* A nested group hangs off a thin thread under its parent's icon */
 .docs-nav-nested {
-  padding-inline-start: 1.5rem;
+  position: relative;
+  margin-inline-start: 1.125rem;
+  padding-inline-start: 0.5rem;
+}
+
+.docs-nav-nested::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0;
+  width: 1px;
+  background: var(--color-fd-border);
 }
 
 /* Rows: pages and nested groups */
@@ -1282,14 +1353,15 @@ html:has(body[data-scroll-locked]) {
   background: color-mix(in srgb, var(--color-fd-foreground) 9%, transparent);
 }
 
+/* The open page: a flat fill, no ring or light */
 .docs-nav-item[data-active='true'] {
   font-weight: 500;
   color: var(--docs-nav-active);
-  background: color-mix(in srgb, var(--docs-nav-active) 9%, transparent);
+  background: color-mix(in srgb, var(--docs-nav-active) 8%, transparent);
 }
 
 .docs-nav-item[data-active='true']:hover {
-  background: color-mix(in srgb, var(--docs-nav-active) 12%, transparent);
+  background: color-mix(in srgb, var(--docs-nav-active) 11%, transparent);
 }
 
 :is(.docs-nav-item, .docs-nav-heading, .docs-nav-version):focus-visible {
@@ -1309,33 +1381,38 @@ html:has(body[data-scroll-locked]) {
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 1rem;
-  height: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
   color: var(--color-fd-muted-foreground);
-  opacity: 0.85;
-  transition:
-    color 0.12s ease,
-    opacity 0.12s ease;
+  transition: color 0.12s ease;
 }
 
 .docs-nav-icon > span {
   display: contents;
 }
 
+/* The providers' and chat apps' marks keep their own colours (chatAppIcon.tsx sets each app's);
+   a mark with no fill of its own takes the row's text colour. */
 .docs-nav-icon svg {
-  width: 0.9375rem;
-  height: 0.9375rem;
-  stroke-width: 1.75;
+  width: 1rem;
+  height: 1rem;
+  fill: currentColor;
 }
 
-.docs-nav-item:hover .docs-nav-icon {
-  color: var(--color-fd-foreground);
-  opacity: 1;
+/* Page icons (navIcon.tsx): lucide line icons, a 1.3px line in each icon's own colour. The open
+   page's icon gets a soft wash of that colour inside its shapes. */
+.docs-nav-glyph {
+  flex: none;
+  color: var(--docs-icon-tone, currentColor);
+  fill: none;
 }
 
-.docs-nav-item[data-active='true'] .docs-nav-icon {
-  color: var(--docs-nav-active);
-  opacity: 1;
+.docs-nav-icon svg.docs-nav-glyph {
+  fill: none;
+}
+
+.docs-nav-item[data-active='true'] .docs-nav-icon svg.docs-nav-glyph {
+  fill: color-mix(in srgb, var(--docs-icon-tone, currentColor) 18%, transparent);
 }
 
 /* The arrow of a row or label that folds */
@@ -1360,16 +1437,21 @@ html:has(body[data-scroll-locked]) {
   align-items: center;
   gap: 0.625rem;
   width: 100%;
-  min-height: 2rem;
+  min-height: 1.75rem;
   padding: 0.25rem 0.625rem;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  line-height: 1.125rem;
-  letter-spacing: -0.005em;
+  line-height: 1rem;
+  letter-spacing: 0.01em;
   text-align: start;
-  color: var(--color-fd-foreground);
+  color: color-mix(in srgb, var(--color-fd-foreground) 72%, var(--color-fd-muted-foreground));
   border-radius: 0.5rem;
   cursor: pointer;
+  transition: color 0.12s ease;
+}
+
+.docs-nav-heading:hover {
+  color: var(--color-fd-foreground);
 }
 
 /* A label's arrow shows when it is pointed at, focused, or folded shut */
@@ -1400,41 +1482,79 @@ html:has(body[data-scroll-locked]) {
   color: var(--color-fd-muted-foreground);
 }
 
-/* Footer: the version, under fumadocs' row of links and the theme switch */
+/* Footer: the version as a small card (icon tile, version, "What changed", an arrow), under
+   fumadocs' row of links and the theme switch */
 .docs-nav-version {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.625rem;
   margin-top: 0.375rem;
-  padding: 0.3125rem 0.5rem;
+  padding: 0.4375rem 0.5rem 0.4375rem 0.4375rem;
   font-size: 0.75rem;
-  line-height: 1.125rem;
+  line-height: 1rem;
   color: var(--color-fd-muted-foreground);
-  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--color-fd-foreground) 2.5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 8%, transparent);
+  border-radius: 0.625rem;
   transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .docs-nav-version:hover {
   color: var(--color-fd-foreground);
-  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--color-fd-foreground) 5%, transparent);
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 14%, transparent);
+}
+
+.docs-nav-version-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: #8b5cf6;
+  background: color-mix(in srgb, #8b5cf6 12%, transparent);
+  border-radius: 0.4375rem;
 }
 
 .docs-nav-version svg {
   flex: none;
-  width: 0.8125rem;
-  height: 0.8125rem;
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.docs-nav-version-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.docs-nav-version-name {
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+  font-variant-numeric: tabular-nums;
 }
 
 .docs-nav-version-hint {
-  margin-inline-start: auto;
-  opacity: 0;
-  transition: opacity 0.12s ease;
+  font-size: 0.6875rem;
 }
 
-.docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-hint {
+.docs-nav-version svg.docs-nav-version-arrow {
+  width: 1rem;
+  height: 1rem;
+  opacity: 0.6;
+  transition:
+    transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.15s ease;
+}
+
+.docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-arrow {
   opacity: 1;
+  transform: translateX(2px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1442,8 +1562,13 @@ html:has(body[data-scroll-locked]) {
   .docs-nav-icon,
   .docs-nav-heading,
   .docs-nav-version,
+  .docs-nav-version-arrow,
   :is(.docs-nav-item, .docs-nav-heading) > svg[data-icon] {
     transition: none;
+  }
+
+  .docs-nav-version:is(:hover, :focus-visible) .docs-nav-version-arrow {
+    transform: none;
   }
 }
 
@@ -1461,22 +1586,27 @@ html:has(body[data-scroll-locked]) {
 }
 .docs-shot-frame {
   display: block;
-  width: fit-content;
+  /* width is set inline from the shot's size (screenshot.tsx) */
   max-width: 100%;
   margin-inline: auto;
   overflow: hidden;
   border-radius: 12px;
   background: #0c0e0d;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09), 0 24px 48px -28px rgb(0 0 0 / 0.8);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.09);
 }
 .docs-shot-frame img {
   display: block;
-  width: auto;
-  max-width: 100%;
+  width: 100%;
   height: auto;
-  /* a tall crop (a menu, a panel) stays a readable size instead of filling the column */
-  max-height: 620px;
   margin: 0;
+}
+/* Zoomed (fumadocs' ImageZoom): the page dims behind the shot, which keeps its corners. */
+[data-rmiz-modal-overlay="visible"] {
+  background-color: rgb(6 8 7 / 0.92);
+}
+[data-rmiz-modal-img] {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 30px 80px -20px rgb(0 0 0 / 0.8);
 }
 .docs-shot figcaption {
   margin-top: 0.7rem;
@@ -1485,6 +1615,30 @@ html:has(body[data-scroll-locked]) {
   color: var(--color-fd-muted-foreground);
   text-align: center;
   text-wrap: balance;
+}
+
+/* Mermaid diagrams (components/docs/mermaid.tsx): the drawn chart in a hairline card, scrolling sideways on a
+   narrow screen instead of shrinking the labels out of reach. */
+.docs-mermaid {
+  margin: 1.5rem 0 1.75rem;
+  padding: 1.25rem;
+  overflow-x: auto;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  background: var(--color-fd-card);
+}
+.docs-mermaid svg {
+  display: block;
+  min-width: 640px;
+  max-width: 100% !important;
+  height: auto;
+  margin-inline: auto;
+}
+.docs-mermaid-source {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--color-fd-muted-foreground);
+  white-space: pre;
 }
 
 /* Docs (Synara-inspired) */
@@ -1672,31 +1826,6 @@ html:not(.dark) .docs-bar-theme .lucide-moon {
   display: none;
 }
 
-/* Quick Try: the npm dialog, outlined beside Download */
-.docs-bar-quick {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  height: 2.25rem;
-  margin-inline-start: 0.375rem;
-  padding-inline: 0.875rem;
-  font-size: 0.8125rem;
-  font-weight: 500;
-  color: var(--color-fd-foreground);
-  border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 18%, transparent);
-  border-radius: 6px;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-.docs-bar-quick:hover {
-  border-color: color-mix(in srgb, var(--color-fd-foreground) 32%, transparent);
-  background: color-mix(in srgb, var(--color-fd-foreground) 5%, transparent);
-}
-@media (max-width: 1100px) {
-  .docs-bar-quick {
-    display: none;
-  }
-}
-
 .docs-bar-download {
   display: inline-flex;
   align-items: center;
@@ -1729,7 +1858,7 @@ html:not(.dark) .docs-bar-theme .lucide-moon {
   color: var(--color-fd-muted-foreground);
   background: var(--color-fd-card);
   border: 1px solid var(--color-fd-border);
-  border-radius: 999px;
+  border-radius: 8px;
   cursor: pointer;
   transition:
     color 0.15s ease,
@@ -1760,7 +1889,7 @@ html:not(.dark) .docs-bar-theme .lucide-moon {
   font-size: 0.6875rem;
   line-height: 1;
   border: 1px solid var(--color-fd-border);
-  border-radius: 999px;
+  border-radius: 4px;
 }
 
 .docs-search-large {
@@ -1818,7 +1947,20 @@ html.dark:has(.docs-shell) #nd-sidebar {
 
 #nd-sidebar .docs-nav-version {
   margin-top: 0;
-  padding: 0.4375rem 0.625rem;
+}
+
+/* The footer's top rule fades out at the ends instead of running edge to edge */
+#nd-sidebar > div:last-child {
+  border-top-color: transparent;
+  background:
+    linear-gradient(
+        90deg,
+        transparent,
+        var(--color-fd-border) 12%,
+        var(--color-fd-border) 88%,
+        transparent
+      )
+      top / 100% 1px no-repeat;
 }
 
 #nd-sidebar-mobile {
@@ -1852,14 +1994,20 @@ html.dark:has(.docs-shell) #nd-sidebar {
   margin-top: 0.875rem;
 }
 
-/* The install page's way to /download, under its description */
+/* The install page's way to /download and the npm Quick Try, under its description */
+.docs-head-cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin-top: 1.375rem;
+}
+
 .docs-head-download {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
   gap: 0.5rem;
   height: 2.75rem;
-  margin-top: 1.375rem;
   padding-inline: 1.25rem;
   font-size: 0.9375rem;
   font-weight: 500;
@@ -1878,11 +2026,49 @@ html.dark:has(.docs-shell) #nd-sidebar {
   outline-offset: 2px;
 }
 
+/* Quick Try: outlined beside Download, opens the npm command dialog */
+.docs-head-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding-inline: 1.125rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  border: 1px solid color-mix(in srgb, var(--color-fd-foreground) 18%, transparent);
+  border-radius: 6px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.docs-head-quick:hover {
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 32%, transparent);
+  background: color-mix(in srgb, var(--color-fd-foreground) 5%, transparent);
+}
+
+/* Breadcrumb and title on the left, the page actions on the right */
+.docs-head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.docs-head-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
 .docs-actions {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 0.5rem;
-  margin-top: 1.375rem;
 }
 
 .docs-actions > button {
@@ -2174,27 +2360,16 @@ html.dark:has(.docs-shell) #nd-sidebar {
   border-color: var(--docs-strong-border);
 }
 
-/* Volt's window, set into the stage and running off its right and bottom edges */
+/* The hero's picture: one still image beside the intro text, no frame and no motion. */
 .docs-home-stage {
   position: relative;
-  aspect-ratio: 21 / 17;
-  overflow: hidden;
-  background: linear-gradient(150deg, #1c3348, #101c1c 55%, #0c1110);
-  border: 1px solid var(--color-fd-border);
-  border-radius: 20px;
+  min-width: 0;
 }
 
 .docs-home-stage img {
-  position: absolute;
-  top: 11%;
-  left: 9%;
-  width: auto;
-  max-width: none;
-  height: 104%;
-  border-radius: 10px;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.12),
-    0 24px 60px -12px rgb(0 0 0 / 0.6);
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .docs-home-heading {
@@ -2206,49 +2381,101 @@ html.dark:has(.docs-shell) #nd-sidebar {
   text-wrap: balance;
 }
 
-/* Three ways in: cells on a hairline grid */
+/*
+ * Three ways in: cards with 5px corners. A Volt screen runs edge to edge across the top, with no
+ * padding around it; the eyebrow, title, line and link sit under it with their own padding.
+ */
 .docs-paths {
   display: grid;
-  gap: 1px;
-  background: var(--color-fd-border);
-  border-block: 1px solid var(--color-fd-border);
+  gap: 1rem;
 }
 
 .docs-path {
   display: flex;
   flex-direction: column;
-  padding: 1.5rem 0;
-  background: var(--color-fd-background);
-}
-
-.docs-path-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 10rem;
-  margin-bottom: 1.375rem;
   overflow: hidden;
   background: var(--color-fd-card);
   border: 1px solid var(--color-fd-border);
-  border-radius: 12px;
+  border-radius: 5px;
+  text-decoration: none;
   transition: border-color 0.2s ease;
 }
 
-.docs-path:hover .docs-path-stage {
+.docs-path:hover {
   border-color: var(--docs-strong-border);
+}
+
+.docs-path-stage {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-bottom: 1px solid var(--color-fd-border);
+  background: #0d0d0e;
+}
+
+.docs-path-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+  transition: transform 0.4s ease;
+}
+
+.docs-path:hover .docs-path-stage img {
+  transform: scale(1.025);
+}
+
+/*
+ * Shade over each screen: the corners fall off into a soft vignette, the bottom sinks into a deep
+ * fade toward the card, and a hairline of light catches the top edge. Hover lifts it a little.
+ */
+.docs-path-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.05) 0%,
+      transparent 18%,
+      transparent 52%,
+      rgb(8 8 10 / 0.45) 80%,
+      rgb(8 8 10 / 0.82) 100%
+    ),
+    radial-gradient(
+      120% 95% at 30% 0%,
+      transparent 55%,
+      rgb(0 0 0 / 0.38) 100%
+    );
+  transition: opacity 0.4s ease;
+}
+
+.docs-path:hover .docs-path-stage::after {
+  opacity: 0.7;
+}
+
+.docs-path-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 1.125rem 1.25rem 1.25rem;
 }
 
 .docs-path-title {
   margin-top: 0.5rem;
-  font-size: 1.25rem;
+  font-size: 1.125rem;
   font-weight: 500;
   line-height: 1.3;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.02em;
+  color: var(--color-fd-foreground);
 }
 
 .docs-path-text {
-  margin-top: 0.5rem;
-  margin-bottom: 1.125rem;
+  margin-top: 0.375rem;
+  margin-bottom: 1rem;
   font-size: 0.9375rem;
   line-height: 1.6;
   color: var(--color-fd-muted-foreground);
@@ -2397,17 +2624,6 @@ html.dark:has(.docs-shell) #nd-sidebar {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .docs-path {
-    padding: 1.75rem;
-  }
-
-  .docs-path:first-child {
-    padding-inline-start: 0;
-  }
-
-  .docs-path:last-child {
-    padding-inline-end: 0;
-  }
 
   .docs-home-body > .grid:has(> [data-card]) {
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -2536,4 +2752,1065 @@ html {
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
   font-optical-sizing: auto;
+}
+
+/* Chat apps' marks in the docs sidebar (components/docs/chatAppIcon.tsx): one colour, the text's.
+   A mark Boxicons lacks is the app's own SVG used as a mask over currentColor. */
+.docs-chat-icon-mask {
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  background-color: currentColor;
+  -webkit-mask: var(--docs-chat-mark) center / contain no-repeat;
+  mask: var(--docs-chat-mark) center / contain no-repeat;
+}
+
+/* ---------------------------------------------------------------------------------------------
+   Docs home (components/docs/homeSections.tsx): section cards, first steps, provider chips and
+   the task finder. Colours are fumadocs tokens; the section cards are monochrome (--docs-tone).
+   --------------------------------------------------------------------------------------------- */
+
+/* Section cards: 3 × 3; at 2 columns the last card spans both, so none is left alone */
+/* each block sizes to the docs column, not the window (the sidebar takes part of it) */
+.docs-home-cq {
+  container-type: inline-size;
+}
+
+.docs-sc-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.625rem;
+  margin: 1.75rem 0 2.5rem;
+}
+@container (min-width: 460px) {
+  .docs-sc-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .docs-sc-grid > .docs-sc:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+@container (min-width: 680px) {
+  .docs-sc-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .docs-sc-grid > .docs-sc:last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+}
+
+/* One colour for every card: the foreground (white in dark mode), no per-section accents. */
+.docs-sc {
+  --docs-tone: var(--color-fd-foreground);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 1.125rem 1.125rem 1rem;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 5px;
+  transition:
+    transform 180ms ease,
+    border-color 180ms ease;
+}
+/* Public beta (BetaNote): a card with the badge and version, what beta means, and the changelog. */
+.docs-beta {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin: 2.5rem 0 0;
+  padding: 1.25rem 1.375rem;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+}
+.docs-beta-main {
+  flex: 1;
+  min-width: 0;
+}
+.docs-beta-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.5rem;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, #10b981 12%, transparent);
+  color: #34d399;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+html:not(.dark) .docs-beta-badge {
+  color: #047857;
+}
+.docs-beta-badge i {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
+}
+.docs-beta-text {
+  margin-top: 0.75rem;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-beta-text p {
+  margin: 0;
+}
+.docs-beta-text strong {
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+.docs-beta-actions {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+}
+.docs-beta-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  border-radius: 6px;
+  background: var(--color-fd-foreground);
+  color: var(--color-fd-background);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: opacity 150ms ease, background-color 150ms ease;
+}
+.docs-beta-button:hover {
+  opacity: 0.85;
+}
+.docs-beta-button.quiet {
+  background: transparent;
+  color: var(--color-fd-foreground);
+  box-shadow: inset 0 0 0 1px var(--color-fd-border);
+}
+.docs-beta-button.quiet:hover {
+  opacity: 1;
+  background: color-mix(in srgb, var(--color-fd-foreground) 6%, transparent);
+}
+.docs-beta-button svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+@media (max-width: 640px) {
+  .docs-beta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* The home's Next, under the help cards. */
+.docs-home-pager {
+  margin-top: 2.5rem;
+}
+
+/* Hover: the border takes the section's colour; flat, no lift or shadow. */
+.docs-sc:hover {
+  border-color: color-mix(in srgb, var(--docs-tone) 45%, var(--color-fd-border));
+}
+.docs-sc-title:focus-visible::after {
+  outline: 2px solid color-mix(in srgb, var(--docs-tone) 60%, transparent);
+  outline-offset: 2px;
+}
+.docs-sc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 0.875rem;
+}
+/* Just the glyph (Hugeicons, lib/hugeIcons.ts): no tile, no ring around it. */
+.docs-sc-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-fd-foreground);
+}
+.docs-sc-icon svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+/* a 1.5px line on screen at any icon size */
+.docs-sc svg * {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+.docs-sc-arrow {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0.55;
+  transition:
+    transform 180ms ease,
+    color 180ms ease,
+    opacity 180ms ease;
+}
+.docs-sc:hover .docs-sc-arrow {
+  color: var(--docs-tone);
+  opacity: 1;
+  transform: translate(2px, -2px);
+}
+.docs-sc-title {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  outline: none;
+}
+/* the whole card is the title's link; the page links below sit above it */
+.docs-sc-title::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.docs-sc-text {
+  margin: 0.3rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--color-fd-muted-foreground);
+  text-wrap: pretty;
+}
+.docs-sc-links {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: auto 0 0;
+  padding: 0.875rem 0 0;
+  list-style: none;
+}
+.docs-sc-links li {
+  margin: 0;
+  padding: 0;
+}
+.docs-sc-links a {
+  display: inline-flex;
+  align-items: center;
+  height: 1.5rem;
+  padding: 0 0.55rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-fd-muted-foreground);
+  text-decoration: none;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+  background: var(--color-fd-background);
+  transition:
+    color 150ms ease,
+    border-color 150ms ease;
+}
+.docs-sc-links a:hover,
+.docs-sc-links a:focus-visible {
+  color: var(--docs-tone);
+  border-color: color-mix(in srgb, var(--docs-tone) 50%, var(--color-fd-border));
+}
+
+/* New to Volt: four numbered step cards joined by a line */
+.docs-ss {
+  counter-reset: docs-ss;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+  margin: 1.25rem 0 2.25rem;
+  padding: 0;
+  list-style: none;
+}
+@container (min-width: 460px) {
+  .docs-ss {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 860px) {
+  .docs-ss {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.docs-ss-step {
+  counter-increment: docs-ss;
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+.docs-ss-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 1rem;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 12px;
+  transition:
+    border-color 180ms ease,
+    transform 180ms ease;
+}
+.docs-ss-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--docs-strong-border, var(--color-fd-ring));
+}
+.docs-ss-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--docs-link) 60%, transparent);
+  outline-offset: 2px;
+}
+.docs-ss-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.875rem;
+}
+.docs-ss-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.4rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-fd-background);
+  background: var(--color-fd-foreground);
+  border-radius: 999px;
+}
+.docs-ss-num::before {
+  content: counter(docs-ss);
+}
+.docs-ss-icon {
+  display: inline-flex;
+  color: var(--color-fd-muted-foreground);
+  transition: color 180ms ease;
+}
+.docs-ss-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  stroke-width: 1.75;
+}
+.docs-ss-card:hover .docs-ss-icon {
+  color: var(--docs-link);
+}
+.docs-ss-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.docs-ss-arrow {
+  width: 0.9rem;
+  height: 0.9rem;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+.docs-ss-card:hover .docs-ss-arrow,
+.docs-ss-card:focus-visible .docs-ss-arrow {
+  opacity: 1;
+  transform: none;
+}
+.docs-ss-text {
+  margin-top: 0.3rem;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  color: var(--color-fd-muted-foreground);
+  text-wrap: pretty;
+}
+
+/* Connect a provider: a labelled row of logo chips per kind */
+.docs-pc {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.6rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--color-fd-border);
+}
+.docs-pc-wrap:has(+ :not(.docs-pc-wrap)) .docs-pc {
+  border-bottom: 1px solid var(--color-fd-border);
+  margin-bottom: 2.25rem;
+}
+@container (min-width: 560px) {
+  .docs-pc {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+}
+.docs-pc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding-top: 0.4rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-fd-foreground);
+}
+.docs-pc-label svg {
+  width: 0.95rem;
+  height: 0.95rem;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-pc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.docs-pc-chips li {
+  margin: 0;
+  padding: 0;
+}
+.docs-pc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.125rem;
+  padding: 0 0.75rem 0 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 999px;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    transform 150ms ease;
+}
+a.docs-pc-chip:hover {
+  transform: translateY(-1px);
+  border-color: var(--docs-strong-border, var(--color-fd-ring));
+  background: color-mix(in srgb, var(--color-fd-foreground) 4%, var(--color-fd-card));
+}
+a.docs-pc-chip:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--docs-link) 60%, transparent);
+  outline-offset: 2px;
+}
+.docs-pc-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--color-fd-background);
+  box-shadow: inset 0 0 0 1px var(--color-fd-border);
+}
+.docs-pc-tag {
+  padding: 0.05rem 0.4rem;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--docs-warning);
+  background: color-mix(in srgb, var(--docs-warning) 12%, transparent);
+  border-radius: 999px;
+}
+.docs-pc-extra {
+  padding: 0 0.75rem;
+  color: var(--color-fd-muted-foreground);
+  background: transparent;
+  border-style: dashed;
+}
+
+/* Popular tasks: a filter box over two columns of rows */
+.docs-tf {
+  margin: 1.25rem 0 2rem;
+  overflow: hidden;
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 14px;
+}
+.docs-tf-search {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 2.875rem;
+  padding: 0 0.875rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+.docs-tf-search:focus-within {
+  background: color-mix(in srgb, var(--color-fd-foreground) 3%, transparent);
+}
+.docs-tf-search-icon {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--color-fd-foreground);
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.docs-tf-search input::placeholder {
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.docs-tf-count {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+  border-radius: 6px;
+}
+.docs-tf-clear:hover {
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-foreground) 8%, transparent);
+}
+.docs-tf-clear svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.docs-tf-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@container (min-width: 560px) {
+  .docs-tf-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .docs-tf-list li:nth-child(odd) {
+    border-right: 1px solid var(--color-fd-border);
+  }
+}
+.docs-tf-list li {
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--color-fd-border);
+  margin-bottom: -1px;
+}
+.docs-tf-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 100%;
+  padding: 0.7rem 0.875rem;
+  color: var(--color-fd-foreground);
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+.docs-tf-row:hover,
+.docs-tf-row:focus-visible {
+  background: color-mix(in srgb, var(--color-fd-foreground) 4%, transparent);
+  outline: none;
+}
+.docs-tf-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+  background: var(--color-fd-background);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  transition: color 150ms ease;
+}
+.docs-tf-icon svg {
+  width: 1rem;
+  height: 1rem;
+  stroke-width: 1.75;
+}
+.docs-tf-row:hover .docs-tf-icon {
+  color: var(--docs-link);
+}
+.docs-tf-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.docs-tf-task {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.docs-tf-page {
+  font-size: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+}
+.docs-tf-arrow {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  color: var(--color-fd-muted-foreground);
+  opacity: 0.5;
+  transition:
+    transform 150ms ease,
+    opacity 150ms ease,
+    color 150ms ease;
+}
+.docs-tf-row:hover .docs-tf-arrow {
+  opacity: 1;
+  color: var(--docs-link);
+  transform: translateX(2px);
+}
+.docs-tf-empty {
+  margin: 0;
+  padding: 1.25rem 0.875rem;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .docs-sc,
+  .docs-ss-card,
+  .docs-pc-chip {
+    transition: none;
+  }
+  .docs-sc:hover,
+  .docs-ss-card:hover,
+  a.docs-pc-chip:hover {
+    transform: none;
+  }
+}
+
+/* The 404 (not-found.tsx): the docs' palette and bar, a big 4·bolt·4 over a fading grid with a soft
+   glow, a terminal naming the path that missed, search, and four popular pages. */
+.nf {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  min-height: calc(100dvh - 3.75rem);
+  padding: clamp(3rem, 9vh, 6rem) 1.25rem 4rem;
+  overflow: hidden;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-background);
+}
+
+.nf-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--color-fd-border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-fd-border) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: center -1px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 55% at 50% 22%, #000 10%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 55% at 50% 22%, #000 10%, transparent 75%);
+}
+
+.nf-glow {
+  position: absolute;
+  left: 50%;
+  top: clamp(1rem, 6vh, 4rem);
+  z-index: -1;
+  width: min(56rem, 120vw);
+  aspect-ratio: 2 / 1;
+  translate: -50% 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    rgba(232, 150, 104, 0.18),
+    rgba(150, 140, 96, 0.1) 45%,
+    rgba(32, 44, 92, 0.12) 70%,
+    transparent
+  );
+  filter: blur(30px);
+}
+
+html:not(.dark) .nf-glow {
+  opacity: 0.55;
+}
+
+.nf-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 44rem;
+  text-align: center;
+}
+
+/* 4 · bolt in a ring · 4 */
+.nf-code {
+  display: flex;
+  align-items: center;
+  gap: clamp(0.5rem, 2vw, 1.25rem);
+  margin: 0;
+  font-size: clamp(6rem, 20vw, 11.5rem);
+  font-weight: 700;
+  line-height: 0.9;
+  letter-spacing: -0.06em;
+  background: linear-gradient(180deg, var(--color-fd-foreground) 20%, color-mix(in srgb, var(--color-fd-foreground) 22%, transparent) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  user-select: none;
+}
+
+.nf-zero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 0.8em;
+  height: 0.8em;
+}
+
+.nf-zero-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 0.055em solid transparent;
+  background:
+    conic-gradient(
+        from 200deg,
+        rgba(206, 108, 66, 0.95),
+        rgba(232, 150, 104, 0.9),
+        rgba(150, 140, 96, 0.75),
+        rgba(32, 44, 92, 0.85),
+        color-mix(in srgb, var(--color-fd-foreground) 14%, transparent) 70%,
+        rgba(206, 108, 66, 0.95)
+      )
+      border-box;
+  -webkit-mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) padding-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: nf-ring-turn 9s linear infinite;
+}
+
+.nf-zero img {
+  position: relative;
+  width: auto;
+  height: 0.42em;
+  filter: drop-shadow(0 0 18px rgba(232, 150, 104, 0.45));
+  animation: nf-bolt-flicker 6s ease-in-out infinite;
+}
+
+html:not(.dark) .nf-zero img {
+  filter: brightness(0.12) drop-shadow(0 0 14px rgba(206, 108, 66, 0.35));
+}
+
+@keyframes nf-ring-turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes nf-bolt-flicker {
+  0%, 86%, 100% { opacity: 1; }
+  88% { opacity: 0.35; }
+  90% { opacity: 1; }
+  92% { opacity: 0.55; }
+  94% { opacity: 1; }
+}
+
+.nf-eyebrow {
+  margin: 2rem 0 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #e89668;
+}
+
+html:not(.dark) .nf-eyebrow {
+  color: #b5582f;
+}
+
+.nf-title {
+  margin: 0.75rem 0 0;
+  font-size: clamp(1.625rem, 4vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.nf-lead {
+  max-width: 32rem;
+  margin: 0.875rem 0 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--color-fd-muted-foreground);
+  text-wrap: pretty;
+}
+
+/* the path that missed */
+.nf-term {
+  width: 100%;
+  max-width: 30rem;
+  margin-top: 2rem;
+  overflow: hidden;
+  text-align: start;
+  background: color-mix(in srgb, var(--color-fd-card) 85%, transparent);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+  backdrop-filter: blur(8px);
+}
+
+.nf-term-bar {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0.625rem 0.75rem;
+  border-bottom: 1px solid var(--color-fd-border);
+}
+
+.nf-term-bar i {
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-fd-foreground) 16%, transparent);
+}
+
+.nf-term-body {
+  padding: 0.875rem 1rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.75;
+  color: var(--color-fd-foreground);
+}
+
+.nf-term-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nf-term-prompt {
+  margin-inline-end: 0.5rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.nf-term-path {
+  color: #9cc8ff;
+}
+
+html:not(.dark) .nf-term-path {
+  color: #1f5fb8;
+}
+
+.nf-term-err {
+  color: #f08a7a;
+}
+
+html:not(.dark) .nf-term-err {
+  color: #c2412f;
+}
+
+.nf-term-caret {
+  display: inline-block;
+  width: 0.5rem;
+  height: 1em;
+  vertical-align: -0.15em;
+  background: var(--color-fd-foreground);
+  animation: nf-caret 1.1s steps(1) infinite;
+}
+
+@keyframes nf-caret {
+  50% { opacity: 0; }
+}
+
+/* search and the two buttons */
+.nf-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 30rem;
+  margin-top: 1.5rem;
+}
+
+.nf-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.nf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  height: 2.75rem;
+  padding-inline: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-card);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.nf-btn svg {
+  width: 1rem;
+  height: 1rem;
+  transition: transform 0.15s ease;
+}
+
+.nf-btn:hover {
+  border-color: var(--docs-strong-border);
+}
+
+.nf-btn:first-child:hover svg {
+  transform: translateX(-2px);
+}
+
+.nf-btn-primary {
+  color: var(--color-fd-primary-foreground);
+  background: var(--color-fd-primary);
+  border-color: transparent;
+}
+
+.nf-btn-primary:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--color-fd-primary) 88%, var(--color-fd-background));
+}
+
+.nf-btn-primary:hover svg {
+  transform: translateX(2px);
+}
+
+.nf-search.docs-search-large {
+  border-radius: 8px;
+}
+
+/* popular pages */
+.nf-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  margin-top: 3rem;
+  text-align: start;
+}
+
+.nf-link {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  color: var(--color-fd-foreground);
+  background: color-mix(in srgb, var(--color-fd-card) 80%, transparent);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 10px;
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.nf-link:hover {
+  border-color: var(--docs-strong-border);
+  background: var(--color-fd-card);
+  transform: translateY(-2px);
+}
+
+.nf-link-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--color-fd-foreground);
+  background: var(--color-fd-accent);
+  border: 1px solid var(--color-fd-border);
+  border-radius: 8px;
+}
+
+.nf-link-icon svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+}
+
+.nf-link-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nf-link-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.nf-link-line {
+  font-size: 0.8125rem;
+  color: var(--color-fd-muted-foreground);
+}
+
+.nf-link-arrow {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-fd-muted-foreground);
+  transition:
+    transform 0.15s ease,
+    color 0.15s ease;
+}
+
+.nf-link:hover .nf-link-arrow {
+  color: var(--color-fd-foreground);
+  transform: translateX(3px);
+}
+
+@media (width < 40rem) {
+  .nf-links {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-zero-ring,
+  .nf-zero img,
+  .nf-term-caret {
+    animation: none;
+  }
+  .nf-link,
+  .nf-link-arrow,
+  .nf-btn svg {
+    transition: none;
+  }
+  .nf-link:hover {
+    transform: none;
+  }
 }

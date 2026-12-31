@@ -16,6 +16,9 @@ import { IClipboardService } from '../../../../../platform/clipboard/common/clip
 import { IBulkEditService } from '../../../../../editor/browser/services/bulkEditService.js';
 import { IProgressService } from '../../../../../platform/progress/common/progress.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
+import { IDecorationsService } from '../../../../services/decorations/common/decorations.js';
+import { IWorkbenchEnvironmentService } from '../../../../services/environment/common/environmentService.js';
+import { IWorkingCopyFileService } from '../../../../services/workingCopy/common/workingCopyFileService.js';
 import { IHostService } from '../../../../services/host/browser/host.js';
 import { createFileStat, NullFilesConfigurationService, TestContextService, TestFileService } from '../../../../test/common/workbenchTestServices.js';
 import { ExplorerService } from '../../browser/explorerService.js';
@@ -37,7 +40,9 @@ suite('Explorer folder switching', () => {
 		const { files, context, configuration } = setup();
 		const service = disposables.add(new ExplorerService(files, configuration, context, {} as IClipboardService, {} as IEditorService,
 			{ extUri: extUriIgnorePathCase } as unknown as IUriIdentityService, {} as IBulkEditService, {} as IProgressService,
-			{ onDidChangeFocus: Event.None } as IHostService, NullFilesConfigurationService));
+			{ onDidChangeFocus: Event.None } as IHostService, NullFilesConfigurationService, { registerDecorationsProvider: () => toDisposable(() => { }) } as unknown as IDecorationsService,
+			{} as IWorkbenchEnvironmentService,
+			{ onWillRunWorkingCopyFileOperation: Event.None, onDidRunWorkingCopyFileOperation: Event.None, onDidFailWorkingCopyFileOperation: Event.None } as unknown as IWorkingCopyFileService));
 		let refreshes = 0;
 		service.registerView({ setTreeInput: async () => { }, refresh: async () => { refreshes++; } } as unknown as IExplorerView);
 		return { service, files, refreshes: () => refreshes };

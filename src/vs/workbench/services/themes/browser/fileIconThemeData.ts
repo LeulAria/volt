@@ -33,7 +33,32 @@ export class FileIconThemeData implements IWorkbenchFileIconTheme {
 	extensionData?: ExtensionData;
 	watch?: boolean;
 
+	/** The rules of the icons that were asked for (see {@link requireIcons}), or of all of them without a {@link rules}. */
 	styleSheetContent?: string;
+	private rules: IconThemeRules | undefined;
+
+	/**
+	 * Adds the rules of icons with these classes. Returns whether {@link styleSheetContent} changed.
+	 * A theme read from storage has the rules it was stored with, until the theme itself is loaded.
+	 */
+	requireIcons(classes: Iterable<string>): boolean {
+		const content = this.rules?.require(classes);
+		if (content === undefined) {
+			return false;
+		}
+		this.styleSheetContent = content;
+		return true;
+	}
+
+	/** The rules of every icon, for when what is on screen is not known. */
+	requireAllIcons(): void {
+		this.styleSheetContent = this.rules?.all() ?? this.styleSheetContent;
+	}
+
+	setRules(rules: IconThemeRules): void {
+		this.rules = rules;
+		this.styleSheetContent = rules.content;
+	}
 
 	private constructor(id: string, label: string, settingsId: string | null) {
 		this.id = id;
@@ -119,6 +144,7 @@ export class FileIconThemeData implements IWorkbenchFileIconTheme {
 					case 'hidesExplorerArrows':
 					case 'hasFolderIcons':
 					case 'watch':
+						// eslint-disable-next-line local/code-no-any-casts
 						(theme as any)[key] = data[key];
 						break;
 					case 'location':
@@ -153,7 +179,8 @@ export class FileIconThemeData implements IWorkbenchFileIconTheme {
 }
 
 interface IconDefinition {
-	iconPath: string;
+	iconPath?: string;
+	iconMaskPath?: string;
 	fontColor: string;
 	fontCharacter: string;
 	fontSize: string;
@@ -188,8 +215,45 @@ interface IconThemeDocument extends IconsAssociation {
 	fonts: FontDefinition[];
 	light?: IconsAssociation;
 	highContrast?: IconsAssociation;
+	usesCurrentColor?: boolean;
 	hidesExplorerArrows?: boolean;
 	showLanguageModeIcons?: boolean;
+}
+
+/** A file icon theme's rules, put together for the icons that are asked for. */
+class IconThemeRules {
+	private readonly icons = new Set<string>();
+	private _content: string | undefined;
+
+	constructor(
+		/** The class of every name, extension and language the theme has an icon for. */
+		private readonly known: ReadonlySet<string>,
+		private readonly create: (icons: ReadonlySet<string> | undefined) => string,
+	) { }
+
+	get content(): string {
+		return this._content ??= this.create(this.icons);
+	}
+
+	/** The new rules, or undefined when every icon the theme has among `classes` was there. */
+	require(classes: Iterable<string>): string | undefined {
+		const before = this.icons.size;
+		for (const iconClass of classes) {
+			if (this.known.has(iconClass)) {
+				this.icons.add(iconClass);
+			}
+		}
+		if (this.icons.size === before) {
+			return undefined;
+		}
+		this._content = undefined;
+		return this.content;
+	}
+
+	all(): string {
+		this.require(this.known);
+		return this.content;
+	}
 }
 
 export class FileIconThemeLoader {
@@ -205,8 +269,9 @@ export class FileIconThemeLoader {
 			return Promise.resolve(data.styleSheetContent);
 		}
 		return this.loadIconThemeDocument(data.location).then(iconThemeDocument => {
-			const result = this.processIconThemeDocument(data.id, data.location!, iconThemeDocument);
-			data.styleSheetContent = result.content;
+			const known = new Set<string>();
+			const result = this.processIconThemeDocument(data.id, data.location!, iconThemeDocument, undefined, known);
+			data.setRules(new IconThemeRules(known, icons => this.processIconThemeDocument(data.id, data.location!, iconThemeDocument, icons).content));
 			data.hasFileIcons = result.hasFileIcons;
 			data.hasFolderIcons = result.hasFolderIcons;
 			data.hidesExplorerArrows = result.hidesExplorerArrows;
@@ -228,7 +293,12 @@ export class FileIconThemeLoader {
 		});
 	}
 
-	private processIconThemeDocument(id: string, iconThemeDocumentLocation: URI, iconThemeDocument: IconThemeDocument): { content: string; hasFileIcons: boolean; hasFolderIcons: boolean; hidesExplorerArrows: boolean } {
+	/**
+	 * The theme's style sheet: with `icons`, only the rules of names, extensions and languages whose class
+	 * is among them, in the order they have in the whole sheet, so that the same rule wins. With `known`,
+	 * collects those classes and builds no rules.
+	 */
+	private processIconThemeDocument(id: string, iconThemeDocumentLocation: URI, iconThemeDocument: IconThemeDocument, icons?: ReadonlySet<string>, known?: Set<string>): { content: string; hasFileIcons: boolean; hasFolderIcons: boolean; hidesExplorerArrows: boolean } {
 
 		const result = { content: '', hasFileIcons: false, hasFolderIcons: false, hidesExplorerArrows: !!iconThemeDocument.hidesExplorerArrows };
 
@@ -237,7 +307,7 @@ export class FileIconThemeLoader {
 		if (!iconThemeDocument.iconDefinitions) {
 			return result;
 		}
-		const selectorByDefinitionId: { [def: string]: css.Builder } = {};
+		const selectorByDefinitionId: { [def: string]: { before: css.Builder; icon: css.Builder; standalone: css.Builder } } = {};
 		const coveredLanguages: { [languageId: string]: boolean } = {};
 
 		const iconThemeDocumentLocationDirname = resources.dirname(iconThemeDocumentLocation);
@@ -246,13 +316,28 @@ export class FileIconThemeLoader {
 		}
 
 		function collectSelectors(associations: IconsAssociation | undefined, baseThemeClassName?: css.CssFragment) {
+			/** Whether the rule of an icon with this class is wanted. Its definition keeps its place either way. */
+			function wanted(iconClass: string, defId: string): boolean {
+				iconClass = fileIconSelectorEscape(iconClass);
+				known?.add(iconClass);
+				if (known || icons && !icons.has(iconClass)) {
+					if (defId && !selectorByDefinitionId[defId]) {
+						selectorByDefinitionId[defId] = { before: new css.Builder(), icon: new css.Builder(), standalone: new css.Builder() };
+					}
+					return false;
+				}
+				return true;
+			}
+
 			function addSelector(selector: css.CssFragment, defId: string) {
 				if (defId) {
 					let list = selectorByDefinitionId[defId];
 					if (!list) {
-						list = selectorByDefinitionId[defId] = new css.Builder();
+						list = selectorByDefinitionId[defId] = { before: new css.Builder(), icon: new css.Builder(), standalone: new css.Builder() };
 					}
-					list.push(selector);
+					list.before.push(css.inline`${selector}::before`);
+					list.icon.push(css.inline`${selector} > .monaco-file-icon`);
+					list.standalone.push(css.inline`${selector}:where(:not(.monaco-icon-label, .monaco-file-icon-wrapper))::before`);
 				}
 			}
 
@@ -265,12 +350,12 @@ export class FileIconThemeLoader {
 				const expanded = css.inline`.monaco-tl-twistie.collapsible:not(.collapsed) + .monaco-tl-contents`;
 
 				if (associations.folder) {
-					addSelector(css.inline`${qualifier} .folder-icon::before`, associations.folder);
+					addSelector(css.inline`${qualifier} .folder-icon`, associations.folder);
 					result.hasFolderIcons = true;
 				}
 
 				if (associations.folderExpanded) {
-					addSelector(css.inline`${qualifier} ${expanded} .folder-icon::before`, associations.folderExpanded);
+					addSelector(css.inline`${qualifier} ${expanded} .folder-icon`, associations.folderExpanded);
 					result.hasFolderIcons = true;
 				}
 
@@ -278,37 +363,45 @@ export class FileIconThemeLoader {
 				const rootFolderExpanded = associations.rootFolderExpanded || associations.folderExpanded;
 
 				if (rootFolder) {
-					addSelector(css.inline`${qualifier} .rootfolder-icon::before`, rootFolder);
+					addSelector(css.inline`${qualifier} .rootfolder-icon`, rootFolder);
 					result.hasFolderIcons = true;
 				}
 
 				if (rootFolderExpanded) {
-					addSelector(css.inline`${qualifier} ${expanded} .rootfolder-icon::before`, rootFolderExpanded);
+					addSelector(css.inline`${qualifier} ${expanded} .rootfolder-icon`, rootFolderExpanded);
 					result.hasFolderIcons = true;
 				}
 
 				if (associations.file) {
-					addSelector(css.inline`${qualifier} .file-icon::before`, associations.file);
+					addSelector(css.inline`${qualifier} .file-icon`, associations.file);
 					result.hasFileIcons = true;
 				}
 
 				const folderNames = associations.folderNames;
 				if (folderNames) {
 					for (const key in folderNames) {
+						result.hasFolderIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-name-folder-icon`, folderNames[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const name = handleParentFolder(key.toLowerCase(), selectors);
 						selectors.push(css.inline`.${classSelectorPart(name)}-name-folder-icon`);
-						addSelector(css.inline`${qualifier} ${selectors.join('')}.folder-icon::before`, folderNames[key]);
+						addSelector(css.inline`${qualifier} ${selectors.join('')}.folder-icon`, folderNames[key]);
 						result.hasFolderIcons = true;
 					}
 				}
 				const folderNamesExpanded = associations.folderNamesExpanded;
 				if (folderNamesExpanded) {
 					for (const key in folderNamesExpanded) {
+						result.hasFolderIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-name-folder-icon`, folderNamesExpanded[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const name = handleParentFolder(key.toLowerCase(), selectors);
 						selectors.push(css.inline`.${classSelectorPart(name)}-name-folder-icon`);
-						addSelector(css.inline`${qualifier} ${expanded} ${selectors.join('')}.folder-icon::before`, folderNamesExpanded[key]);
+						addSelector(css.inline`${qualifier} ${expanded} ${selectors.join('')}.folder-icon`, folderNamesExpanded[key]);
 						result.hasFolderIcons = true;
 					}
 				}
@@ -317,7 +410,11 @@ export class FileIconThemeLoader {
 				if (rootFolderNames) {
 					for (const key in rootFolderNames) {
 						const name = key.toLowerCase();
-						addSelector(css.inline`${qualifier} .${classSelectorPart(name)}-root-name-folder-icon.rootfolder-icon::before`, rootFolderNames[key]);
+						result.hasFolderIcons = true;
+						if (!wanted(`${name}-root-name-folder-icon`, rootFolderNames[key])) {
+							continue;
+						}
+						addSelector(css.inline`${qualifier} .${classSelectorPart(name)}-root-name-folder-icon.rootfolder-icon`, rootFolderNames[key]);
 						result.hasFolderIcons = true;
 					}
 				}
@@ -325,7 +422,11 @@ export class FileIconThemeLoader {
 				if (rootFolderNamesExpanded) {
 					for (const key in rootFolderNamesExpanded) {
 						const name = key.toLowerCase();
-						addSelector(css.inline`${qualifier} ${expanded} .${classSelectorPart(name)}-root-name-folder-icon.rootfolder-icon::before`, rootFolderNamesExpanded[key]);
+						result.hasFolderIcons = true;
+						if (!wanted(`${name}-root-name-folder-icon`, rootFolderNamesExpanded[key])) {
+							continue;
+						}
+						addSelector(css.inline`${qualifier} ${expanded} .${classSelectorPart(name)}-root-name-folder-icon.rootfolder-icon`, rootFolderNamesExpanded[key]);
 						result.hasFolderIcons = true;
 					}
 				}
@@ -336,15 +437,23 @@ export class FileIconThemeLoader {
 						languageIds.jsonc = languageIds.json;
 					}
 					for (const languageId in languageIds) {
-						addSelector(css.inline`${qualifier} .${classSelectorPart(languageId)}-lang-file-icon.file-icon::before`, languageIds[languageId]);
 						result.hasFileIcons = true;
 						hasSpecificFileIcons = true;
 						coveredLanguages[languageId] = true;
+						if (!wanted(`${languageId}-lang-file-icon`, languageIds[languageId])) {
+							continue;
+						}
+						addSelector(css.inline`${qualifier} .${classSelectorPart(languageId)}-lang-file-icon.file-icon`, languageIds[languageId]);
 					}
 				}
 				const fileExtensions = associations.fileExtensions;
 				if (fileExtensions) {
 					for (const key in fileExtensions) {
+						result.hasFileIcons = true;
+						hasSpecificFileIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-ext-file-icon`, fileExtensions[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const name = handleParentFolder(key.toLowerCase(), selectors);
 						const segments = name.split('.');
@@ -354,7 +463,7 @@ export class FileIconThemeLoader {
 							}
 							selectors.push(css.inline`.ext-file-icon`); // extra segment to increase file-ext score
 						}
-						addSelector(css.inline`${qualifier} ${selectors.join('')}.file-icon::before`, fileExtensions[key]);
+						addSelector(css.inline`${qualifier} ${selectors.join('')}.file-icon`, fileExtensions[key]);
 						result.hasFileIcons = true;
 						hasSpecificFileIcons = true;
 					}
@@ -362,6 +471,11 @@ export class FileIconThemeLoader {
 				const fileNames = associations.fileNames;
 				if (fileNames) {
 					for (const key in fileNames) {
+						result.hasFileIcons = true;
+						hasSpecificFileIcons = true;
+						if (!wanted(`${lastPathPart(key.toLowerCase())}-name-file-icon`, fileNames[key])) {
+							continue;
+						}
 						const selectors = new css.Builder();
 						const fileName = handleParentFolder(key.toLowerCase(), selectors);
 						selectors.push(css.inline`.${classSelectorPart(fileName)}-name-file-icon`);
@@ -373,7 +487,7 @@ export class FileIconThemeLoader {
 							}
 							selectors.push(css.inline`.ext-file-icon`); // extra segment to increase file-ext score
 						}
-						addSelector(css.inline`${qualifier} ${selectors.join('')}.file-icon::before`, fileNames[key]);
+						addSelector(css.inline`${qualifier} ${selectors.join('')}.file-icon`, fileNames[key]);
 						result.hasFileIcons = true;
 						hasSpecificFileIcons = true;
 					}
@@ -413,12 +527,55 @@ export class FileIconThemeLoader {
 		// Use emQuads to prevent the icon from collapsing to zero height for image icons
 		const emQuad = css.stringValue('\\2001');
 
+		// When usesCurrentColor is set, image icons are rendered as masks filled with the current text color
+		const imageIconStyle = (iconPath: css.CssFragment): css.CssFragment => iconThemeDocument.usesCurrentColor
+			? css.inline`background-color: currentColor; background-image: none; mask: ${iconPath} no-repeat var(--file-icon-mask-position, left center); mask-size: var(--file-icon-mask-size, 16px); -webkit-mask: ${iconPath} no-repeat var(--file-icon-mask-position, left center); -webkit-mask-size: var(--file-icon-mask-size, 16px);`
+			: css.inline`background-image: ${iconPath};`;
+
+		const hasIconMasks = Object.values(iconThemeDocument.iconDefinitions).some(definition => definition.iconMaskPath);
+		if (hasIconMasks) {
+			cssRules.push(css.inline`
+				.show-file-icons .monaco-file-icon::before {
+					content: '';
+					position: absolute;
+					inset: 0;
+					pointer-events: none;
+					background-color: currentColor;
+					mask: var(--file-icon-mask) no-repeat var(--file-icon-mask-position, left center);
+					mask-size: var(--file-icon-mask-size, 16px);
+				}
+			`);
+		}
+
+		if (known) {
+			if (showLanguageModeIcons) {
+				for (const languageId of this.languageService.getRegisteredLanguageIds()) {
+					known.add(fileIconSelectorEscape(`${languageId}-lang-file-icon`));
+				}
+			}
+			return result;
+		}
+
 		for (const defId in selectorByDefinitionId) {
-			const selectors = selectorByDefinitionId[defId];
+			const { before: selectors, icon: iconSelectors, standalone: standaloneSelectors } = selectorByDefinitionId[defId];
+			if (!selectors.join('').toString()) {
+				continue; // none of its icons were asked for
+			}
 			const definition = iconThemeDocument.iconDefinitions[defId];
 			if (definition) {
-				if (definition.iconPath) {
-					cssRules.push(css.inline`${selectors.join(', ')} { content: ${emQuad}; background-image: ${css.asCSSUrl(resolvePath(definition.iconPath))}; }`);
+				const imagePath = definition.iconPath || definition.iconMaskPath;
+				if (hasIconMasks && (!definition.iconMaskPath || iconThemeDocument.usesCurrentColor)) {
+					cssRules.push(css.inline`${iconSelectors.join(', ')} { --file-icon-display: none; }`);
+				}
+				if (definition.iconMaskPath && !iconThemeDocument.usesCurrentColor) {
+					const maskPath = css.asCSSUrl(resolvePath(definition.iconMaskPath));
+					const iconPath = definition.iconPath ? css.asCSSUrl(resolvePath(definition.iconPath)) : css.inline`none`;
+					cssRules.push(css.inline`${selectors.join(', ')} { content: none; }`);
+					cssRules.push(css.inline`${standaloneSelectors.join(', ')} { content: ${emQuad}; background-image: ${definition.iconPath ? iconPath : maskPath}; }`);
+					cssRules.push(css.inline`${iconSelectors.join(', ')} { --file-icon-display: inline-block; --file-icon-mask: ${maskPath}; background-image: ${iconPath}; }`);
+				} else if (imagePath) {
+					const iconPath = css.asCSSUrl(resolvePath(imagePath));
+					cssRules.push(css.inline`${selectors.join(', ')} { content: ${emQuad}; ${imageIconStyle(iconPath)} }`);
 				} else if (definition.fontCharacter || definition.fontColor) {
 					const body = new css.Builder();
 					if (definition.fontColor && definition.fontColor.match(fontColorRegex)) {
@@ -444,12 +601,15 @@ export class FileIconThemeLoader {
 
 		if (showLanguageModeIcons) {
 			for (const languageId of this.languageService.getRegisteredLanguageIds()) {
-				if (!coveredLanguages[languageId]) {
+				if (!coveredLanguages[languageId] && (!icons || icons.has(fileIconSelectorEscape(`${languageId}-lang-file-icon`)))) {
 					const icon = this.languageService.getIcon(languageId);
 					if (icon) {
-						const selector = css.inline`.show-file-icons .${classSelectorPart(languageId)}-lang-file-icon.file-icon::before`;
-						cssRules.push(css.inline`${selector} { content: ${emQuad}; background-image: ${css.asCSSUrl(icon.dark)}; }`);
-						cssRules.push(css.inline`.vs ${selector} { content: ${emQuad}; background-image: ${css.asCSSUrl(icon.light)}; }`);
+						const selector = css.inline`.show-file-icons .${classSelectorPart(languageId)}-lang-file-icon.file-icon`;
+						if (hasIconMasks) {
+							cssRules.push(css.inline`${selector} > .monaco-file-icon { --file-icon-display: none; }`);
+						}
+						cssRules.push(css.inline`${selector}::before { content: ${emQuad}; ${imageIconStyle(css.asCSSUrl(icon.dark))} }`);
+						cssRules.push(css.inline`.vs ${selector}::before { content: ${emQuad}; ${imageIconStyle(css.asCSSUrl(icon.light))} }`);
 					}
 				}
 			}
@@ -480,6 +640,10 @@ export class FileIconThemeLoader {
 
 		return size;
 	}
+}
+
+function lastPathPart(key: string): string {
+	return key.substring(key.lastIndexOf('/') + 1);
 }
 
 function handleParentFolder(key: string, selectors: css.Builder): string {

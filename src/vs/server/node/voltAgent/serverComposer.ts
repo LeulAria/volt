@@ -11,7 +11,7 @@ import { ServiceCollection } from '../../../platform/instantiation/common/servic
 import { AgentServerProtocol } from '../../../platform/voltAgentServer/common/protocolServer.js';
 import {
 	ISingleFolderWorkspaceIdentifier, IWorkspace, IWorkspaceContextService, IWorkspaceFolder, IWorkspaceFoldersChangeEvent, IWorkspaceFoldersWillChangeEvent,
-	IWorkspaceIdentifier, toWorkspaceFolder, WorkbenchState
+	IWorkspaceIdentifier, toWorkspaceFolder, WorkbenchMode, WorkbenchState
 } from '../../../platform/workspace/common/workspace.js';
 import { isEqualOrParent } from '../../../base/common/resources.js';
 import { AgentCustomizeService, IAgentSlashItem } from '../../../workbench/contrib/voltAgent/browser/customize/agentCustomizeService.js';
@@ -38,18 +38,23 @@ const MAX_CACHED_ROOTS = 6;
 class ProjectWorkspace implements IWorkspaceContextService {
 	declare readonly _serviceBrand: undefined;
 	readonly onDidChangeWorkbenchState: Event<WorkbenchState> = Event.None;
+	readonly onDidChangeWorkbenchScope: Event<URI | undefined> = Event.None;
+	readonly onDidChangeWorkbenchMode: Event<WorkbenchMode> = Event.None;
 	readonly onDidChangeWorkspaceName: Event<void> = Event.None;
 	readonly onWillChangeWorkspaceFolders: Event<IWorkspaceFoldersWillChangeEvent> = Event.None;
 	readonly onDidChangeWorkspaceFolders: Event<IWorkspaceFoldersChangeEvent> = Event.None;
 	private readonly workspace: IWorkspace;
 
 	constructor(private readonly root: URI) {
-		this.workspace = { id: `volt-agent-server:${root.toString()}`, folders: [toWorkspaceFolder(root)] };
+		this.workspace = { id: `volt-agent-server:${root.toString()}`, uri: root, folders: [toWorkspaceFolder(root)] };
 	}
 
 	async getCompleteWorkspace(): Promise<IWorkspace> { return this.workspace; }
 	getWorkspace(): IWorkspace { return this.workspace; }
 	getWorkbenchState(): WorkbenchState { return WorkbenchState.FOLDER; }
+	getWorkbenchScope(): URI | undefined { return this.root; }
+	getWorkbenchMode(): WorkbenchMode { return WorkbenchMode.Editor; }
+	hasWorkspaceData(): boolean { return true; }
 	getWorkspaceFolder(resource: URI): IWorkspaceFolder | null { return isEqualOrParent(resource, this.root) ? this.workspace.folders[0] : null; }
 	isCurrentWorkspace(_workspaceIdOrFolder: IWorkspaceIdentifier | ISingleFolderWorkspaceIdentifier | URI): boolean { return false; }
 	isInsideWorkspace(resource: URI): boolean { return isEqualOrParent(resource, this.root); }

@@ -19,7 +19,7 @@ const LINEAR_ISSUES_PAGE = 50;
 
 const STATE_FIELDS = 'id name type color position';
 const USER_FIELDS = 'id name displayName avatarUrl';
-const ISSUE_FIELDS = `id identifier title url branchName priority priorityLabel estimate dueDate createdAt updatedAt state { ${STATE_FIELDS} } assignee { ${USER_FIELDS} } labels(first: 10) { nodes { id name color } } project { id name } cycle { id number name } parent { identifier title } team { id name key }`;
+const ISSUE_FIELDS = `id identifier title url branchName priority priorityLabel estimate dueDate createdAt updatedAt state { ${STATE_FIELDS} } assignee { ${USER_FIELDS} } creator { ${USER_FIELDS} } labels(first: 10) { nodes { id name color } } project { id name } cycle { id number name } parent { identifier title } team { id name key }`;
 
 const ISSUES_QUERY = `query VoltTrackerIssues($first: Int!, $after: String, $orderBy: PaginationOrderBy, $filter: IssueFilter) { issues(first: $first, after: $after, orderBy: $orderBy, filter: $filter) { nodes { ${ISSUE_FIELDS} } pageInfo { hasNextPage endCursor } } }`;
 
@@ -137,6 +137,7 @@ function trackerIssue(session: ITrackerSession, json: unknown): IVoltTrackerIssu
 		assigneeUsers: assignee ? [assignee] : [],
 		labelItems: list(record(issue.labels).nodes).map(label).filter(item => item.id),
 		groupings,
+		...defined({ creator: user(issue.creator) }),
 		...defined({
 			priority: priority(issue),
 			container: text(team.id) ? defined({ id: text(team.id), name: text(team.name), key: text(team.key) || undefined }) : undefined,
@@ -493,6 +494,10 @@ export class LinearTracker implements ITrackerAdapter {
 		});
 		if (draft.grouping) {
 			input[this.groupingField(draft.grouping.kind)] = draft.grouping.id;
+		}
+		if (draft.parent) {
+			// Linear takes the parent's UUID; a sub-issue lives in its parent's team.
+			input.parentId = draft.parent.id;
 		}
 		const data = record(await session.graphql(
 			'mutation VoltTrackerIssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { identifier url } } }',

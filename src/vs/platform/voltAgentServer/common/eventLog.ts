@@ -12,7 +12,11 @@ export interface IEventLogLimits {
 	readonly maxBytes: number;
 }
 
-export const DEFAULT_EVENT_LOG_LIMITS: IEventLogLimits = { maxEvents: 20_000, maxBytes: 64 * 1024 * 1024 };
+/**
+ * Enough for a window that lost its connection for a moment while many agents stream. A client that
+ * missed more loads a snapshot, which is smaller than the events it replaces.
+ */
+export const DEFAULT_EVENT_LOG_LIMITS: IEventLogLimits = { maxEvents: 20_000, maxBytes: 16 * 1024 * 1024 };
 
 /**
  * A published event as kept for replay: its frame as sent, so a replay doesn't serialize twice, and

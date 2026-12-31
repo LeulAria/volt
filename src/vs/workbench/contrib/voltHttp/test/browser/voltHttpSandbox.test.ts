@@ -235,8 +235,8 @@ suite('Volt HTTP client for agents', () => {
 			return new Response('ok');
 		};
 		try {
-			await streamToBuffer((await request({ url: 'https://api.example.com/', followRedirects: 0 }, CancellationToken.None)).stream);
-			await streamToBuffer((await request({ url: 'https://api.example.com/', followRedirects: 5 }, CancellationToken.None)).stream);
+			await streamToBuffer((await request({ callSite: 'volt.voltHttpSandbox', url: 'https://api.example.com/', followRedirects: 0 }, CancellationToken.None)).stream);
+			await streamToBuffer((await request({ callSite: 'volt.voltHttpSandbox', url: 'https://api.example.com/', followRedirects: 5 }, CancellationToken.None)).stream);
 		} finally {
 			globalThis.fetch = realFetch;
 		}

@@ -22,6 +22,8 @@ const MAX_FAILURES = 12;
 const MAX_MESSAGE_LINES = 14;
 /** Extension controllers resolve children lazily; listing waits this long for them. */
 const EXPAND_WAIT_MS = 8_000;
+/** Files under a call's named paths read before it answers (a folder target in a large repository). */
+const MAX_SCOPED_EXPANDS = 2_000;
 
 /** What a run reports back to the chat's card while it goes and when it ends. */
 export interface ITestRunWatcher {
@@ -70,8 +72,8 @@ export class IdeTests {
 
 	/** `confined`: a sandboxed chat's call, which sees only tests in files it may read. */
 	async list(root: URI | undefined, path: string | undefined, query: string | undefined, confined?: ITestConfinement): Promise<ITestToolResult> {
-		await this.settle(!!confined, root);
 		const scope = path ? this.resolvePath(root, path) : undefined;
+		await this.settle(!!confined, root, scope ? [scope] : []);
 		const needle = query?.trim().toLowerCase();
 		const visible = await this.visibleEntries(confined);
 		const entries = visible.filter(entry => entry.leaf && (!scope || isEqualOrParent(entry.file, scope)) && (!needle || entry.names.join(' ').toLowerCase().includes(needle)));
@@ -114,7 +116,7 @@ export class IdeTests {
 	 */
 	async wouldRun(key: string, root: URI | undefined, args: ITestRunArgs, as?: IAgentTestRun & ITestConfinement): Promise<boolean> {
 		const sandboxed = !!as?.exec.sandbox;
-		await this.settle(sandboxed, root);
+		await this.settle(sandboxed, root, this.targetScopes(root, args.targets));
 		return 'tests' in await this.select(key, root, args, sandboxed ? as : undefined);
 	}
 
@@ -125,7 +127,7 @@ export class IdeTests {
 	 */
 	async run(key: string, root: URI | undefined, args: ITestRunArgs, watcher: ITestRunWatcher | undefined, token: CancellationToken, as?: IAgentTestRun & ITestConfinement): Promise<ITestToolResult> {
 		const sandboxed = !!as?.exec.sandbox;
-		await this.settle(sandboxed, root);
+		await this.settle(sandboxed, root, this.targetScopes(root, args.targets));
 		const selected = await this.select(key, root, args, sandboxed ? as : undefined);
 		if (!('tests' in selected)) {
 			return selected;
@@ -241,20 +243,31 @@ export class IdeTests {
 	 * discovery in its extension host, outside the sandbox, which for pytest and friends imports the
 	 * project's code: a sandboxed chat sees what those controllers already published, nothing more.
 	 */
-	private async settle(sandboxed: boolean, root: URI | undefined): Promise<void> {
+	private async settle(sandboxed: boolean, root: URI | undefined, scopes: readonly URI[] = []): Promise<void> {
 		// The chat's folder may be outside the window's workspace (the agent window has none): Volt's runner discovers it now.
 		if (root) {
 			await raceTimeout(voltTestRoots.ensure(root), EXPAND_WAIT_MS * 2);
 		}
-		if (sandboxed) {
-			await raceTimeout(this.testService.getTestController(VOLT_TEST_CONTROLLER_ID)?.syncTests(CancellationToken.None) ?? Promise.resolve(), EXPAND_WAIT_MS);
-			return;
+		await raceTimeout(sandboxed ? this.testService.getTestController(VOLT_TEST_CONTROLLER_ID)?.syncTests(CancellationToken.None) ?? Promise.resolve() : this.testService.syncTests(), EXPAND_WAIT_MS);
+		// Volt's runner reads a file's tests statically, which is safe in a sandbox; an extension's expansion runs its discovery outside it.
+		const expandable = [...this.testService.collection.all].filter(item => item.expand === TestItemExpandState.Expandable && (!sandboxed || item.controllerId === VOLT_TEST_CONTROLLER_ID));
+		// The files a call names (a path, a folder, file:line) first and all of them: in a repository with thousands of
+		// test files the general cap left most files unread, and "No test or file matches" answered for a file that exists.
+		const named = scopes.length ? expandable.filter(item => item.item.uri && scopes.some(scope => isEqualOrParent(item.item.uri!, scope))).slice(0, MAX_SCOPED_EXPANDS) : [];
+		const rest = sandboxed ? [] : expandable.filter(item => !named.includes(item)).slice(0, 200);
+		const batch = [...named, ...rest];
+		if (batch.length) {
+			await raceTimeout(Promise.all(batch.map(item => this.testService.collection.expand(item.item.extId, Infinity).catch(() => undefined))), EXPAND_WAIT_MS);
 		}
-		await raceTimeout(this.testService.syncTests(), EXPAND_WAIT_MS);
-		const expandable = [...this.testService.collection.all].filter(item => item.expand === TestItemExpandState.Expandable).slice(0, 200);
-		if (expandable.length) {
-			await raceTimeout(Promise.all(expandable.map(item => this.testService.collection.expand(item.item.extId, Infinity).catch(() => undefined))), EXPAND_WAIT_MS);
-		}
+	}
+
+	/** The paths among a call's targets (`file`, `folder`, `file:line`), for `settle` to read first. */
+	private targetScopes(root: URI | undefined, targets: readonly string[] | undefined): URI[] {
+		return (targets ?? []).map(target => {
+			const raw = target.trim();
+			const lineMatch = /^(.*?):(\d+)$/.exec(raw);
+			return this.resolvePath(root, lineMatch ? lineMatch[1] : raw);
+		}).filter((uri): uri is URI => !!uri);
 	}
 
 	/** The tests a call may see: all of them, or for a sandboxed chat those in files it may read. */
@@ -359,6 +372,15 @@ export class IdeTests {
 						}
 					}
 				}
+				continue;
+			}
+			// A test file whose tests were not read in time (or declares them dynamically): the file itself runs.
+			const fileNodes = asPath && !lineMatch && !visible ? [...this.testService.collection.getNodeByUrl(asPath)].filter(item => {
+				const parent = parentOf(item);
+				return !parent || this.testService.collection.getNodeById(parent)?.item.uri?.toString() !== asPath.toString();
+			}) : [];
+			if (fileNodes.length) {
+				fileNodes.forEach(item => picked.set(item.item.extId, item));
 				continue;
 			}
 			const needle = raw.toLowerCase();

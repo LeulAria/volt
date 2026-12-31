@@ -22,7 +22,7 @@ import { IAgentFleetProcessesService } from '../fleet/agentFleetProcesses.js';
 import { OPEN_FLEET_COMMAND_ID } from '../fleet/agentFleetPageInput.js';
 import { IVoltFeatureService } from '../../../voltCustomize/common/voltFeatures.js';
 import { attachRailBadge, createRailBadge } from './agentRailBadges.js';
-import { createHomeAutomationsIcon, createHomeCustomizeIcon, createHomeFleetIcon, createHomePullRequestsIcon, createHomeSettingsIcon } from './agentHomeIcons.js';
+import { createHomeAutomationsIcon, createHomeCustomizeIcon, createHomeInboxIcon, createHomePullRequestsIcon, createHomeSettingsIcon } from './agentHomeIcons.js';
 
 export type AgentFooterAction = 'settings' | 'usage' | 'pullRequests' | 'fleet' | 'automations' | 'customize';
 
@@ -38,7 +38,7 @@ export const AGENT_FOOTER_ACTIONS: Readonly<Record<AgentFooterAction, IAgentFoot
 	settings: { label: localize('voltAgent.home.settings', "Settings"), icon: () => createHomeSettingsIcon(), command: OPEN_VOLT_SETTINGS_COMMAND_ID },
 	usage: { label: localize('voltAgent.home.usage', "Usage"), icon: () => createUsageIcon(14), command: OPEN_AGENT_USAGE_COMMAND_ID, className: 'volt-agent-home-usage' },
 	pullRequests: { label: localize('voltAgent.home.pullRequests', "Pull Requests"), icon: () => createHomePullRequestsIcon(), command: OPEN_PULL_REQUESTS_PAGE_COMMAND_ID },
-	fleet: { label: localize('voltAgent.home.fleet', "Fleet"), icon: () => createHomeFleetIcon(), command: OPEN_FLEET_COMMAND_ID, className: 'volt-agent-home-fleet' },
+	fleet: { label: localize('voltAgent.home.fleet', "Fleet"), icon: () => createHomeInboxIcon(), command: OPEN_FLEET_COMMAND_ID, className: 'volt-agent-home-fleet' },
 	automations: { label: localize('voltAgent.home.automations', "Automations"), icon: () => createHomeAutomationsIcon(), command: OPEN_AUTOMATIONS_COMMAND_ID },
 	customize: { label: localize('voltAgent.home.customize', "Customize"), icon: () => createHomeCustomizeIcon(), command: OPEN_AGENT_CUSTOMIZE_COMMAND_ID },
 };

@@ -28,12 +28,14 @@ import { IVoltProjectRecord, IVoltSessionContextService, sessionBelongsToProject
 import { resolveVoltLink, VoltLinkStep, voltLinkTicketRef } from '../../common/voltLinkResolver.js';
 import { IAgentArtifactActions } from '../artifacts/agentArtifactActions.js';
 import { IAgentArtifactService } from '../artifacts/agentArtifactService.js';
-import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { OPEN_AGENT_COMMAND_ID, OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { OPEN_NOTES_IN_TOOLS_COMMAND_ID } from '../notes/notesInput.js';
 import { openPullRequest } from '../pullRequests/agentPullRequestUi.js';
 import { requestAgentTurnReveal } from '../search/agentTurnReveal.js';
 import { IAgentTrackerService } from '../tickets/agentTrackers.js';
 import { OPEN_TICKET_PAGE_COMMAND_ID } from '../tickets/agentTicketPageInput.js';
 import { activateAgentProject } from '../workspace/agentPanels.js';
+import { OPEN_AUTOMATIONS_IN_TOOLS_COMMAND_ID } from '../workspace/agentSurfaceMenu.js';
 import { IAgentWorkspaceService } from '../workspace/agentWorkspace.js';
 import { OPEN_VOLT_LINK_COMMAND_ID, ownEnvironmentId, voltLinkScheme } from './voltLinkActions.js';
 
@@ -41,7 +43,7 @@ const OPEN_INBOX_COMMAND_ID = 'volt.inbox.open';
 const FOCUS_CHAT_LIST_COMMAND_ID = 'voltAgent.focusAgentList';
 
 /**
- * Opens `volt://` links: the chat, file, artifact, ticket, pull request, project or Inbox they name.
+ * Opens `volt://` links: the chat, file, artifact, ticket, pull request, project, note or other place they name.
  * The system hands them to the window (which it has brought to the front); a link that started Volt
  * is held here until the chats are loaded. Links only navigate.
  */
@@ -73,7 +75,7 @@ export class VoltLinkHandler extends Disposable implements IWorkbenchContributio
 		this._register(CommandsRegistry.registerCommand(OPEN_VOLT_LINK_COMMAND_ID, (_accessor, href: unknown) => {
 			const link = typeof href === 'string' ? parseVoltLink(href) : undefined;
 			return link && this.open(link);
-		}));
+		}, 'internal'));
 	}
 
 	/** True at once for a Volt link: the system asks again when nobody took it, and this holds it itself. */
@@ -166,6 +168,17 @@ export class VoltLinkHandler extends Disposable implements IWorkbenchContributio
 				return this.openTicket(link.tracker, link.key);
 			case 'pr':
 				return this.instantiationService.invokeFunction(openPullRequest, { kind: 'pr', repo: { host: 'github.com', owner: link.owner, name: link.repo }, number: link.number });
+			case 'note':
+				await this.commandService.executeCommand(OPEN_NOTES_IN_TOOLS_COMMAND_ID, undefined, link.id);
+				return;
+			case 'automation':
+				await this.commandService.executeCommand(OPEN_AUTOMATIONS_IN_TOOLS_COMMAND_ID);
+				return;
+			case 'memory':
+			case 'skill':
+				// Both are listed there, by name.
+				await this.commandService.executeCommand(OPEN_AGENT_CUSTOMIZE_COMMAND_ID);
+				return;
 			case 'inbox':
 				return this.openInbox();
 		}

@@ -1,0 +1,55 @@
+[
+  {
+    "size": [
+      1440,
+      900
+    ]
+  },
+  {
+    "waitFor": "!!document.querySelector('.monaco-workbench .part.editor')",
+    "timeout": 60000
+  },
+  {
+    "wait": 3000
+  },
+  {
+    "wait": 2000
+  },
+  {
+    "key": "Escape"
+  },
+  {
+    "wait": 900
+  },
+  {
+    "palette": "Import Projects and Chats"
+  },
+  {
+    "waitFor": "!!document.querySelector('.volt-intro-folders .monaco-list-row')",
+    "timeout": 20000
+  },
+  {
+    "wait": 1500
+  },
+  {
+    "eval": "(()=>{const e=document.querySelector('.volt-intro-folders .monaco-tl-twistie.collapsible');const t=e.getBoundingClientRect();const o={bubbles:true,cancelable:true,clientX:t.x+t.width/2,clientY:t.y+t.height/2,button:0};for(const k of ['mousedown','mouseup','click'])e.dispatchEvent(new MouseEvent(k,o));return 1})()"
+  },
+  {
+    "wait": 800
+  },
+  {
+    "eval": "document.querySelectorAll('.volt-intro-folders .monaco-list-row').length+' rows '+document.querySelector('.volt-intro-skip').textContent"
+  },
+  {
+    "move": [
+      1420,
+      880
+    ]
+  },
+  {
+    "wait": 2500
+  },
+  {
+    "shot": "/tmp/vd/raw/get-started/install-import.png"
+  }
+]

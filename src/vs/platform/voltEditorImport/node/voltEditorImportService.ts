@@ -9,8 +9,10 @@ import { homedir } from 'os';
 import { basename, join } from '../../../base/common/path.js';
 import { isLinux, isMacintosh, isWindows } from '../../../base/common/platform.js';
 import { ILogService } from '../../log/common/log.js';
+import { IVoltAgentSession, IVoltAgentTranscript, VoltAgentSessionSource } from '../common/agentSessions.js';
 import { dedupeFolders, editorProfileDirs, folderUriToPath, IEditorProfileDir, parseLegacyStorage, parseRecentlyOpened, RECENTS_STORAGE_KEY } from '../common/editorRecents.js';
 import { IVoltEditorImportService, IVoltImportedEditor, IVoltImportedFolder } from '../common/voltEditorImport.js';
+import { AgentSessionReader } from './agentSessionReader.js';
 
 const READ_TIMEOUT_MS = 4000;
 
@@ -38,7 +40,17 @@ export class VoltEditorImportService implements IVoltEditorImportService {
 
 	declare readonly _serviceBrand: undefined;
 
+	private readonly sessions = new AgentSessionReader({ knownFolders: async () => (await this.recentFolders()).flatMap(editor => editor.folders.map(folder => folder.path)) });
+
 	constructor(@ILogService private readonly logService: ILogService) { }
+
+	agentSessions(): Promise<readonly IVoltAgentSession[]> {
+		return this.sessions.list();
+	}
+
+	agentTranscript(source: VoltAgentSessionSource, id: string): Promise<IVoltAgentTranscript | undefined> {
+		return this.sessions.transcript(source, id);
+	}
 
 	/** The editors' data folders; tests point this at fixtures. */
 	protected profileDirs(): readonly IEditorProfileDir[] {

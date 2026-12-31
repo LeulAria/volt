@@ -10,6 +10,7 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { fromNow } from '../../../../../base/common/date.js';
 import { DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { URI } from '../../../../../base/common/uri.js';
@@ -37,9 +38,13 @@ import { formatElapsed } from '../../../../services/voltRuntime/common/orchestra
 import { INeedsYouItem, INeedsYouOption, NeedsYouKind, waitText } from '../../../../services/voltRuntime/common/audit/needsYou.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
-import { createHomeChatsIcon, createHomeStatusIcon } from '../home/agentHomeIcons.js';
+import { createHomeChatBubbleIcon, createHomeChatsIcon, createHomeStatusIcon } from '../home/agentHomeIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource } from '../chrome/voltBreadcrumbs.js';
+import { agentPageChoices, agentPageCrumb } from '../chrome/voltPageCrumbs.js';
+import { FleetIssueCrumbs } from '../tickets/agentFleetIssueCrumbs.js';
 import { AgentFleetIssues } from '../tickets/agentFleetIssues.js';
+import { IAgentTicketPageTarget } from '../tickets/agentTicketPageInput.js';
 import { IAgentTicketService } from '../tickets/agentTicketService.js';
 import { IAgentCloudMachinesService } from '../cloud/agentCloudMachines.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
@@ -49,7 +54,7 @@ import { AgentFleetMachines } from './agentFleetMachines.js';
 import { AGENT_FLEET_PAGE_EDITOR_ID } from './agentFleetPageInput.js';
 import { IProcessActions, IProcessRow, processClock, ProcessDetailPanel, processIcon, processKindLabel, processStateLabel, processStopLabel, processTone, urlLabel } from './agentFleetProcessDetail.js';
 import { IAgentFleetProcessesService } from './agentFleetProcesses.js';
-import { createFleetGroup, createFleetSearch, createFleetToolButton, FleetLineList, FleetLineTone, IFleetGroup, IFleetLineAction, IFleetLineButton } from './agentFleetRows.js';
+import { createFleetGroup, createFleetSearch, createFleetToolButton, FleetLineList, FleetLineTone, IFleetGroup, IFleetSearch, IFleetLineAction, IFleetLineButton } from './agentFleetRows.js';
 import { FleetAskPanel } from './fleetAskPanel.js';
 import { createFleetBar, createFleetChipBar, createFleetStatStrip, createFleetViewTabs, IFleetChipBar, IFleetStatStrip, IFleetViewTabs } from './fleetKit.js';
 
@@ -242,9 +247,12 @@ function queueStateLabel(entry: IFleetQueueRow): string {
  * a finished one staying until looked at). A group with nothing in it is left out. Opened from the
  * sidebar footer.
  */
-export class AgentFleetPage extends EditorPane {
+export class AgentFleetPage extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = AGENT_FLEET_PAGE_EDITOR_ID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private rootEl!: HTMLElement;
 	private bodyEl!: HTMLElement;
@@ -255,7 +263,10 @@ export class AgentFleetPage extends EditorPane {
 	private views!: IFleetViewTabs<FleetAgentsView>;
 	private stats!: IFleetStatStrip<AgentsStat>;
 	private chipBar!: IFleetChipBar<FleetAgentsChip>;
-	private search!: { focus(): void };
+	/** One search in the header for every tab: it narrows whichever tab shows, and the other tabs' counts say what matches there. */
+	private search!: IFleetSearch;
+	/** What the Agents tab's search matched, as last painted. */
+	private agentsMatchCount = 0;
 	private stopAgentsButton!: HTMLElement;
 	private stopBackgroundButton!: HTMLElement;
 	private clearFinished!: HTMLElement;
@@ -272,6 +283,7 @@ export class AgentFleetPage extends EditorPane {
 	private readonly folded: Set<FleetAgentsGroup>;
 
 	private issues: AgentFleetIssues | undefined;
+	private issueCrumbs: FleetIssueCrumbs | undefined;
 	/** The Machines tab; undefined where there are no cloud machines (the browser workbench). */
 	private machines: AgentFleetMachines | undefined;
 	private ask: FleetAskPanel | undefined;
@@ -368,6 +380,20 @@ export class AgentFleetPage extends EditorPane {
 			const issuesHost = append(page, $('.volt-fleet-issues-host'));
 			this.issues = this._register(this.instantiationService.createInstance(AgentFleetIssues, issuesHost));
 			this._register(this.issues.onDidChangeCounts(() => this.paintTabs()));
+			this._register(this.issues.onDidChangePlace(() => this._onDidChangeCrumbs.fire()));
+			this.issueCrumbs = this.instantiationService.createInstance(FleetIssueCrumbs, this.issues);
+			// The Tracker tab's filter row has its own search: what it holds is the page's query too.
+			this._register(this.issues.onDidChangeQuery(query => {
+				if (this.search.value.trim() !== query) {
+					this.search.value = query;
+				}
+			}));
+			// Which trackers the Issues tab shows, at the header's right end (that tab only).
+			// eslint-disable-next-line eslint-js/no-restricted-syntax -- the header is built by the page's template
+			const platforms = page.querySelector<HTMLElement>('.volt-fleet-platforms');
+			if (platforms) {
+				this.issues.attachPlatformPicker(platforms);
+			}
 		}
 
 		// The rows scroll; the details of the picked one stay beside them.
@@ -384,14 +410,13 @@ export class AgentFleetPage extends EditorPane {
 			this._register(this.machines.onDidPaint(() => this.scroll.scanDomNode()));
 		}
 
-		// Cmd/Ctrl+F or / anywhere on the page goes to the shown tab's search; the Issues tab has its own keys.
+		// Cmd/Ctrl+F or / anywhere on the page goes to the header's search; the Tracker tab handles its own keys.
 		this._register(addDisposableListener(this.rootEl, EventType.KEY_DOWN, e => {
 			const target = e.target as HTMLElement | null;
 			const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || !!target?.isContentEditable;
-			const search = this.tab === 'agents' ? this.search : this.tab === 'machines' ? this.machines?.search : undefined;
-			if (search && (((e.metaKey || e.ctrlKey) && e.key === 'f') || (e.key === '/' && !typing))) {
+			if (this.tab !== 'tickets' && (((e.metaKey || e.ctrlKey) && e.key === 'f') || (e.key === '/' && !typing))) {
 				EventHelper.stop(e, true);
-				search.focus();
+				this.search.focus();
 			}
 		}));
 
@@ -416,6 +441,18 @@ export class AgentFleetPage extends EditorPane {
 		const top = append(header, $('.volt-customize-top.volt-fleet-top'));
 		append(top, $('h2.volt-fleet-title')).textContent = localize('voltFleet.title', "Fleet");
 		this.syncedEl = append(top, $('span.volt-fleet-synced'));
+		this.search = createFleetSearch(append(top, $('.volt-fleet-header-search')), this.store, this.contextViewService, {
+			placeholder: localize('voltFleet.search', "Search Fleet"),
+			ariaLabel: localize('voltFleet.searchAria', "Search issues, agents and machines"),
+			onChange: query => this.setQuery(query),
+		});
+		// Down or Enter goes to the shown tab's rows.
+		this._register(addDisposableListener(this.search.inputElement, EventType.KEY_DOWN, e => {
+			if ((e.key === 'ArrowDown' || e.key === 'Enter') && this.tab === 'tickets' && this.issues) {
+				EventHelper.stop(e, true);
+				this.issues.focus();
+			}
+		}));
 		this.refreshButton = append(top, $('button.volt-customize-icon-button')) as HTMLButtonElement;
 		this.refreshButton.type = 'button';
 		this.refreshButton.setAttribute('aria-label', localize('voltFleet.refresh', "Refresh"));
@@ -430,12 +467,15 @@ export class AgentFleetPage extends EditorPane {
 		this.askButton = append(top, $('button.volt-customize-icon-button.volt-fleet-ask-toggle')) as HTMLButtonElement;
 		this.askButton.type = 'button';
 		this.askButton.setAttribute('aria-label', localize('voltFleet.ask', "Ask about the Fleet"));
-		this.askButton.appendChild(renderIcon(Codicon.commentDiscussion));
+		this.askButton.appendChild(createHomeChatBubbleIcon());
 		setAgentTooltip(this.askButton, localize('voltFleet.ask', "Ask about the Fleet"));
 		this._register(addDisposableListener(this.askButton, EventType.CLICK, () => this.ask?.toggle()));
 
 		// Underlined tabs on the header's hairline. One bar slides under the shown tab.
 		const tabsRow = append(header, $('.volt-fleet-tabs'));
+		if (ticketsAvailable) {
+			append(header, $('.volt-fleet-platforms'));
+		}
 		tabsRow.setAttribute('role', 'tablist');
 		tabsRow.setAttribute('aria-label', localize('voltFleet.tabsAria', "Fleet"));
 		this.tabIndicator = append(tabsRow, $('.volt-fleet-tabs-indicator'));
@@ -458,7 +498,7 @@ export class AgentFleetPage extends EditorPane {
 			this.tabButtons.set(id, { chip, count });
 		};
 		if (ticketsAvailable) {
-			tab('tickets', localize('voltFleet.tab.issues', "Issues"), createHomeStatusIcon());
+			tab('tickets', localize('voltFleet.tab.tracker', "Tracker"), createHomeStatusIcon());
 		}
 		tab('agents', localize('voltFleet.tab.agents', "Agents"), createHomeChatsIcon());
 		if (machinesAvailable) {
@@ -488,14 +528,6 @@ export class AgentFleetPage extends EditorPane {
 			localize('voltFleet.stopAllTip', "Stop every chat that is running a turn"), () => void this.stopAllAgents());
 		this.stopBackgroundButton = createFleetToolButton(bar.end, this.store, Codicon.debugStop, localize('voltFleet.stopBackground', "Stop Background"),
 			localize('voltFleet.stopBackgroundTip', "Stop every process running in the background (timers keep going)"), () => void this.stopAllBackground());
-		this.search = createFleetSearch(bar.end, this.store, this.contextViewService, {
-			placeholder: localize('voltFleet.searchAgents', "Search agents"),
-			ariaLabel: localize('voltFleet.filterAria', "Filter Fleet"),
-			onChange: query => {
-				this.query = query;
-				this.paint();
-			},
-		});
 
 		this.stats = createFleetStatStrip<AgentsStat>(parent, this.store, {
 			ariaLabel: localize('voltFleet.overview', "Overview"),
@@ -894,6 +926,20 @@ export class AgentFleetPage extends EditorPane {
 		return (last === 'machines' || last === 'tickets') && this.tabButtons.has(last) ? last : 'agents';
 	}
 
+	/** Shows the Tracker tab, on one issue when named. */
+	showIssues(issue?: IAgentTicketPageTarget, list = false): void {
+		if (!this.issues) {
+			return;
+		}
+		this.tabPicked = true;
+		this.showTab('tickets');
+		if (issue) {
+			void this.issues.openRef(issue);
+		} else if (list) {
+			this.issues.showList();
+		}
+	}
+
 	private showTab(tab: FleetTab): void {
 		if (tab === this.tab && this.rootEl.classList.contains(`volt-fleet-tab-${tab}`)) {
 			return;
@@ -920,6 +966,7 @@ export class AgentFleetPage extends EditorPane {
 			chip.setAttribute('aria-selected', String(id === this.tab));
 		}
 		this.placeTabIndicator();
+		this._onDidChangeCrumbs.fire();
 	}
 
 	/** Slides the bar under the shown tab; the first time it appears in place. */
@@ -945,12 +992,76 @@ export class AgentFleetPage extends EditorPane {
 				el.classList.toggle('needs-you', needs > 0);
 			}
 		};
-		set('tickets', this.issues?.openCount ?? 0, this.issues?.needsYouCount ?? 0);
-		set('agents', this.board.rows().length, this.board.needsYou().length);
-		set('machines', this.machines?.liveCount ?? 0);
+		const searching = !!this.query;
+		if (searching) {
+			// Each tab says how many of its rows match, so a search finds its way to the right tab.
+			set('tickets', this.issues?.matchCount ?? 0);
+			set('agents', this.agentsMatchCount);
+			set('machines', this.machines?.matchCount ?? 0);
+		} else {
+			for (const id of this.tabButtons.keys()) {
+				const { count, needs } = this.tabTotals(id);
+				set(id, count, needs);
+			}
+		}
 		if (!this.tabPicked && this.tab !== this.defaultTab()) {
 			this.showTab(this.defaultTab());
 		}
+	}
+
+	/** How much a tab holds, and how much of it waits on the user. */
+	private tabTotals(tab: FleetTab): { readonly count: number; readonly needs: number } {
+		switch (tab) {
+			case 'tickets': return { count: this.issues?.openCount ?? 0, needs: this.issues?.needsYouCount ?? 0 };
+			case 'agents': return { count: this.board.rows().length, needs: this.board.needsYou().length };
+			case 'machines': return { count: this.machines?.liveCount ?? 0, needs: 0 };
+		}
+	}
+
+	//#endregion
+
+	//#region Breadcrumbs
+
+	/** Fleet, its tab, then the issue open in the Tracker. No project: the page is about all of them. */
+	voltCrumbs(): readonly IVoltCrumb[] {
+		const home = () => this.issues?.showList();
+		const { label, icon } = this.tabFace(this.tab);
+		return [
+			{
+				...agentPageCrumb(this.commands, 'fleet', home),
+				// Fleet is open already, so its command would do nothing: picking it leaves the open issue.
+				choices: () => agentPageChoices(this.commands, 'fleet').map(choice => choice.current ? { ...choice, run: home } : choice),
+			},
+			{ id: `tab:${this.tab}`, label, icon, choices: () => this.tabChoices() },
+			...(this.tab === 'tickets' ? this.issueCrumbs?.trail() ?? [] : []),
+		];
+	}
+
+	private tabFace(tab: FleetTab): { readonly label: string; readonly icon: ThemeIcon } {
+		switch (tab) {
+			case 'tickets': return { label: localize('voltFleet.tab.tracker', "Tracker"), icon: Codicon.issues };
+			case 'agents': return { label: localize('voltFleet.tab.agents', "Agents"), icon: Codicon.commentDiscussion };
+			case 'machines': return { label: localize('voltFleet.tab.machines', "Machines"), icon: Codicon.vm };
+		}
+	}
+
+	private tabChoices(): IVoltCrumbChoice[] {
+		return [...this.tabButtons.keys()].map(tab => {
+			const { count, needs } = this.tabTotals(tab);
+			return {
+				id: `tab:${tab}`,
+				...this.tabFace(tab),
+				description: [count ? String(count) : '', needs ? localize('voltFleet.crumb.needsYou', "{0} waiting on you", needs) : ''].filter(Boolean).join(' \u00b7 '),
+				current: tab === this.tab,
+				run: () => {
+					this.tabPicked = true;
+					this.showTab(tab);
+					if (tab === 'tickets') {
+						this.issues?.showList();
+					}
+				},
+			};
+		});
 	}
 
 	//#endregion
@@ -1104,6 +1215,13 @@ export class AgentFleetPage extends EditorPane {
 		return this.history.get(chatId)?.title || this.orchestrator.getThread(chatId)?.title || untitled();
 	}
 
+	private setQuery(query: string): void {
+		this.query = query;
+		this.issues?.setQuery(query);
+		this.machines?.setQuery(query);
+		this.paint();
+	}
+
 	private paint(): void {
 		if (!this.rootEl) {
 			return;
@@ -1155,6 +1273,8 @@ export class AgentFleetPage extends EditorPane {
 			.filter(row => (!q || fleetMatches(q, row.title, row.task, row.project, row.branch, row.model, stateLabel(row.state)))
 				&& passes({ repo: row.repo, changed: row.changed, failed: row.state === 'failed' || row.state === 'interrupted' }))
 			.map((row): IAgentRow => ({ row, warning: warnings.get(row.id)?.map(overlapText).join('\n'), processes: counts.get(row.id) ?? 0 }));
+
+		this.agentsMatchCount = q ? agents.length + tasks.length + queue.length + processes.length : 0;
 
 		// What the bulk actions stop does not depend on what is filtered out of view.
 		this.workingIds = working.filter(row => row.state !== 'stopping').map(row => row.id);

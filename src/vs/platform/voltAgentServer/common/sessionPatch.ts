@@ -83,10 +83,15 @@ export class SessionPatcher {
 
 	private sent: string[] = [];
 	private usage: { contextUsed?: number; contextWindow?: number } = {};
-	private _rev = 0;
+	private _rev: number;
 
-	/** `encode` turns a message into what goes on the wire (JSON-safe). */
-	constructor(readonly id: string, private readonly encode: (message: unknown) => unknown = message => message) { }
+	/**
+	 * `encode` turns a message into what goes on the wire (JSON-safe). `rev` continues a chat's
+	 * revisions after its patcher was let go: clients ignore a patch whose rev is not above theirs.
+	 */
+	constructor(readonly id: string, private readonly encode: (message: unknown) => unknown = message => message, rev = 0) {
+		this._rev = rev;
+	}
 
 	get rev(): number {
 		return this._rev;
@@ -95,6 +100,15 @@ export class SessionPatcher {
 	/** Starts over from a full transcript (what `session.open` returns). */
 	reset(messages: readonly unknown[]): void {
 		this.sent = messages.map(message => JSON.stringify(this.encode(message)));
+	}
+
+	/**
+	 * The JSON array of every message as last sent. Right after a whole-transcript diff (or a reset)
+	 * it is the transcript's JSON, so `session.open` answers with it instead of encoding and
+	 * serializing every message a second time (548 ms of 5.1 s busy while a client opened 24 chats).
+	 */
+	sentJson(): string {
+		return `[${this.sent.join(',')}]`;
 	}
 
 	/** The full-form patch from what was last sent to `messages`, or undefined when nothing changed. */
@@ -181,7 +195,10 @@ function collectEdits(before: unknown, after: unknown, path: (string | number)[]
 		}
 		for (let i = 0; i < after.length; i++) {
 			if (i < before.length) {
-				collectEdits(before[i], after[i], [...path, i], edits);
+				// An unchanged primitive (most entries) needs no path of its own.
+				if (before[i] !== after[i]) {
+					collectEdits(before[i], after[i], [...path, i], edits);
+				}
 			} else {
 				edits.push({ p: [...path, i], v: after[i] });
 			}
@@ -194,9 +211,12 @@ function collectEdits(before: unknown, after: unknown, path: (string | number)[]
 				edits.push({ p: [...path, key], x: 1 });
 			}
 		}
-		for (const [key, value] of Object.entries(after)) {
+		for (const key of Object.keys(after)) {
+			const value = after[key];
 			if (Object.hasOwn(before, key)) {
-				collectEdits(before[key], value, [...path, key], edits);
+				if (before[key] !== value) {
+					collectEdits(before[key], value, [...path, key], edits);
+				}
 			} else {
 				edits.push({ p: [...path, key], v: value });
 			}

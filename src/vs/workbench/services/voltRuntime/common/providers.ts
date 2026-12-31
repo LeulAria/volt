@@ -148,6 +148,8 @@ export interface IAgentStartRequest {
 	 * pool's key, not the chat's: resumed under the chat's key it would find no session.
 	 */
 	resumeStateKey?: string;
+	/** The resumed session is from the CLI's own history on this machine, not one of Volt's: a sandboxed agent gets a copy of its transcript. */
+	resumeImported?: boolean;
 }
 
 /**

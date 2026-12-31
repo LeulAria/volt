@@ -5,21 +5,54 @@
 // @ts-check
 import fs from 'fs';
 import path from 'path';
-import tseslint from 'typescript-eslint';
-
-import stylisticTs from '@stylistic/eslint-plugin-ts';
-import * as pluginLocal from './.eslint-plugin-local/index.js';
-import pluginJsdoc from 'eslint-plugin-jsdoc';
-
-import pluginHeader from 'eslint-plugin-header';
-pluginHeader.rules.header.meta.schema = false;
 
 const ignores = fs.readFileSync(path.join(import.meta.dirname, '.eslint-ignore'), 'utf8')
 	.toString()
 	.split(/\r\n|\n/)
 	.filter(line => line && !line.startsWith('#'));
 
-export default tseslint.config(
+const allowedJavaScriptFiles = fs.readFileSync(path.join(import.meta.dirname, '.eslint-allowed-javascript-files'), 'utf8')
+	.toString()
+	.split(/\r\n|\n/)
+	.map(line => line.trim())
+	.filter(line => line && !line.startsWith('#'));
+
+const allowedBracketNotationFiles = fs.readFileSync(path.join(import.meta.dirname, '.eslint-allowed-bracket-notation-files'), 'utf8')
+	.toString()
+	.split(/\r\n|\n/)
+	.map(line => line.trim())
+	.filter(line => line && !line.startsWith('#'));
+
+// The layers of `local/code-layering`: each folder name maps to the layers it may import, besides its own.
+const codeLayers = {
+	'common': [],
+	'node': ['common'],
+	'browser': ['common'],
+	'electron-browser': ['common', 'browser'],
+	'electron-utility': ['common', 'node'],
+	'electron-main': ['common', 'node', 'electron-utility'],
+};
+
+// Modules of VS Code's own prompt, plugin, and MCP services, which only the Local customization harness may use.
+// Patterns match the import specifier, which names the compiled `.js` module.
+// See "Service ownership" in src/vs/sessions/AI_CUSTOMIZATIONS.md.
+const localCustomizationServicePaths = [
+	'src/vs/workbench/contrib/chat/common/promptSyntax/service/{promptsService,promptsServiceImpl,agenticSkillsService,chatExtensionCustomizationsService,chatExtensionCustomizationsServiceImpl,disabledPromptFilesStorage}.js',
+	'src/vs/workbench/contrib/chat/common/plugins/{agentPluginEnablement,agentPluginRepositoryService,agentPluginService,agentPluginServiceImpl,fileBackedInstalledPluginsStore,pluginGitCommandService,pluginGitService,pluginInstallService,pluginMarketplaceService,workspacePluginSettingsService}.js',
+	'src/vs/workbench/contrib/chat/browser/{agentPluginRepositoryService,pluginGitCommandService,pluginInstallService}.js',
+	'src/vs/workbench/contrib/mcp/**/!(modelContextProtocol).js',
+	'src/vs/workbench/services/mcp/**',
+].map(pattern => ({
+	pattern,
+	message: 'Only the Local customization harness may use VS Code\'s own prompt, plugin, and MCP services. Pass local data in through a neutral type in chat/common. See "Service ownership" in src/vs/sessions/AI_CUSTOMIZATIONS.md.',
+}));
+
+const chatMustNotImportSessions = {
+	'pattern': 'src/vs/workbench/contrib/sessions/**',
+	'message': 'contrib/chat must not import from contrib/sessions: Sessions depends on chat, never the reverse. See https://github.com/microsoft/vscode/issues/346756'
+};
+
+export default [
 	// Global ignores
 	{
 		ignores: [
@@ -29,13 +62,6 @@ export default tseslint.config(
 	},
 	// All files (JS and TS)
 	{
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-			'header': pluginHeader,
-		},
 		rules: {
 			'constructor-super': 'warn',
 			'curly': 'warn',
@@ -46,7 +72,7 @@ export default tseslint.config(
 					'destructuring': 'all'
 				}
 			],
-			'no-buffer-constructor': 'warn',
+			'eslint-js/no-buffer-constructor': 'warn',
 			'no-caller': 'warn',
 			'no-case-declarations': 'warn',
 			'no-debugger': 'warn',
@@ -54,7 +80,7 @@ export default tseslint.config(
 			'no-duplicate-imports': 'warn',
 			'no-eval': 'warn',
 			'no-async-promise-executor': 'warn',
-			'no-extra-semi': 'warn',
+			'@stylistic/no-extra-semi': 'warn',
 			'no-new-wrappers': 'warn',
 			'no-redeclare': 'off',
 			'no-sparse-arrays': 'warn',
@@ -75,45 +101,29 @@ export default tseslint.config(
 				'context'
 			], // non-complete list of globals that are easy to access unintentionally
 			'no-var': 'warn',
-			'semi': 'off',
+			'@stylistic/semi': 'warn',
 			'local/code-translation-remind': 'warn',
-			'local/code-no-native-private': 'warn',
+			'local/code-no-declare-const-enum': 'warn',
 			'local/code-parameter-properties-must-have-explicit-accessibility': 'warn',
 			'local/code-no-nls-in-standalone-editor': 'warn',
 			'local/code-no-potentially-unsafe-disposables': 'warn',
 			'local/code-no-dangerous-type-assertions': 'warn',
+			'local/code-no-any-casts': 'warn',
 			'local/code-no-standalone-editor': 'warn',
 			'local/code-no-unexternalized-strings': 'warn',
 			'local/code-must-use-super-dispose': 'warn',
 			'local/code-declare-service-brand': 'warn',
 			'local/code-no-reader-after-await': 'warn',
+			'local/code-no-accessor-after-await': 'warn',
 			'local/code-no-observable-get-in-reactive-context': 'warn',
+			'local/code-no-localized-model-description': 'warn',
+			'local/code-policy-localization-key-match': 'warn',
+			'local/code-no-localization-template-literals': 'error',
+			'local/code-no-icons-in-localized-strings': 'warn',
+			'local/code-no-http-import': ['warn', { target: 'src/vs/**' }],
 			'local/code-no-deep-import-of-internal': ['error', { '.*Internal': true, 'searchExtTypesInternal': false }],
-			'local/code-layering': [
-				'warn',
-				{
-					'common': [],
-					'node': [
-						'common'
-					],
-					'browser': [
-						'common'
-					],
-					'electron-browser': [
-						'common',
-						'browser'
-					],
-					'electron-utility': [
-						'common',
-						'node'
-					],
-					'electron-main': [
-						'common',
-						'node',
-						'electron-utility'
-					]
-				}
-			],
+			'local/code-no-private-agent-host-meta-import': 'error',
+			'local/code-layering': ['warn', codeLayers],
 			'header/header': [
 				2,
 				'block',
@@ -126,52 +136,733 @@ export default tseslint.config(
 			]
 		},
 	},
+	{
+		files: [
+			'src/vs/workbench/**/*.ts',
+			'src/vs/sessions/**/*.ts',
+		],
+		rules: {
+			'local/code-agent-host-uri-mapping': 'error',
+		},
+	},
+	// Production filesystem operations must not block the event loop.
+	{
+		files: [
+			'src/**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}',
+			'extensions/**/src/**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}',
+		],
+		ignores: [
+			// Bootstrap entry points and the AMD loader retain their startup I/O.
+			'src/*',
+			'src/vs/amdX.ts',
+			'src/vs/code/electron-main/main.ts',
+			// Core synchronous helpers and startup/shutdown infrastructure.
+			'src/vs/base/node/pfs.ts',
+			'src/vs/platform/environment/node/wait.ts',
+			'src/vs/server/node/remoteExtensionHostAgentServer.ts',
+			'src/vs/server/node/server.main.ts',
+			'src/vs/workbench/api/node/extHostCLIServer.ts',
+			'src/vs/workbench/api/node/extHostExtensionService.ts',
+			'src/vs/workbench/api/node/extHostStoragePaths.ts',
+			'**/test/**',
+			'**/tests/**',
+			'**/fixtures/**',
+			'**/*.{test,spec,stest,integrationTest}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}',
+			'**/scripts/**',
+			'**/script/**',
+			'**/build/**',
+			'extensions/vscode-test-resolver/**',
+			'extensions/vscode-api-tests/**',
+			// These isolated CLI/askpass processes do not share the application's event loop.
+			'src/vs/code/node/cli.ts',
+			'src/vs/server/node/server.cli.ts',
+			'extensions/git/src/askpass-main.ts',
+		],
+		rules: {
+			'local/code-no-sync-fs': 'error',
+		},
+	},
+	// Enforce this rule in migrated areas only.
+	{
+		files: [
+			'src/vs/platform/agentHost/node/claude/**/*.ts',
+			'src/vs/workbench/api/browser/mainThreadMcp.ts',
+			'src/vs/workbench/api/common/extHostQuickOpen.ts',
+		],
+		rules: {
+			'local/code-prefer-event-or-observable': 'error',
+		},
+	},
+	// Disallow bracket notation for property names that can use dot notation.
+	{
+		files: [
+			'**/*.{js,cjs,mjs,ts,tsx,mts,cts}',
+			'.eslint-plugin-local/**/*.ts',
+		],
+		ignores: allowedBracketNotationFiles,
+		rules: {
+			'local/code-no-bracket-notation-for-identifiers': 'warn',
+		},
+	},
 	// TS
 	{
 		files: [
-			'**/*.ts',
+			'**/*.{ts,tsx,mts,cts}',
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'@stylistic/ts': stylisticTs,
-			'@typescript-eslint': tseslint.plugin,
-			'local': pluginLocal,
-			'jsdoc': pluginJsdoc,
-		},
 		rules: {
-			'@stylistic/ts/semi': 'warn',
-			'@stylistic/ts/member-delimiter-style': 'warn',
+			'@stylistic/member-delimiter-style': 'warn',
 			'local/code-no-unused-expressions': [
 				'warn',
 				{
 					'allowTernary': true
 				}
 			],
-			'jsdoc/no-types': 'warn',
-			'local/code-no-static-self-ref': 'warn'
+			'jsdoc-js/no-types': 'warn',
+			'local/code-no-static-self-ref': 'warn',
+			'local/code-class-name-pascal-case': 'warn'
 		}
 	},
-	// vscode TS
+	// Disallow common telemetry properties in event data
 	{
 		files: [
 			'src/**/*.ts',
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'@typescript-eslint': tseslint.plugin,
-		},
 		rules: {
-			'@typescript-eslint/naming-convention': [
+			'local/code-no-telemetry-common-property': 'warn',
+		}
+	},
+	// src compiles with useDefineForClassFields: false, but must keep working with JavaScript class field semantics,
+	// which src/tsconfig.defineClassFields.json checks (see define-class-fields-check in package.json)
+	{
+		files: [
+			'src/**/*.ts',
+		],
+		rules: {
+			'local/code-no-parameter-property-before-init': 'warn',
+		}
+	},
+	// Force all gulp imports under build/ to go through the gulp facade
+	{
+		files: [
+			'build/**/*.ts',
+		],
+		rules: {
+			'local/code-no-direct-gulp-import': 'warn',
+		}
+	},
+	// Disallow 'in' operator except in type predicates
+	{
+		files: [
+			'**/*.ts',
+			'.eslint-plugin-local/**/*.ts', // Explicitly include files under dot directories
+		],
+		ignores: [
+			'src/bootstrap-node.ts',
+			'build/lib/extensions.ts',
+			'build/lib/test/render.test.ts',
+			'extensions/copilot/**/*',
+			'extensions/debug-auto-launch/src/extension.ts',
+			'extensions/emmet/src/updateImageSize.ts',
+			'extensions/emmet/src/util.ts',
+			'extensions/github-authentication/src/node/fetch.ts',
+			'extensions/tunnel-forwarding/src/extension.ts',
+			'extensions/typescript-language-features/src/utils/platform.ts',
+			'extensions/typescript-language-features/web/src/webServer.ts',
+			'src/vs/base/browser/broadcast.ts',
+			'src/vs/base/browser/canIUse.ts',
+			'src/vs/base/browser/dom.ts',
+			'src/vs/base/browser/markdownRenderer.ts',
+			'src/vs/base/browser/touch.ts',
+			'src/vs/base/common/async.ts',
+			'src/vs/base/common/desktopEnvironmentInfo.ts',
+			'src/vs/base/common/objects.ts',
+			'src/vs/base/common/observableInternal/logging/consoleObservableLogger.ts',
+			'src/vs/base/common/observableInternal/logging/debugger/devToolsLogger.ts',
+			'src/vs/base/test/common/snapshot.ts',
+			'src/vs/base/test/common/timeTravelScheduler.ts',
+			'src/vs/editor/browser/controller/editContext/native/debugEditContext.ts',
+			'src/vs/editor/browser/gpu/gpuUtils.ts',
+			'src/vs/editor/browser/gpu/taskQueue.ts',
+			'src/vs/editor/browser/view.ts',
+			'src/vs/editor/browser/widget/diffEditor/diffEditorWidget.ts',
+			'src/vs/editor/browser/widget/diffEditor/utils.ts',
+			'src/vs/editor/browser/widget/multiDiffEditor/multiDiffEditorWidgetImpl.ts',
+			'src/vs/editor/common/config/editorOptions.ts',
+			'src/vs/editor/contrib/dropOrPasteInto/browser/copyPasteContribution.ts',
+			'src/vs/editor/contrib/dropOrPasteInto/browser/copyPasteController.ts',
+			'src/vs/editor/contrib/dropOrPasteInto/browser/edit.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/model/provideInlineCompletions.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/debugVisualization.ts',
+			'src/vs/platform/accessibilitySignal/browser/accessibilitySignalService.ts',
+			'src/vs/platform/configuration/common/configuration.ts',
+			'src/vs/platform/configuration/common/configurationModels.ts',
+			'src/vs/platform/contextkey/browser/contextKeyService.ts',
+			'src/vs/platform/contextkey/test/common/scanner.test.ts',
+			'src/vs/platform/dataChannel/browser/forwardingTelemetryService.ts',
+			'src/vs/platform/hover/browser/hoverService.ts',
+			'src/vs/platform/hover/browser/hoverWidget.ts',
+			'src/vs/platform/instantiation/common/instantiationService.ts',
+			'src/vs/platform/mcp/common/mcpManagementCli.ts',
+			'src/vs/workbench/api/browser/mainThreadChatSessions.ts',
+			'src/vs/workbench/api/browser/mainThreadDebugService.ts',
+			'src/vs/workbench/api/browser/mainThreadTesting.ts',
+			'src/vs/workbench/api/common/extHost.api.impl.ts',
+			'src/vs/workbench/api/common/extHostChatAgents2.ts',
+			'src/vs/workbench/api/common/extHostChatSessions.ts',
+			'src/vs/workbench/api/common/extHostDebugService.ts',
+			'src/vs/workbench/api/common/extHostNotebookKernels.ts',
+			'src/vs/workbench/api/common/extHostQuickOpen.ts',
+			'src/vs/workbench/api/common/extHostRequireInterceptor.ts',
+			'src/vs/workbench/api/common/extHostTypeConverters.ts',
+			'src/vs/workbench/api/common/extHostTypes.ts',
+			'src/vs/workbench/api/node/loopbackServer.ts',
+			'src/vs/workbench/api/node/proxyResolver.ts',
+			'src/vs/workbench/api/test/common/extHostTypeConverters.test.ts',
+			'src/vs/workbench/api/test/common/testRPCProtocol.ts',
+			'src/vs/workbench/api/worker/extHostExtensionService.ts',
+			'src/vs/workbench/browser/parts/paneCompositeBar.ts',
+			'src/vs/workbench/browser/parts/titlebar/titlebarPart.ts',
+			'src/vs/workbench/browser/workbench.ts',
+			'src/vs/workbench/common/notifications.ts',
+			'src/vs/workbench/contrib/accessibility/browser/accessibleView.ts',
+			'src/vs/workbench/contrib/chat/browser/attachments/chatAttachmentResolveService.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatAttachmentsContentPart.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatConfirmationWidget.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatElicitationContentPart.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatReferencesContentPart.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatTreeContentPart.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/chatContentParts/toolInvocationParts/abstractToolConfirmationSubPart.ts',
+			'src/vs/workbench/contrib/chat/browser/chatEditing/chatEditingSession.ts',
+			'src/vs/workbench/contrib/chat/browser/chatEditing/chatEditingSessionStorage.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/chatContentParts/chatInlineAnchorWidget.ts',
+			'src/vs/workbench/contrib/chat/browser/accessibility/chatResponseAccessibleView.ts',
+			'src/vs/workbench/contrib/chat/browser/widget/input/editor/chatInputCompletions.ts',
+			'src/vs/workbench/contrib/chat/common/model/chatModel.ts',
+			'src/vs/workbench/contrib/chat/test/common/promptSyntax/testUtils/mockFilesystem.test.ts',
+			'src/vs/workbench/contrib/chat/test/common/promptSyntax/testUtils/mockFilesystem.ts',
+			'src/vs/workbench/contrib/chat/test/common/tools/builtinTools/manageTodoListTool.test.ts',
+			'src/vs/workbench/contrib/debug/browser/debugAdapterManager.ts',
+			'src/vs/workbench/contrib/debug/browser/variablesView.ts',
+			'src/vs/workbench/contrib/debug/browser/watchExpressionsView.ts',
+			'src/vs/workbench/contrib/debug/common/debugModel.ts',
+			'src/vs/workbench/contrib/debug/common/debugger.ts',
+			'src/vs/workbench/contrib/debug/common/replAccessibilityAnnouncer.ts',
+			'src/vs/workbench/contrib/editSessions/browser/editSessionsStorageService.ts',
+			'src/vs/workbench/contrib/editTelemetry/browser/helpers/documentWithAnnotatedEdits.ts',
+			'src/vs/workbench/contrib/extensions/common/extensionQuery.ts',
+			'src/vs/workbench/contrib/interactive/browser/interactiveEditorInput.ts',
+			'src/vs/workbench/contrib/issue/browser/issueFormService.ts',
+			'src/vs/workbench/contrib/issue/browser/issueQuickAccess.ts',
+			'src/vs/workbench/contrib/markers/browser/markersView.ts',
+			'src/vs/workbench/contrib/mcp/browser/mcpElicitationService.ts',
+			'src/vs/workbench/contrib/mcp/common/mcpLanguageModelToolContribution.ts',
+			'src/vs/workbench/contrib/mcp/common/mcpResourceFilesystem.ts',
+			'src/vs/workbench/contrib/mcp/common/mcpSamplingLog.ts',
+			'src/vs/workbench/contrib/mcp/common/mcpServer.ts',
+			'src/vs/workbench/contrib/mcp/common/mcpServerRequestHandler.ts',
+			'src/vs/workbench/contrib/mcp/test/common/mcpRegistryTypes.ts',
+			'src/vs/workbench/contrib/mcp/test/common/mcpServerRequestHandler.test.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/cellOutputActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/chat/notebook.chat.contribution.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/coreActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/view/renderers/backLayerWebView.ts',
+			'src/vs/workbench/contrib/notebook/browser/viewParts/notebookKernelView.ts',
+			'src/vs/workbench/contrib/output/browser/outputView.ts',
+			'src/vs/workbench/contrib/preferences/browser/settingsTree.ts',
+			'src/vs/workbench/contrib/remoteTunnel/electron-browser/remoteTunnel.contribution.ts',
+			'src/vs/workbench/contrib/testing/browser/explorerProjections/listProjection.ts',
+			'src/vs/workbench/contrib/testing/browser/explorerProjections/treeProjection.ts',
+			'src/vs/workbench/contrib/testing/browser/testCoverageBars.ts',
+			'src/vs/workbench/contrib/testing/browser/testExplorerActions.ts',
+			'src/vs/workbench/contrib/testing/browser/testingOutputPeek.ts',
+			'src/vs/workbench/contrib/testing/browser/testingProgressUiService.ts',
+			'src/vs/workbench/contrib/testing/browser/testResultsView/testResultsTree.ts',
+			'src/vs/workbench/contrib/testing/common/testCoverageService.ts',
+			'src/vs/workbench/contrib/testing/common/testResultService.ts',
+			'src/vs/workbench/contrib/testing/common/testingChatAgentTool.ts',
+			'src/vs/workbench/contrib/testing/test/browser/testObjectTree.ts',
+			'src/vs/workbench/contrib/themes/browser/themes.contribution.ts',
+			'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStarted.contribution.ts',
+			'src/vs/workbench/services/environment/electron-browser/environmentService.ts',
+			'src/vs/workbench/services/keybinding/common/keybindingIO.ts',
+			'src/vs/workbench/services/preferences/common/preferencesValidation.ts',
+			'src/vs/workbench/services/remote/common/tunnelModel.ts',
+			'src/vs/workbench/services/search/common/textSearchManager.ts',
+			'src/vs/workbench/test/browser/workbenchTestServices.ts',
+			'src/vs/platform/agentHost/common/state/protocol/**',
+			'test/automation/src/playwrightDriver.ts',
+			'.eslint-plugin-local/**/*',
+		],
+		rules: {
+			'local/code-no-in-operator': 'warn',
+		}
+	},
+	// Guard the agent host protocol `_meta` bag: no untyped field access or casts.
+	{
+		files: [
+			'src/vs/platform/agentHost/**/*.ts',
+			'src/vs/workbench/contrib/chat/browser/agentSessions/**/*.ts',
+			'src/vs/workbench/services/agentHost/**/*.ts',
+			'src/vs/workbench/contrib/sessions/**/*.ts',
+			'src/vs/workbench/contrib/sessionChanges/**/*.ts',
+			'src/vs/workbench/services/sessions/**/*.ts',
+			'src/vs/workbench/browser/parts/sessions/**/*.ts',
+			'src/vs/sessions/**/*.ts',
+		],
+		ignores: [
+			// Tests assert on the raw `_meta` wire shape on purpose (verifying
+			// producers); routing them through readers would weaken them.
+			'**/test/**',
+			'**/*.test.ts',
+			'**/*.integrationTest.ts',
+			// This directory is the validation boundary for typed metadata
+			// readers. Callers elsewhere must consume those readers.
+			'src/vs/platform/agentHost/common/meta/**',
+			// Copilot SDK metadata is already typed and is not an AHP `_meta`
+			// bag. Keep its access isolated in one adapter.
+			'src/vs/platform/agentHost/node/copilot/copilotSdkMeta.ts',
+			// Codex's own generated app-server protocol (not AHP `_meta`).
+			'src/vs/platform/agentHost/node/codex/protocol/**',
+		],
+		rules: {
+			'local/code-no-untyped-meta-access': 'warn',
+		}
+	},
+	// Strict no explicit `any`
+	{
+		files: [
+			// Extensions
+			'extensions/git/src/**/*.ts',
+			'extensions/git-base/src/**/*.ts',
+			'extensions/github/src/**/*.ts',
+			// vscode
+			'src/**/*.ts',
+		],
+		ignores: [
+			// Extensions
+			'extensions/git/src/commands.ts',
+			'extensions/git/src/decorators.ts',
+			'extensions/git/src/git.ts',
+			'extensions/git/src/util.ts',
+			'extensions/git-base/src/decorators.ts',
+			'extensions/github/src/util.ts',
+			// vscode d.ts
+			'src/vs/amdX.ts',
+			'src/vs/monaco.d.ts',
+			'src/vscode-dts/**',
+			// Base
+			'src/vs/base/browser/dom.ts',
+			'src/vs/base/browser/mouseEvent.ts',
+			'src/vs/base/node/processes.ts',
+			'src/vs/base/common/arrays.ts',
+			'src/vs/base/common/async.ts',
+			'src/vs/base/common/console.ts',
+			'src/vs/base/common/decorators.ts',
+			'src/vs/base/common/errorMessage.ts',
+			'src/vs/base/common/errors.ts',
+			'src/vs/base/common/event.ts',
+			'src/vs/base/common/hotReload.ts',
+			'src/vs/base/common/hotReloadHelpers.ts',
+			'src/vs/base/common/json.ts',
+			'src/vs/base/common/jsonSchema.ts',
+			'src/vs/base/common/lifecycle.ts',
+			'src/vs/base/common/map.ts',
+			'src/vs/base/common/marshalling.ts',
+			'src/vs/base/common/objects.ts',
+			'src/vs/base/common/performance.ts',
+			'src/vs/base/common/platform.ts',
+			'src/vs/base/common/processes.ts',
+			'src/vs/base/common/types.ts',
+			'src/vs/base/common/uriIpc.ts',
+			'src/vs/base/common/verifier.ts',
+			'src/vs/base/common/observableInternal/base.ts',
+			'src/vs/base/common/observableInternal/changeTracker.ts',
+			'src/vs/base/common/observableInternal/set.ts',
+			'src/vs/base/common/observableInternal/transaction.ts',
+			'src/vs/base/common/worker/webWorkerBootstrap.ts',
+			'src/vs/base/test/common/mock.ts',
+			'src/vs/base/test/common/snapshot.ts',
+			'src/vs/base/test/common/timeTravelScheduler.ts',
+			'src/vs/base/test/common/troubleshooting.ts',
+			'src/vs/base/test/common/utils.ts',
+			'src/vs/base/browser/ui/breadcrumbs/breadcrumbsWidget.ts',
+			'src/vs/base/browser/ui/grid/grid.ts',
+			'src/vs/base/browser/ui/grid/gridview.ts',
+			'src/vs/base/browser/ui/list/listPaging.ts',
+			'src/vs/base/browser/ui/list/listView.ts',
+			'src/vs/base/browser/ui/list/listWidget.ts',
+			'src/vs/base/browser/ui/list/rowCache.ts',
+			'src/vs/base/browser/ui/sash/sash.ts',
+			'src/vs/base/browser/ui/table/tableWidget.ts',
+			'src/vs/base/parts/ipc/common/ipc.net.ts',
+			'src/vs/base/parts/ipc/common/ipc.ts',
+			'src/vs/base/parts/ipc/electron-main/ipcMain.ts',
+			'src/vs/base/parts/ipc/node/ipc.cp.ts',
+			'src/vs/base/common/observableInternal/experimental/reducer.ts',
+			'src/vs/base/common/observableInternal/experimental/utils.ts',
+			'src/vs/base/common/observableInternal/logging/consoleObservableLogger.ts',
+			'src/vs/base/common/observableInternal/logging/debugGetDependencyGraph.ts',
+			'src/vs/base/common/observableInternal/logging/logging.ts',
+			'src/vs/base/common/observableInternal/observables/baseObservable.ts',
+			'src/vs/base/common/observableInternal/observables/derived.ts',
+			'src/vs/base/common/observableInternal/observables/derivedImpl.ts',
+			'src/vs/base/common/observableInternal/observables/observableFromEvent.ts',
+			'src/vs/base/common/observableInternal/observables/observableSignalFromEvent.ts',
+			'src/vs/base/common/observableInternal/reactions/autorunImpl.ts',
+			'src/vs/base/common/observableInternal/utils/utils.ts',
+			'src/vs/base/common/observableInternal/utils/utilsCancellation.ts',
+			'src/vs/base/parts/ipc/test/node/testService.ts',
+			'src/vs/base/common/observableInternal/logging/debugger/debuggerRpc.ts',
+			'src/vs/base/common/observableInternal/logging/debugger/devToolsLogger.ts',
+			'src/vs/base/common/observableInternal/logging/debugger/rpc.ts',
+			'src/vs/base/test/browser/ui/grid/util.ts',
+			// Platform
+			'src/vs/platform/commands/common/commands.ts',
+			'src/vs/platform/contextkey/browser/contextKeyService.ts',
+			'src/vs/platform/contextkey/common/contextkey.ts',
+			'src/vs/platform/contextview/browser/contextView.ts',
+			'src/vs/platform/debug/common/extensionHostDebugIpc.ts',
+			'src/vs/platform/debug/electron-main/extensionHostDebugIpc.ts',
+			'src/vs/platform/diagnostics/common/diagnostics.ts',
+			'src/vs/platform/download/common/downloadIpc.ts',
+			'src/vs/platform/extensions/common/extensions.ts',
+			'src/vs/platform/instantiation/common/descriptors.ts',
+			'src/vs/platform/instantiation/common/extensions.ts',
+			'src/vs/platform/instantiation/common/instantiation.ts',
+			'src/vs/platform/instantiation/common/instantiationService.ts',
+			'src/vs/platform/instantiation/common/serviceCollection.ts',
+			'src/vs/platform/keybinding/common/keybinding.ts',
+			'src/vs/platform/keybinding/common/keybindingResolver.ts',
+			'src/vs/platform/keybinding/common/keybindingsRegistry.ts',
+			'src/vs/platform/keybinding/common/resolvedKeybindingItem.ts',
+			'src/vs/platform/languagePacks/node/languagePacks.ts',
+			'src/vs/platform/list/browser/listService.ts',
+			'src/vs/platform/log/browser/log.ts',
+			'src/vs/platform/log/common/log.ts',
+			'src/vs/platform/log/common/logIpc.ts',
+			'src/vs/platform/log/electron-main/logIpc.ts',
+			'src/vs/platform/meteredConnection/electron-main/meteredConnectionChannel.ts',
+			'src/vs/platform/observable/common/wrapInHotClass.ts',
+			'src/vs/platform/observable/common/wrapInReloadableClass.ts',
+			'src/vs/platform/policy/common/policyIpc.ts',
+			'src/vs/platform/profiling/common/profilingTelemetrySpec.ts',
+			'src/vs/platform/quickinput/browser/quickInputActions.ts',
+			'src/vs/platform/quickinput/common/quickInput.ts',
+			'src/vs/platform/registry/common/platform.ts',
+			'src/vs/platform/remote/browser/browserSocketFactory.ts',
+			'src/vs/platform/remote/browser/remoteAuthorityResolverService.ts',
+			'src/vs/platform/remote/common/remoteAgentConnection.ts',
+			'src/vs/platform/remote/common/remoteAuthorityResolver.ts',
+			'src/vs/platform/remote/electron-browser/electronRemoteResourceLoader.ts',
+			'src/vs/platform/remote/electron-browser/remoteAuthorityResolverService.ts',
+			'src/vs/platform/remoteTunnel/node/remoteTunnelService.ts',
+			'src/vs/platform/request/common/request.ts',
+			'src/vs/platform/request/common/requestIpc.ts',
+			'src/vs/platform/request/electron-utility/requestService.ts',
+			'src/vs/platform/request/node/proxy.ts',
+			'src/vs/platform/telemetry/browser/errorTelemetry.ts',
+			'src/vs/platform/telemetry/common/errorTelemetry.ts',
+			'src/vs/platform/telemetry/common/remoteTelemetryChannel.ts',
+			'src/vs/platform/telemetry/node/errorTelemetry.ts',
+			'src/vs/platform/theme/common/iconRegistry.ts',
+			'src/vs/platform/theme/common/tokenClassificationRegistry.ts',
+			'src/vs/platform/update/common/updateIpc.ts',
+			'src/vs/platform/update/electron-main/updateService.snap.ts',
+			'src/vs/platform/url/common/urlIpc.ts',
+			'src/vs/platform/userDataProfile/common/userDataProfileIpc.ts',
+			'src/vs/platform/userDataProfile/electron-main/userDataProfileStorageIpc.ts',
+			'src/vs/platform/userDataSync/common/abstractSynchronizer.ts',
+			'src/vs/platform/userDataSync/common/extensionsMerge.ts',
+			'src/vs/platform/userDataSync/common/extensionsSync.ts',
+			'src/vs/platform/userDataSync/common/globalStateMerge.ts',
+			'src/vs/platform/userDataSync/common/globalStateSync.ts',
+			'src/vs/platform/userDataSync/common/settingsMerge.ts',
+			'src/vs/platform/userDataSync/common/settingsSync.ts',
+			'src/vs/platform/userDataSync/common/userDataSync.ts',
+			'src/vs/platform/userDataSync/common/userDataSyncIpc.ts',
+			'src/vs/platform/userDataSync/common/userDataSyncServiceIpc.ts',
+			'src/vs/platform/webview/common/webviewManagerService.ts',
+			'src/vs/platform/instantiation/test/common/instantiationServiceMock.ts',
+			'src/vs/platform/keybinding/test/common/mockKeybindingService.ts',
+			// Editor
+			'src/vs/editor/standalone/browser/standaloneEditor.ts',
+			'src/vs/editor/standalone/browser/standaloneLanguages.ts',
+			'src/vs/editor/standalone/browser/standaloneServices.ts',
+			'src/vs/editor/test/browser/testCodeEditor.ts',
+			'src/vs/editor/test/common/testTextModel.ts',
+			'src/vs/editor/contrib/bracketMatching/browser/bracketMatching.ts',
+			'src/vs/editor/contrib/codeAction/browser/codeAction.ts',
+			'src/vs/editor/contrib/codeAction/browser/codeActionCommands.ts',
+			'src/vs/editor/contrib/codeAction/common/types.ts',
+			'src/vs/editor/contrib/colorPicker/browser/colorDetector.ts',
+			'src/vs/editor/contrib/diffEditorBreadcrumbs/browser/contribution.ts',
+			'src/vs/editor/contrib/dropOrPasteInto/browser/dropIntoEditorContribution.ts',
+			'src/vs/editor/contrib/find/browser/findController.ts',
+			'src/vs/editor/contrib/find/browser/findModel.ts',
+			'src/vs/editor/contrib/gotoSymbol/browser/goToCommands.ts',
+			'src/vs/editor/contrib/gotoSymbol/browser/symbolNavigation.ts',
+			'src/vs/editor/contrib/hover/browser/hoverActions.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/structuredLogger.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/utils.ts',
+			'src/vs/editor/contrib/smartSelect/browser/smartSelect.ts',
+			'src/vs/editor/contrib/stickyScroll/browser/stickyScrollModelProvider.ts',
+			'src/vs/editor/contrib/unicodeHighlighter/browser/unicodeHighlighter.ts',
+			'src/vs/editor/contrib/wordHighlighter/browser/wordHighlighter.ts',
+			'src/vs/editor/standalone/common/monarch/monarchCommon.ts',
+			'src/vs/editor/standalone/common/monarch/monarchCompile.ts',
+			'src/vs/editor/standalone/common/monarch/monarchLexer.ts',
+			'src/vs/editor/standalone/common/monarch/monarchTypes.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/controller/commands.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/model/typingSpeed.ts',
+			'src/vs/editor/contrib/inlineCompletions/test/browser/utils.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/view/ghostText/ghostTextView.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/components/gutterIndicatorView.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/inlineEditsViews/debugVisualization.ts',
+			'src/vs/editor/contrib/inlineCompletions/browser/view/inlineEdits/utils/utils.ts',
+			// Workbench
+			'src/vs/workbench/api/browser/mainThreadChatSessions.ts',
+			'src/vs/workbench/api/common/extHost.api.impl.ts',
+			'src/vs/workbench/api/common/extHost.protocol.ts',
+			'src/vs/workbench/api/common/extHostChatSessions.ts',
+			'src/vs/workbench/api/common/extHostCodeInsets.ts',
+			'src/vs/workbench/api/common/extHostCommands.ts',
+			'src/vs/workbench/api/common/extHostConsoleForwarder.ts',
+			'src/vs/workbench/api/common/extHostDataChannels.ts',
+			'src/vs/workbench/api/common/extHostDebugService.ts',
+			'src/vs/workbench/api/common/extHostExtensionActivator.ts',
+			'src/vs/workbench/api/common/extHostExtensionService.ts',
+			'src/vs/workbench/api/common/extHostFileSystemConsumer.ts',
+			'src/vs/workbench/api/common/extHostFileSystemEventService.ts',
+			'src/vs/workbench/api/common/extHostLanguageFeatures.ts',
+			'src/vs/workbench/api/common/extHostLanguageModelTools.ts',
+			'src/vs/workbench/api/common/extHostMcp.ts',
+			'src/vs/workbench/api/common/extHostMemento.ts',
+			'src/vs/workbench/api/common/extHostMessageService.ts',
+			'src/vs/workbench/api/common/extHostNotebookDocument.ts',
+			'src/vs/workbench/api/common/extHostNotebookDocumentSaveParticipant.ts',
+			'src/vs/workbench/api/common/extHostRequireInterceptor.ts',
+			'src/vs/workbench/api/common/extHostRpcService.ts',
+			'src/vs/workbench/api/common/extHostSCM.ts',
+			'src/vs/workbench/api/common/extHostSearch.ts',
+			'src/vs/workbench/api/common/extHostStatusBar.ts',
+			'src/vs/workbench/api/common/extHostStoragePaths.ts',
+			'src/vs/workbench/api/common/extHostTelemetry.ts',
+			'src/vs/workbench/api/common/extHostTesting.ts',
+			'src/vs/workbench/api/common/extHostTextEditor.ts',
+			'src/vs/workbench/api/common/extHostTimeline.ts',
+			'src/vs/workbench/api/common/extHostTreeViews.ts',
+			'src/vs/workbench/api/common/extHostTypeConverters.ts',
+			'src/vs/workbench/api/common/extHostTypes.ts',
+			'src/vs/workbench/api/common/extHostTypes/es5ClassCompat.ts',
+			'src/vs/workbench/api/common/extHostTypes/location.ts',
+			'src/vs/workbench/api/common/extHostWebview.ts',
+			'src/vs/workbench/api/common/extHostWebviewMessaging.ts',
+			'src/vs/workbench/api/common/extHostWebviewPanels.ts',
+			'src/vs/workbench/api/common/extHostWebviewView.ts',
+			'src/vs/workbench/api/common/extHostWorkspace.ts',
+			'src/vs/workbench/api/common/extensionHostMain.ts',
+			'src/vs/workbench/api/node/extHostAuthentication.ts',
+			'src/vs/workbench/api/node/extHostCLIServer.ts',
+			'src/vs/workbench/api/node/extHostConsoleForwarder.ts',
+			'src/vs/workbench/api/node/extHostDownloadService.ts',
+			'src/vs/workbench/api/node/extHostExtensionService.ts',
+			'src/vs/workbench/api/node/extHostMcpNode.ts',
+			'src/vs/workbench/api/node/extensionHostProcess.ts',
+			'src/vs/workbench/api/node/proxyResolver.ts',
+			'src/vs/workbench/api/test/common/testRPCProtocol.ts',
+			'src/vs/workbench/api/worker/extHostConsoleForwarder.ts',
+			'src/vs/workbench/api/worker/extHostExtensionService.ts',
+			'src/vs/workbench/api/worker/extensionHostWorker.ts',
+			'src/vs/workbench/contrib/accessibility/browser/accessibilityConfiguration.ts',
+			'src/vs/workbench/contrib/accessibilitySignals/browser/commands.ts',
+			'src/vs/workbench/contrib/authentication/browser/actions/manageTrustedMcpServersForAccountAction.ts',
+			'src/vs/workbench/contrib/bulkEdit/browser/bulkTextEdits.ts',
+			'src/vs/workbench/contrib/bulkEdit/browser/preview/bulkEditPane.ts',
+			'src/vs/workbench/contrib/bulkEdit/browser/preview/bulkEditPreview.ts',
+			'src/vs/workbench/contrib/codeEditor/browser/inspectEditorTokens/inspectEditorTokens.ts',
+			'src/vs/workbench/contrib/codeEditor/browser/outline/documentSymbolsOutline.ts',
+			'src/vs/workbench/contrib/codeEditor/electron-browser/selectionClipboard.ts',
+			'src/vs/workbench/contrib/commands/common/commands.contribution.ts',
+			'src/vs/workbench/contrib/comments/browser/commentsTreeViewer.ts',
+			'src/vs/workbench/contrib/comments/browser/commentsView.ts',
+			'src/vs/workbench/contrib/comments/browser/reactionsAction.ts',
+			'src/vs/workbench/contrib/customEditor/browser/customEditorInputFactory.ts',
+			'src/vs/workbench/contrib/customEditor/browser/customEditors.ts',
+			'src/vs/workbench/contrib/customEditor/common/customEditor.ts',
+			'src/vs/workbench/contrib/debug/browser/debugActionViewItems.ts',
+			'src/vs/workbench/contrib/debug/browser/debugAdapterManager.ts',
+			'src/vs/workbench/contrib/debug/browser/debugCommands.ts',
+			'src/vs/workbench/contrib/debug/browser/debugConfigurationManager.ts',
+			'src/vs/workbench/contrib/debug/browser/debugEditorActions.ts',
+			'src/vs/workbench/contrib/debug/browser/debugEditorContribution.ts',
+			'src/vs/workbench/contrib/debug/browser/debugHover.ts',
+			'src/vs/workbench/contrib/debug/browser/debugService.ts',
+			'src/vs/workbench/contrib/debug/browser/debugSession.ts',
+			'src/vs/workbench/contrib/debug/browser/rawDebugSession.ts',
+			'src/vs/workbench/contrib/debug/browser/repl.ts',
+			'src/vs/workbench/contrib/debug/browser/replViewer.ts',
+			'src/vs/workbench/contrib/debug/browser/variablesView.ts',
+			'src/vs/workbench/contrib/debug/browser/watchExpressionsView.ts',
+			'src/vs/workbench/contrib/debug/common/abstractDebugAdapter.ts',
+			'src/vs/workbench/contrib/debug/common/debugger.ts',
+			'src/vs/workbench/contrib/debug/common/replModel.ts',
+			'src/vs/workbench/contrib/debug/test/common/mockDebug.ts',
+			'src/vs/workbench/contrib/editSessions/common/workspaceStateSync.ts',
+			'src/vs/workbench/contrib/editTelemetry/browser/helpers/documentWithAnnotatedEdits.ts',
+			'src/vs/workbench/contrib/editTelemetry/browser/helpers/utils.ts',
+			'src/vs/workbench/contrib/editTelemetry/browser/telemetry/arcTelemetrySender.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensionEditor.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensionRecommendationNotificationService.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensions.contribution.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensionsActions.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensionsActivationProgress.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensionsViewer.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensionsViews.ts',
+			'src/vs/workbench/contrib/extensions/browser/extensionsWorkbenchService.ts',
+			'src/vs/workbench/contrib/extensions/common/extensions.ts',
+			'src/vs/workbench/contrib/extensions/electron-browser/runtimeExtensionsEditor.ts',
+			'src/vs/workbench/contrib/inlineChat/browser/inlineChatActions.ts',
+			'src/vs/workbench/contrib/inlineChat/browser/inlineChatController.ts',
+			'src/vs/workbench/contrib/inlineChat/browser/inlineChatStrategies.ts',
+			'src/vs/workbench/contrib/markdown/browser/markdownDocumentRenderer.ts',
+			'src/vs/workbench/contrib/markers/browser/markers.contribution.ts',
+			'src/vs/workbench/contrib/markers/browser/markersView.ts',
+			'src/vs/workbench/contrib/mergeEditor/browser/commands/commands.ts',
+			'src/vs/workbench/contrib/mergeEditor/browser/utils.ts',
+			'src/vs/workbench/contrib/mergeEditor/browser/view/editorGutter.ts',
+			'src/vs/workbench/contrib/mergeEditor/browser/view/mergeEditor.ts',
+			'src/vs/workbench/contrib/notebook/browser/contrib/clipboard/notebookClipboard.ts',
+			'src/vs/workbench/contrib/notebook/browser/contrib/find/notebookFind.ts',
+			'src/vs/workbench/contrib/notebook/browser/contrib/layout/layoutActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/contrib/profile/notebookProfile.ts',
+			'src/vs/workbench/contrib/notebook/browser/contrib/troubleshoot/layout.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/chat/cellChatActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/coreActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/editActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/notebookIndentationActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/controller/sectionActions.ts',
+			'src/vs/workbench/contrib/notebook/browser/diff/diffComponents.ts',
+			'src/vs/workbench/contrib/notebook/browser/diff/inlineDiff/notebookDeletedCellDecorator.ts',
+			'src/vs/workbench/contrib/notebook/browser/notebookBrowser.ts',
+			'src/vs/workbench/contrib/notebook/browser/outputEditor/notebookOutputEditor.ts',
+			'src/vs/workbench/contrib/notebook/browser/services/notebookEditorServiceImpl.ts',
+			'src/vs/workbench/contrib/notebook/browser/view/notebookCellList.ts',
+			'src/vs/workbench/contrib/notebook/browser/view/renderers/backLayerWebView.ts',
+			'src/vs/workbench/contrib/notebook/browser/view/renderers/webviewMessages.ts',
+			'src/vs/workbench/contrib/notebook/browser/view/renderers/webviewPreloads.ts',
+			'src/vs/workbench/contrib/notebook/browser/viewModel/markupCellViewModel.ts',
+			'src/vs/workbench/contrib/notebook/browser/viewParts/notebookEditorStickyScroll.ts',
+			'src/vs/workbench/contrib/notebook/browser/viewParts/notebookHorizontalTracker.ts',
+			'src/vs/workbench/contrib/notebook/browser/viewParts/notebookKernelQuickPickStrategy.ts',
+			'src/vs/workbench/contrib/notebook/common/model/notebookCellTextModel.ts',
+			'src/vs/workbench/contrib/notebook/common/model/notebookMetadataTextModel.ts',
+			'src/vs/workbench/contrib/notebook/common/model/notebookTextModel.ts',
+			'src/vs/workbench/contrib/notebook/common/notebookCommon.ts',
+			'src/vs/workbench/contrib/notebook/common/notebookEditorModelResolverServiceImpl.ts',
+			'src/vs/workbench/contrib/notebook/test/browser/testNotebookEditor.ts',
+			'src/vs/workbench/contrib/performance/electron-browser/startupProfiler.ts',
+			'src/vs/workbench/contrib/preferences/browser/preferences.contribution.ts',
+			'src/vs/workbench/contrib/preferences/browser/preferencesRenderers.ts',
+			'src/vs/workbench/contrib/preferences/browser/settingsEditor2.ts',
+			'src/vs/workbench/contrib/preferences/browser/settingsTree.ts',
+			'src/vs/workbench/contrib/preferences/browser/settingsTreeModels.ts',
+			'src/vs/workbench/contrib/remote/browser/tunnelView.ts',
+			'src/vs/workbench/contrib/search/browser/AISearch/aiSearchModel.ts',
+			'src/vs/workbench/contrib/search/browser/AISearch/aiSearchModelBase.ts',
+			'src/vs/workbench/contrib/search/browser/notebookSearch/notebookSearchModel.ts',
+			'src/vs/workbench/contrib/search/browser/notebookSearch/notebookSearchModelBase.ts',
+			'src/vs/workbench/contrib/search/browser/notebookSearch/searchNotebookHelpers.ts',
+			'src/vs/workbench/contrib/search/browser/replace.ts',
+			'src/vs/workbench/contrib/search/browser/replaceService.ts',
+			'src/vs/workbench/contrib/search/browser/searchActionsCopy.ts',
+			'src/vs/workbench/contrib/search/browser/searchActionsBase.ts',
+			'src/vs/workbench/contrib/search/browser/searchActionsFind.ts',
+			'src/vs/workbench/contrib/search/browser/searchActionsNav.ts',
+			'src/vs/workbench/contrib/search/browser/searchActionsRemoveReplace.ts',
+			'src/vs/workbench/contrib/search/browser/searchActionsTextQuickAccess.ts',
+			'src/vs/workbench/contrib/search/browser/searchActionsTopBar.ts',
+			'src/vs/workbench/contrib/search/browser/searchMessage.ts',
+			'src/vs/workbench/contrib/search/browser/searchResultsView.ts',
+			'src/vs/workbench/contrib/search/browser/searchTreeModel/fileMatch.ts',
+			'src/vs/workbench/contrib/search/browser/searchTreeModel/folderMatch.ts',
+			'src/vs/workbench/contrib/search/browser/searchTreeModel/searchModel.ts',
+			'src/vs/workbench/contrib/search/browser/searchTreeModel/searchResult.ts',
+			'src/vs/workbench/contrib/search/browser/searchTreeModel/searchTreeCommon.ts',
+			'src/vs/workbench/contrib/search/browser/searchTreeModel/textSearchHeading.ts',
+			'src/vs/workbench/contrib/search/browser/searchView.ts',
+			'src/vs/workbench/contrib/search/test/browser/mockSearchTree.ts',
+			'src/vs/workbench/contrib/searchEditor/browser/searchEditor.contribution.ts',
+			'src/vs/workbench/contrib/searchEditor/browser/searchEditorActions.ts',
+			'src/vs/workbench/contrib/searchEditor/browser/searchEditorInput.ts',
+			'src/vs/workbench/contrib/snippets/browser/commands/configureSnippets.ts',
+			'src/vs/workbench/contrib/snippets/browser/commands/insertSnippet.ts',
+			'src/vs/workbench/contrib/snippets/browser/snippetsService.ts',
+			'src/vs/workbench/contrib/testing/common/storedValue.ts',
+			'src/vs/workbench/contrib/testing/test/browser/testObjectTree.ts',
+			'src/vs/workbench/contrib/typeHierarchy/browser/typeHierarchy.contribution.ts',
+			'src/vs/workbench/contrib/typeHierarchy/common/typeHierarchy.ts',
+			'src/vs/workbench/contrib/webview/browser/overlayWebview.ts',
+			'src/vs/workbench/contrib/webview/browser/webview.ts',
+			'src/vs/workbench/contrib/webview/browser/webviewElement.ts',
+			'src/vs/workbench/contrib/webviewPanel/browser/webviewEditor.ts',
+			'src/vs/workbench/contrib/webviewPanel/browser/webviewEditorInputSerializer.ts',
+			'src/vs/workbench/contrib/webviewPanel/browser/webviewWorkbenchService.ts',
+			'src/vs/workbench/contrib/welcomeGettingStarted/browser/gettingStartedService.ts',
+			'src/vs/workbench/contrib/welcomeWalkthrough/browser/walkThroughPart.ts',
+			'src/vs/workbench/services/authentication/common/authentication.ts',
+			'src/vs/workbench/services/authentication/test/browser/authenticationQueryServiceMocks.ts',
+			'src/vs/workbench/services/commands/common/commandService.ts',
+			'src/vs/workbench/services/configurationResolver/common/configurationResolver.ts',
+			'src/vs/workbench/services/configurationResolver/common/configurationResolverExpression.ts',
+			'src/vs/workbench/services/extensions/common/extensionHostManager.ts',
+			'src/vs/workbench/services/extensions/common/extensionsRegistry.ts',
+			'src/vs/workbench/services/extensions/common/lazyPromise.ts',
+			'src/vs/workbench/services/extensions/common/polyfillNestedWorker.protocol.ts',
+			'src/vs/workbench/services/extensions/common/rpcProtocol.ts',
+			'src/vs/workbench/services/extensions/worker/polyfillNestedWorker.ts',
+			'src/vs/workbench/services/keybinding/browser/keybindingService.ts',
+			'src/vs/workbench/services/keybinding/browser/keyboardLayoutService.ts',
+			'src/vs/workbench/services/keybinding/common/keybindingEditing.ts',
+			'src/vs/workbench/services/keybinding/common/keymapInfo.ts',
+			'src/vs/workbench/services/language/common/languageService.ts',
+			'src/vs/workbench/services/outline/browser/outline.ts',
+			'src/vs/workbench/services/outline/browser/outlineService.ts',
+			'src/vs/workbench/services/preferences/common/preferences.ts',
+			'src/vs/workbench/services/preferences/common/preferencesModels.ts',
+			'src/vs/workbench/services/preferences/common/preferencesValidation.ts',
+			'src/vs/workbench/services/remote/common/tunnelModel.ts',
+			'src/vs/workbench/services/search/common/replace.ts',
+			'src/vs/workbench/services/search/common/search.ts',
+			'src/vs/workbench/services/search/common/searchExtConversionTypes.ts',
+			'src/vs/workbench/services/search/common/searchExtTypes.ts',
+			'src/vs/workbench/services/search/node/fileSearch.ts',
+			'src/vs/workbench/services/search/node/rawSearchService.ts',
+			'src/vs/workbench/services/search/node/ripgrepTextSearchEngine.ts',
+			'src/vs/workbench/services/textMate/common/TMGrammarFactory.ts',
+			'src/vs/workbench/services/themes/browser/fileIconThemeData.ts',
+			'src/vs/workbench/services/themes/browser/productIconThemeData.ts',
+			'src/vs/workbench/services/themes/common/colorThemeData.ts',
+			'src/vs/workbench/services/themes/common/plistParser.ts',
+			'src/vs/workbench/services/themes/common/themeExtensionPoints.ts',
+			'src/vs/workbench/services/themes/common/workbenchThemeService.ts',
+			'src/vs/workbench/test/browser/workbenchTestServices.ts',
+			'src/vs/workbench/test/common/workbenchTestServices.ts',
+			'src/vs/workbench/test/electron-browser/workbenchTestServices.ts',
+			// Server
+			'src/vs/server/node/remoteAgentEnvironmentImpl.ts',
+			'src/vs/server/node/remoteExtensionHostAgentServer.ts',
+			'src/vs/server/node/remoteExtensionsScanner.ts',
+			// Tests
+			'**/*.test.ts',
+			'**/*.integrationTest.ts'
+		],
+		rules: {
+			'@typescript-eslint/no-explicit-any': [
 				'warn',
 				{
-					'selector': 'class',
-					'format': [
-						'PascalCase'
-					]
+					'fixToUnknown': false
 				}
 			]
 		}
@@ -182,9 +873,6 @@ export default tseslint.config(
 			'build/volt/deviceStudio/**/*.{ts,mjs}',
 			'build/volt/deviceViewer/**/*.{ts,mjs}'
 		],
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'local/code-no-unexternalized-strings': 'off',
 		}
@@ -194,17 +882,12 @@ export default tseslint.config(
 		files: [
 			'**/*.test.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
+			'local/code-no-dangerous-type-assertions': 'off',
 			'local/code-must-use-super-dispose': 'off',
 			'local/code-no-test-only': 'error',
 			'local/code-no-test-async-suite': 'warn',
-			'local/code-no-unexternalized-strings': 'off',
+			'local/code-no-nested-test': 'error',
 			'local/code-must-use-result': [
 				'warn',
 				[
@@ -224,12 +907,6 @@ export default tseslint.config(
 		files: [
 			'src/vs/**/*.test.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'local/code-ensure-no-disposables-leak-in-test': [
 				'warn',
@@ -237,6 +914,41 @@ export default tseslint.config(
 					// Files should (only) be removed from the list they adopt the leak detector
 					'exclude': [
 						'src/vs/workbench/services/userActivity/test/browser/domActivityTracker.test.ts',
+					]
+				}
+			],
+			'local/code-run-with-faked-timers-whole-test': 'warn',
+			'local/code-no-timeout-polling-loop': [
+				'warn',
+				{
+					// Files should (only) be removed from the list once they no longer poll
+					'exclude': [
+						'src/vs/sessions/contrib/layout/test/browser/chatLayoutOwnership.test.ts',
+						'src/vs/sessions/contrib/layout/test/browser/desktopLayoutController.test.ts',
+					]
+				}
+			]
+		}
+	},
+	// git extension - ban non-type imports from git.d.ts (use git.constants for runtime values)
+	{
+		files: [
+			'extensions/git/src/**/*.ts',
+		],
+		ignores: [
+			'extensions/git/src/api/git.constants.ts',
+		],
+		rules: {
+			'no-restricted-imports': 'off',
+			'ts-eslint-js/no-restricted-imports': [
+				'warn',
+				{
+					'patterns': [
+						{
+							'group': ['*/api/git'],
+							'allowTypeImports': true,
+							'message': 'Use \'import type\' for types from git.d.ts and import runtime const enum values from git.constants instead'
+						},
 					]
 				}
 			]
@@ -248,14 +960,8 @@ export default tseslint.config(
 			'**/vscode.d.ts',
 			'**/vscode.proposed.*.d.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
-			'no-restricted-syntax': [
+			'eslint-js/no-restricted-syntax': [
 				'warn',
 				{
 					'selector': `TSArrayType > TSUnionType`,
@@ -294,11 +1000,17 @@ export default tseslint.config(
 					],
 					'verbs': [
 						'accept',
+						'archive',
 						'change',
 						'close',
 						'collapse',
 						'create',
 						'delete',
+						'lock',
+						'resume',
+						'shutdown',
+						'suspend',
+						'unlock',
 						'discover',
 						'dispose',
 						'drop',
@@ -316,6 +1028,7 @@ export default tseslint.config(
 						'register',
 						'remove',
 						'rename',
+						'reveal',
 						'save',
 						'send',
 						'start',
@@ -334,19 +1047,16 @@ export default tseslint.config(
 		files: [
 			'**/vscode.d.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
 		rules: {
-			'jsdoc/tag-lines': 'off',
-			'jsdoc/valid-types': 'off',
-			'jsdoc/no-multi-asterisks': [
+			'jsdoc-js/tag-lines': 'off',
+			'jsdoc-js/valid-types': 'off',
+			'jsdoc-js/no-multi-asterisks': [
 				'warn',
 				{
 					'allowWhitespace': true
 				}
 			],
-			'jsdoc/require-jsdoc': [
+			'jsdoc-js/require-jsdoc': [
 				'warn',
 				{
 					'enableFixer': false,
@@ -364,7 +1074,7 @@ export default tseslint.config(
 					]
 				}
 			],
-			'jsdoc/check-param-names': [
+			'jsdoc-js/check-param-names': [
 				'warn',
 				{
 					'enableFixer': false,
@@ -379,12 +1089,6 @@ export default tseslint.config(
 		files: [
 			'src/**/{common,browser}/**/*.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'local/code-amd-node-module': 'warn'
 		}
@@ -395,12 +1099,6 @@ export default tseslint.config(
 			'src/*.ts',
 			'src/**/{node,electron-main,electron-utility}/**/*.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'no-restricted-globals': [
 				'warn',
@@ -420,20 +1118,35 @@ export default tseslint.config(
 			]
 		}
 	},
+	// electron-main layer: prevent static imports of heavy node_modules
+	// that would be synchronously loaded on startup
+	{
+		files: [
+			'src/vs/code/electron-main/**/*.ts',
+			'src/vs/code/node/**/*.ts',
+			'src/vs/platform/*/electron-main/**/*.ts',
+			'src/vs/platform/*/node/**/*.ts',
+		],
+		rules: {
+			'local/code-no-static-node-module-import': [
+				'error',
+				// Files that run in separate processes, not on the electron-main startup path
+				'src/vs/platform/agentHost/node/**/*.ts',
+				'src/vs/platform/files/node/watcher/**/*.ts',
+				'src/vs/platform/terminal/node/**/*.ts',
+				// Files that use small, safe modules
+				'src/vs/platform/environment/node/argv.ts',
+			]
+		}
+	},
 	// browser/electron-browser layer
 	{
 		files: [
 			'src/**/{browser,electron-browser}/**/*.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'local/code-no-global-document-listener': 'warn',
-			'no-restricted-syntax': [
+			'eslint-js/no-restricted-syntax': [
 				'warn',
 				{
 					'selector': `NewExpression[callee.object.name='Intl']`,
@@ -578,6 +1291,34 @@ export default tseslint.config(
 				{
 					'selector': `MemberExpression[object.name='document'][property.name='execCommand']`,
 					'message': 'Use <targetWindow>.document.execCommand to support multi-window scenarios. Resolve targetWindow with DOM.getWindow(element) or DOM.getActiveWindow() or use the predefined mainWindow constant.'
+				},
+				{
+					'selector': 'CallExpression[callee.property.name=\'querySelector\']',
+					'message': 'querySelector should not be used as relying on selectors is very fragile. Use dom.ts h() to build your elements and access them directly.'
+				},
+				{
+					'selector': 'CallExpression[callee.property.name=\'querySelectorAll\']',
+					'message': 'querySelectorAll should not be used as relying on selectors is very fragile. Use dom.ts h() to build your elements and access them directly.'
+				},
+				{
+					'selector': 'CallExpression[callee.property.name=\'getElementById\']',
+					'message': 'getElementById should not be used as relying on selectors is very fragile. Use dom.ts h() to build your elements and access them directly.'
+				},
+				{
+					'selector': 'CallExpression[callee.property.name=\'getElementsByClassName\']',
+					'message': 'getElementsByClassName should not be used as relying on selectors is very fragile. Use dom.ts h() to build your elements and access them directly.'
+				},
+				{
+					'selector': 'CallExpression[callee.property.name=\'getElementsByTagName\']',
+					'message': 'getElementsByTagName should not be used as relying on selectors is very fragile. Use dom.ts h() to build your elements and access them directly.'
+				},
+				{
+					'selector': 'CallExpression[callee.property.name=\'getElementsByName\']',
+					'message': 'getElementsByName should not be used as relying on selectors is very fragile. Use dom.ts h() to build your elements and access them directly.'
+				},
+				{
+					'selector': 'CallExpression[callee.property.name=\'getElementsByTagNameNS\']',
+					'message': 'getElementsByTagNameNS should not be used as relying on selectors is very fragile. Use dom.ts h() to build your elements and access them directly.'
 				}
 			],
 			'no-restricted-globals': [
@@ -747,9 +1488,6 @@ export default tseslint.config(
 		files: [
 			'src/**/electron-utility/**/*.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
 		rules: {
 			'no-restricted-imports': [
 				'warn',
@@ -772,12 +1510,6 @@ export default tseslint.config(
 		files: [
 			'src/**/*.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'no-restricted-imports': [
 				'warn',
@@ -806,50 +1538,62 @@ export default tseslint.config(
 					// - electron-main
 					'when': 'hasNode',
 					'allow': [
+						'@microsoft/copilot-sdk',
+						'zod',
+						'@microsoft/dev-tunnels-contracts',
+						'@microsoft/dev-tunnels-management',
 						'@parcel/watcher',
 						'@vscode/sqlite3',
 						'@vscode/vscode-languagedetection',
-						'@vscode/ripgrep',
+						'@vscode/ripgrep-universal',
 						'@vscode/iconv-lite-umd',
+						'@vscode/native-watchdog',
 						'@vscode/policy-watcher',
 						'@vscode/proxy-agent',
 						'@vscode/spdlog',
 						'@vscode/windows-process-tree',
 						'assert',
+						'async_hooks',
 						'child_process',
 						'console',
 						'cookie',
 						'crypto',
+						'detect-libc',
 						'dns',
 						'events',
 						'fs',
 						'fs/promises',
 						'http',
 						'https',
+						'inspector',
 						'minimist',
 						'node:module',
+						'node:url',
+						'node:v8',
 						'native-keymap',
-						'native-watchdog',
 						'net',
 						'node-pty',
 						'os',
 						// 'path', NOT allowed: use src/vs/base/common/path.ts instead
 						'perf_hooks',
 						'readline',
+						'ssh2',
 						'stream',
 						'string_decoder',
-						'tas-client-umd',
+						'tar',
+						'tas-client',
 						'tls',
 						'undici',
 						'undici-types',
 						'url',
+						'module',
 						'util',
 						'v8',
-						'v8-inspect-profiler',
 						'vm',
 						'vscode-regexpp',
 						'vscode-textmate',
 						'worker_threads',
+						'ws',
 						'@xterm/addon-clipboard',
 						'@xterm/addon-image',
 						'@xterm/addon-ligatures',
@@ -861,7 +1605,8 @@ export default tseslint.config(
 						'@xterm/xterm',
 						'yauzl',
 						'yazl',
-						'zlib'
+						'zlib',
+						'chrome-remote-interface'
 					]
 				},
 				{
@@ -924,15 +1669,48 @@ export default tseslint.config(
 					]
 				},
 				{
+					'target': 'src/vs/platform/agentHost/node/diffWorkerMain.ts',
+					'layer': 'node',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/common/diff/**', // diffing logic used by the agent host
+					]
+				},
+				{
+					'target': 'src/vs/platform/agentHost/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'tas-client', // node module allowed even in /common/
+						'@microsoft/1ds-core-js', // node module allowed even in /common/
+						'@microsoft/1ds-post-js', // node module allowed even in /common/
+						'@xterm/headless', // node module allowed even in /common/
+						'@vscode/fs-copyfile', // used by agentHost for file copying after worktree creation
+						'@vscode/tree-sitter-wasm', // used by agentHost for command auto-approval
+						'@vscode/copilot-api', // used by agentHost for Copilot API requests
+						'@anthropic-ai/sdk', // used by agentHost for Anthropic API requests
+						'@anthropic-ai/claude-agent-sdk', // used by agentHost for Claude Agent SDK session enumeration / queries
+						'@modelcontextprotocol/sdk/**/*', // used by agentHost for Claude client-tool MCP result types (Phase 10)
+						'@microsoft/copilot-sdk',
+						'zod', // used by agentHost for Claude client-tool MCP input schemas
+						{ 'when': 'hasNode', 'pattern': 'libsodium-wrappers' },
+						{ 'when': 'hasNode', 'pattern': '@hpke/core' },
+					]
+				},
+				{
 					'target': 'src/vs/platform/*/~',
 					'restrictions': [
 						'vs/base/~',
 						'vs/base/parts/*/~',
 						'vs/platform/*/~',
-						'tas-client-umd', // node module allowed even in /common/
+						'tas-client', // node module allowed even in /common/
 						'@microsoft/1ds-core-js', // node module allowed even in /common/
 						'@microsoft/1ds-post-js', // node module allowed even in /common/
-						'@xterm/headless' // node module allowed even in /common/
+						'@xterm/headless', // node module allowed even in /common/
+						'@vscode/tree-sitter-wasm' // used by agentHost for command auto-approval
 					]
 				},
 				{
@@ -942,7 +1720,8 @@ export default tseslint.config(
 						'vs/base/parts/*/~',
 						'vs/platform/*/~',
 						'vs/editor/~',
-						'@vscode/tree-sitter-wasm' // node module allowed even in /common/
+						'@vscode/tree-sitter-wasm', // node module allowed even in /common/
+						'@vscode/diff' // type import (loaded at runtime via resolveAmdNodeModulePath)
 					]
 				},
 				{
@@ -1001,6 +1780,30 @@ export default tseslint.config(
 					]
 				},
 				{
+					// Component fixtures render Agents window UI for screenshots. They are test-only and are
+					// the one place under vs/workbench that may import vs/sessions. Must precede
+					// 'src/vs/workbench/~', which also matches them; the first matching target wins.
+					'target': 'src/vs/workbench/test/browser/componentFixtures/**',
+					'layer': 'browser',
+					'test': true,
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/workbench/contrib/sessions/providers/*/~',
+						'vs/sessions/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/sessions/services/*/~',
+						'assert',
+					]
+				},
+				{
 					'target': 'src/vs/workbench/~',
 					'restrictions': [
 						'vs/base/~',
@@ -1021,6 +1824,7 @@ export default tseslint.config(
 					'target': 'src/vs/workbench/api/~',
 					'restrictions': [
 						'vscode',
+						'@vscode/internal-github',
 						'vs/base/~',
 						'vs/base/parts/*/~',
 						'vs/platform/*/~',
@@ -1047,7 +1851,7 @@ export default tseslint.config(
 							'when': 'test',
 							'pattern': 'vs/workbench/contrib/*/~'
 						}, // TODO@layers
-						'tas-client-umd', // node module allowed even in /common/
+						'tas-client', // node module allowed even in /common/
 						'vscode-textmate', // node module allowed even in /common/
 						'@vscode/vscode-languagedetection', // node module allowed even in /common/
 						'@vscode/tree-sitter-wasm', // type import
@@ -1055,6 +1859,41 @@ export default tseslint.config(
 							'when': 'hasBrowser',
 							'pattern': '@xterm/xterm'
 						} // node module allowed even in /browser/
+					]
+				},
+				{
+					// Session providers: may import shared sessions code and sibling providers, never vs/sessions.
+					// Other code, including vs/workbench/contrib/sessions/~, cannot import them: the import pattern
+					// 'vs/workbench/contrib/*/~' expands to layer folders and does not match 'contrib/sessions/providers/*/'.
+					'target': 'src/vs/workbench/contrib/sessions/providers/*/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/workbench/contrib/sessions/providers/*/~',
+						'@microsoft/dev-tunnels-connections', // type-only browser bundle conformance check
+						'@microsoft/dev-tunnels-management', // type-only browser bundle conformance check
+					]
+				},
+				{
+					// Shared sessions model, services and UI: the Agents window (vs/sessions) builds on them, never the reverse.
+					'target': 'src/vs/workbench/contrib/sessions/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/workbench/contrib/terminal/terminalContribChatExports*',
+						'vs/workbench/contrib/terminal/terminalContribExports*',
 					]
 				},
 				{
@@ -1101,6 +1940,7 @@ export default tseslint.config(
 						// terminalContrib is one extra folder deep
 						'vs/workbench/contrib/terminalContrib/*/~',
 						'vscode-notebook-renderer', // Type only import
+						'@vscode/tree-sitter-wasm', // type import
 						{
 							'when': 'hasBrowser',
 							'pattern': '@xterm/xterm'
@@ -1212,7 +2052,9 @@ export default tseslint.config(
 						'vs/workbench/api/~',
 						'vs/workbench/services/*/~',
 						'vs/workbench/contrib/*/~',
-						'vs/workbench/contrib/terminal/terminal.all.js'
+						'vs/workbench/contrib/sessions/providers/*/~', // the sessions providers of editor windows (see IEditorWindowSessionsRuntime)
+						'vs/workbench/contrib/terminal/terminal.all.js',
+						'vs/sessions/sessions.core.main.js',
 					]
 				},
 				{
@@ -1246,7 +2088,7 @@ export default tseslint.config(
 						'vs/workbench/api/~',
 						'vs/workbench/services/*/~',
 						'vs/workbench/contrib/*/~',
-						'vs/workbench/workbench.common.main.js'
+						'vs/workbench/workbench.web.main.js'
 					]
 				},
 				{
@@ -1273,7 +2115,7 @@ export default tseslint.config(
 					]
 				},
 				{
-					'target': 'src/vs/{loader.d.ts,monaco.d.ts,nls.ts,nls.messages.ts}',
+					'target': 'src/vs/{monaco.d.ts,nls.ts}',
 					'restrictions': []
 				},
 				{
@@ -1287,7 +2129,7 @@ export default tseslint.config(
 					]
 				},
 				{
-					'target': 'src/{bootstrap-cli.ts,bootstrap-esm.ts,bootstrap-fork.ts,bootstrap-import.ts,bootstrap-meta.ts,bootstrap-node.ts,bootstrap-server.ts,bootstrap-window.ts,cli.ts,main.ts,server-cli.ts,server-main.ts,volt-agent-server-main.ts}',
+					'target': 'src/{bootstrap-cli.ts,bootstrap-esm.ts,bootstrap-fork.ts,bootstrap-import.ts,bootstrap-meta.ts,bootstrap-node.ts,bootstrap-server.ts,bootstrap-window.ts,cli.ts,main.ts,mainImpl.ts,server-cli.ts,server-main.ts,volt-agent-server-main.ts}',
 					'restrictions': [
 						'vs/**/common/*',
 						'vs/**/node/*',
@@ -1295,7 +2137,269 @@ export default tseslint.config(
 						'src/*.js',
 						'*' // node.js
 					]
-				}
+				},
+				{
+					'target': 'src/vs/sessions/{sessions.core.main.ts,sessions.common.main.ts}',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/editor/editor.all.js',
+						'vs/workbench/contrib/sessions/providers/*/~',
+						'vs/sessions/~',
+						'vs/sessions/services/*/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/api/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/workbench/contrib/terminal/terminal.all.js',
+					]
+				},
+				{
+					'target': 'src/vs/sessions/sessions.desktop.main.ts',
+					'layer': 'electron-browser',
+					'restrictions': [
+						'vs/base/*/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/editor/editor.all.js',
+						'vs/workbench/contrib/sessions/providers/*/~',
+						'vs/sessions/~',
+						'vs/sessions/services/*/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/api/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/sessions/sessions.common.main.js'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/{sessions.core.web.main.ts,sessions.web.main.ts}',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/editor/editor.all.js',
+						'vs/workbench/contrib/sessions/providers/*/~',
+						'vs/sessions/~',
+						'vs/sessions/services/*/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/api/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/sessions/sessions.core.main.js',
+						'vs/sessions/sessions.core.web.main.js',
+						'vs/sessions/sessions.common.main.js'
+					]
+				},
+				{
+					// The phone entry is an allow-list: it composes the shared core and
+					// individual contributions, never the desktop entry points.
+					'target': 'src/vs/sessions/agents.web.mobile.main.ts',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/editor/editor.all.js',
+						'vs/sessions/~',
+						'vs/sessions/services/*/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/api/~',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/workbench/contrib/terminalContrib/*/~',
+						'vs/sessions/sessions.core.main.js',
+						'vs/sessions/sessions.core.web.main.js'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/sessions.web.main.internal.ts',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/workbench/contrib/sessions/providers/*/~',
+						'vs/sessions/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/sessions/sessions.web.main.js'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/agents.web.mobile.main.internal.ts',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/sessions/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/sessions/agents.web.mobile.main.js'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/test/sessions.web.test.internal.ts',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/sessions/~',
+						'vs/sessions/test/**',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/sessions/sessions.web.main.js'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/test/agents.web.mobile.test.internal.ts',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/sessions/~',
+						'vs/sessions/test/**',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/sessions/agents.web.mobile.main.js'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/test/{web.test.ts,web.test.factory.ts,web.test.terminal.ts}',
+					'layer': 'browser',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/sessions/~',
+						'vs/sessions/services/*/~',
+						'vs/sessions/test/**',
+						'vs/sessions/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/sessions/~', // shared sessions model, services and UI
+						'vs/sessions/~',
+						'vs/sessions/services/*/~'
+					]
+				},
+				{
+					'target': 'src/vs/sessions/contrib/providers/*/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/workbench/contrib/sessions/providers/*/~',
+						'vs/sessions/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/contrib/providers/*/~',
+						'vs/sessions/services/*/~',
+						'@microsoft/dev-tunnels-connections', // type-only browser bundle conformance check
+						'@microsoft/dev-tunnels-management', // type-only browser bundle conformance check
+					]
+				},
+				{
+					'target': 'src/vs/sessions/contrib/*/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/browser/**',
+						'vs/workbench/services/*/~',
+						'vs/workbench/contrib/*/~',
+						'vs/sessions/~',
+						'vs/sessions/contrib/*/~',
+						'vs/sessions/services/*/~',
+					]
+				},
+				{
+					'target': 'src/vs/sessions/services/*/~',
+					'restrictions': [
+						'vs/base/~',
+						'vs/base/parts/*/~',
+						'vs/platform/*/~',
+						'vs/editor/~',
+						'vs/editor/contrib/*/~',
+						'vs/workbench/~',
+						'vs/workbench/services/*/~',
+						'vs/sessions/~',
+						'vs/sessions/services/*/~',
+						'vs/workbench/contrib/*/~',
+						{
+							'when': 'test',
+							'pattern': 'vs/workbench/contrib/*/~'
+						}, // TODO@layers
+						'tas-client', // node module allowed even in /common/
+						'vscode-textmate', // node module allowed even in /common/
+						'@vscode/vscode-languagedetection', // node module allowed even in /common/
+						'@vscode/tree-sitter-wasm', // type import
+						{
+							'when': 'hasBrowser',
+							'pattern': '@xterm/xterm'
+						} // node module allowed even in /browser/
+					]
+				},
 			]
 		}
 	},
@@ -1303,12 +2407,6 @@ export default tseslint.config(
 		files: [
 			'test/**/*.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'local/code-import-patterns': [
 				'warn',
@@ -1320,6 +2418,13 @@ export default tseslint.config(
 						'@vscode/*',
 						'@parcel/*',
 						'@playwright/*',
+						'*' // node modules
+					]
+				},
+				{
+					'target': 'test/sanity/**',
+					'restrictions': [
+						'test/sanity/**',
 						'*' // node modules
 					]
 				},
@@ -1345,6 +2450,13 @@ export default tseslint.config(
 					]
 				},
 				{
+					'target': 'test/unit/**',
+					'restrictions': [
+						'test/unit/**',
+						'*' // node modules
+					]
+				},
+				{
 					'target': 'test/monaco/**',
 					'restrictions': [
 						'test/monaco/**',
@@ -1355,15 +2467,138 @@ export default tseslint.config(
 					]
 				},
 				{
-					'target': 'test/mcp/**',
+					'target': 'test/scenario/**',
 					'restrictions': [
 						'test/automation',
-						'test/mcp/**',
+						'test/scenario/**',
 						'@vscode/*',
 						'@parcel/*',
 						'@playwright/*',
-						'@modelcontextprotocol/sdk/**/*',
 						'*' // node modules
+					]
+				},
+				{
+					'target': 'test/componentFixtures/playwright/**',
+					'restrictions': [
+						'test/componentFixtures/playwright/**',
+						'@playwright/*',
+						'*' // node modules
+					]
+				}
+			]
+		}
+	},
+	{
+		files: ['src/vs/**/*.ts'],
+		rules: {
+			'local/code-no-legacy-notification-parsing': ['error', {
+				allowedFiles: [
+					'src/vs/workbench/api/browser/mainThreadMessageService.ts',
+					'src/vs/workbench/api/browser/mainThreadProgress.ts',
+					'src/vs/platform/notification/test/common/notificationMessage.test.ts',
+					'src/vs/workbench/test/common/notifications.test.ts',
+					'src/vs/workbench/test/browser/notificationsList.test.ts',
+					'src/vs/workbench/services/progress/test/browser/progressService.test.ts',
+				],
+			}],
+		},
+	},
+	{
+		// `IAgentSessionsService` and the agent sessions model are provider-internal
+		// to Copilot. Only the Copilot chat sessions provider may consume them; the
+		// rest of the Agents window (sessions workbench) must stay provider-agnostic.
+		// See src/vs/sessions/SESSIONS.md.
+		files: [
+			'src/vs/sessions/**/*.ts',
+			'src/vs/workbench/contrib/sessions/**/*.ts',
+			'src/vs/workbench/contrib/sessionChanges/**/*.ts',
+			'src/vs/workbench/services/sessions/**/*.ts',
+			'src/vs/workbench/browser/parts/sessions/**/*.ts'
+		],
+		ignores: [
+			'src/vs/sessions/contrib/providers/copilotChatSessions/**/*.ts',
+			'src/vs/workbench/contrib/sessions/providers/copilotChatSessions/**/*.ts'
+		],
+		rules: {
+			'no-restricted-imports': [
+				'warn',
+				{
+					'patterns': [
+						{
+							'group': ['dompurify*'],
+							'message': 'Use domSanitize instead of dompurify directly'
+						},
+						{
+							'group': ['**/agentSessions/agentSessionsService', '**/agentSessions/agentSessionsService.js'],
+							'message': 'IAgentSessionsService is provider-internal to Copilot. Only contrib/providers/copilotChatSessions may import it; the rest of the Agents window must stay provider-agnostic. See src/vs/sessions/SESSIONS.md.'
+						}
+					]
+				}
+			]
+		}
+	},
+	{
+		// Sessions depends on chat, never the reverse: contrib/chat must not import contrib/sessions.
+		files: [
+			'src/vs/workbench/contrib/chat/**/*.ts'
+		],
+		ignores: [
+			// Existing violations; remove entries as they are fixed (https://github.com/microsoft/vscode/issues/346756)
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts',
+			'src/vs/workbench/contrib/chat/browser/chatTipCatalog.ts',
+			'src/vs/workbench/contrib/chat/test/browser/chatTipService.test.ts',
+			'src/vs/workbench/contrib/chat/test/browser/widget/chatContentParts/chatToolAuthenticationSubPart.test.ts'
+		],
+		rules: {
+			'local/code-no-restricted-path-imports': [
+				'error',
+				{
+					'paths': [chatMustNotImportSessions]
+				}
+			]
+		}
+	},
+	{
+		// Agent Host harnesses forward customization operations to their host, the same way for local and remote hosts.
+		// This block replaces the options above for these files, so it repeats the contrib/sessions restriction.
+		files: [
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/**/*.ts',
+			'src/vs/workbench/contrib/chat/browser/remoteAgentHost/**/*.ts'
+		],
+		ignores: [
+			// Existing violations; remove entries as they are fixed
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentCustomizationItemProvider.ts',
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostClientCustomizationsService.ts',
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostCustomizationService.ts',
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostMcpServerMigrationProvider.ts',
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostMcpServerSupport.ts',
+			'src/vs/workbench/contrib/chat/browser/agentSessions/agentHost/agentHostMcpServerSupportScope.ts'
+		],
+		rules: {
+			'local/code-no-restricted-path-imports': [
+				'error',
+				{
+					'paths': [chatMustNotImportSessions, ...localCustomizationServicePaths]
+				}
+			]
+		}
+	},
+	{
+		// The harness contracts are shared by every harness, so they depend on no harness implementation.
+		files: [
+			'src/vs/workbench/contrib/chat/common/customizationHarness/**/*.ts'
+		],
+		rules: {
+			'local/code-no-restricted-path-imports': [
+				'error',
+				{
+					'paths': [
+						chatMustNotImportSessions,
+						...localCustomizationServicePaths,
+						{
+							'pattern': 'src/vs/platform/agentHost/**',
+							'message': 'The customization harness contracts are shared by every harness and must not depend on the Agent Host. See "Service ownership" in src/vs/sessions/AI_CUSTOMIZATIONS.md.'
+						}
 					]
 				}
 			]
@@ -1373,12 +2608,6 @@ export default tseslint.config(
 		files: [
 			'src/vs/workbench/contrib/notebook/browser/view/renderers/*.ts'
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'local': pluginLocal,
-		},
 		rules: {
 			'local/code-no-runtime-import': [
 				'error',
@@ -1405,11 +2634,8 @@ export default tseslint.config(
 			'src/vs/workbench/contrib/terminal/**/*.ts',
 			'src/vs/workbench/contrib/terminalContrib/**/*.ts',
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
 		rules: {
-			'@typescript-eslint/naming-convention': [
+			'ts-eslint-js/naming-convention': [
 				'warn',
 				// variableLike
 				{ 'selector': 'variable', 'format': ['camelCase', 'UPPER_CASE', 'PascalCase'] },
@@ -1424,7 +2650,32 @@ export default tseslint.config(
 				{ 'selector': 'typeLike', 'format': ['PascalCase'] },
 				{ 'selector': 'interface', 'format': ['PascalCase'] }
 			],
-			'comma-dangle': ['warn', 'only-multiline']
+			// Covered by the `typeLike` naming convention above
+			'local/code-class-name-pascal-case': 'off',
+			'@stylistic/comma-dangle': ['warn', 'only-multiline']
+		}
+	},
+	// Ban dynamic require() and import() calls in extensions to ensure tree-shaking works
+	{
+		files: [
+			'extensions/**/*.{ts,tsx}',
+		],
+		ignores: [
+			'extensions/**/*.test.ts',
+			'extensions/copilot/**/*',
+		],
+		rules: {
+			'eslint-js/no-restricted-syntax': [
+				'warn',
+				{
+					'selector': `CallExpression[callee.name='require'][arguments.0.type!='Literal']`,
+					'message': 'Use static imports instead of dynamic require() calls to enable tree-shaking.'
+				},
+				{
+					'selector': `ImportExpression[source.type!='Literal']`,
+					'message': 'Use static imports instead of dynamic import() calls to enable tree-shaking.'
+				},
+			],
 		}
 	},
 	// markdown-language-features
@@ -1432,63 +2683,29 @@ export default tseslint.config(
 		files: [
 			'extensions/markdown-language-features/**/*.ts',
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-		},
-		plugins: {
-			'@typescript-eslint': tseslint.plugin,
-		},
 		rules: {
-			'@typescript-eslint/naming-convention': [
+			'eslint-js/no-restricted-syntax': [
 				'warn',
 				{
-					'selector': 'default',
-					'modifiers': ['private'],
-					'format': null,
-					'leadingUnderscore': 'require'
+					selector: ':matches(PropertyDefinition, TSParameterProperty, MethodDefinition[key.name!="constructor"])[accessibility="private"]',
+					message: 'Use #private instead',
 				},
-				{
-					'selector': 'default',
-					'modifiers': ['public'],
-					'format': null,
-					'leadingUnderscore': 'forbid'
-				}
-			]
+			],
 		}
 	},
 	// Additional extension strictness rules
 	{
 		files: [
-			'extensions/markdown-language-features/**/*.ts',
-			'extensions/media-preview/**/*.ts',
+			'extensions/markdown-language-features/src/**/*.ts',
+			'extensions/markdown-language-features/notebook/**/*.ts',
+			'extensions/markdown-language-features/preview-src/**/*.ts',
+			'extensions/mermaid-markdown-features/preview-src/chat/**/*.ts',
+			'extensions/mermaid-markdown-features/src/**/*.ts',
+			'extensions/pdf-preview/**/*.ts',
 			'extensions/simple-browser/**/*.ts',
 			'extensions/typescript-language-features/**/*.ts',
 		],
-		languageOptions: {
-			parser: tseslint.parser,
-			parserOptions: {
-				project: [
-					// Markdown
-					'extensions/markdown-language-features/tsconfig.json',
-					'extensions/markdown-language-features/notebook/tsconfig.json',
-					'extensions/markdown-language-features/preview-src/tsconfig.json',
-
-					// Media preview
-					'extensions/media-preview/tsconfig.json',
-
-					// Media preview
-					'extensions/simple-browser/tsconfig.json',
-					'extensions/simple-browser/preview-src/tsconfig.json',
-
-					// TypeScript
-					'extensions/typescript-language-features/tsconfig.json',
-					'extensions/typescript-language-features/web/tsconfig.json',
-				],
-			}
-		},
-		plugins: {
-			'@typescript-eslint': tseslint.plugin,
-		},
+		// These rules need type information: oxlint runs them with --type-aware (see typeAwareLintFolders in build/lib/changedFiles.ts).
 		rules: {
 			'@typescript-eslint/prefer-optional-chain': 'warn',
 			'@typescript-eslint/prefer-readonly': 'warn',
@@ -1503,4 +2720,49 @@ export default tseslint.config(
 			'local/code-layering': 'off',
 		}
 	},
-);
+	// Allow querySelector/querySelectorAll in test files - it's acceptable for test assertions
+	{
+		files: [
+			'src/**/test/**/*.ts',
+			'extensions/**/test/**/*.ts',
+		],
+		rules: {
+			'eslint-js/no-restricted-syntax': [
+				'warn',
+				// Keep the Intl helper restriction even in tests
+				{
+					'selector': `NewExpression[callee.object.name='Intl']`,
+					'message': 'Use safeIntl helper instead for safe and lazy use of potentially expensive Intl methods.'
+				},
+				{
+					'selector': 'TSAsExpression[typeAnnotation.type="TSTypeReference"][typeAnnotation.typeName.type="TSQualifiedName"][typeAnnotation.typeName.left.type="Identifier"][typeAnnotation.typeName.left.name="sinon"][typeAnnotation.typeName.right.name="SinonStub"]',
+					'message': `Avoid casting with 'as sinon.SinonStub'. Prefer typed stubs from 'sinon.stub(...)' or capture the stub in a typed variable.`
+				},
+			],
+		}
+	},
+	// Forbid new JavaScript files - use TypeScript instead.
+	// The allowlist of pre-existing JS/CJS/MJS files lives in
+	// `.eslint-allowed-javascript-files`, which is gated by CODEOWNERS.
+	// Do NOT add new entries; convert your file to TypeScript instead.
+	{
+		files: [
+			'**/*.js',
+			'**/*.cjs',
+			'**/*.mjs',
+		],
+		ignores: [
+			...allowedJavaScriptFiles,
+			// Volt's own tools and apps run from source as plain JavaScript modules
+			'apps/**',
+			'build/volt/**',
+			'build/volt-sandbox/**',
+			'extensions/volt-*/**',
+			'scripts/volt-*',
+			'scripts/volt-*/**',
+		],
+		rules: {
+			'local/code-no-new-javascript-files': 'error',
+		},
+	},
+];

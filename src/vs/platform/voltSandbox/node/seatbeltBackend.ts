@@ -10,7 +10,7 @@ import { homedir, tmpdir } from 'os';
 import { promisify } from 'util';
 import { FileAccess } from '../../../base/common/network.js';
 import { dirname, join } from '../../../base/common/path.js';
-import { helperIntegrity, verifyHelperBinary } from '../../voltHelpers/node/helperIntegrity.js';
+import { HelperIntegrity, helperIntegrity } from '../../voltHelpers/node/helperIntegrity.js';
 import { allEnforcement, ISandboxBackendCapabilities, ISandboxLayerState, ISandboxResourceViolation, parseReadyLine, redactSandboxText, SANDBOX_GO, SANDBOX_WRONG_GO, SandboxLayers, SandboxUnavailableError } from '../common/sandboxBackend.js';
 import { denialKindForOperation } from '../common/sandboxDenials.js';
 import { IResolvedSandboxPolicy } from '../common/sandboxResolved.js';
@@ -70,6 +70,8 @@ const TCC_FOLDERS = ['Desktop', 'Documents', 'Downloads', 'Library/Mobile Docume
 export interface ISeatbeltBackendOptions {
 	/** Where `volt-sandbox-helper` is; default: see {@link defaultHelperPath}. Checked like the default before every launch. */
 	readonly helperPath?: string;
+	/** What finds and checks the helper; default: this process's checker (Volt's own `out/`). */
+	readonly integrity?: HelperIntegrity;
 }
 
 /**
@@ -94,8 +96,12 @@ export class SeatbeltBackend implements ISandboxBackend {
 	constructor(private readonly options: ISeatbeltBackendOptions = {}) { }
 
 	private helper(): Promise<string | undefined> {
-		this.helperPath ??= this.options.helperPath ? Promise.resolve(this.options.helperPath) : defaultHelperPath().catch(() => undefined);
+		this.helperPath ??= this.options.helperPath ? Promise.resolve(this.options.helperPath) : defaultHelperPath(this.integrity()).catch(() => undefined);
 		return this.helperPath;
+	}
+
+	private integrity(): HelperIntegrity {
+		return this.options.integrity ?? helperIntegrity();
 	}
 
 	/** Cached per (OS build, sandbox-exec digest, helper digest): an OS update or a new helper re-probes. */
@@ -128,7 +134,7 @@ export class SeatbeltBackend implements ISandboxBackend {
 			return unavailable('The sandbox helper (volt-sandbox-helper) is missing from this build. Developers: node build/volt/sandbox-helper/build.mjs [--install out]');
 		}
 		// Nothing runs the helper before it passed its integrity check.
-		const verified = await verifyHelperBinary(SANDBOX_HELPER_ID, helper);
+		const verified = await this.integrity().verify(SANDBOX_HELPER_ID, helper);
 		if (!verified.ok) {
 			return unavailable(`The sandbox helper failed its integrity check: ${verified.reason}`);
 		}
@@ -136,7 +142,7 @@ export class SeatbeltBackend implements ISandboxBackend {
 		// order) is the answer, as if they had run one after another.
 		const profile = '(version 1)(deny default)(allow process-exec process-fork)(allow file-read* (literal "/") (subpath "/usr") (subpath "/System") (subpath "/bin"))(allow file-read-metadata)';
 		const [spi, started, escaped, trial, version] = await Promise.all([
-			execFileAsync(helper, ['probe'], { timeout: 10_000 }).then(r => r.stdout.trim(), err => String((err as { stdout?: string }).stdout ?? (err as Error).message).trim()),
+			execFileAsync(helper, ['probe'], { timeout: 10_000 }).then(r => r.stdout.trim(), err => String((err as { stdout?: string }).stdout || (err as Error).message).trim()),
 			// A real trial: a deny-default profile must start a process and keep it from writing.
 			execFileAsync(SANDBOX_EXEC_PATH, ['-p', profile, '/usr/bin/true'], { timeout: 10_000 }).then(() => undefined, (err: Error) => err.message),
 			execFileAsync(SANDBOX_EXEC_PATH, ['-p', profile, '/usr/bin/touch', '/private/tmp/.volt-sandbox-probe'], { timeout: 10_000 }).then(() => true, () => false),
@@ -220,7 +226,7 @@ export class SeatbeltBackend implements ISandboxBackend {
 			throw new SandboxUnavailableError('The sandbox helper is missing', 'unavailable');
 		}
 		// Immediately before every launch: the binary that disclaims and attests is the one we built.
-		const verified = await verifyHelperBinary(SANDBOX_HELPER_ID, helper);
+		const verified = await this.integrity().verify(SANDBOX_HELPER_ID, helper);
 		if (!verified.ok) {
 			throw new SandboxUnavailableError(`The sandbox helper failed its integrity check: ${verified.reason}`, 'unavailable');
 		}
@@ -609,8 +615,7 @@ function seenKey(line: string): string {
  * --install out` in a checkout), else, running from sources (VSCODE_DEV), the one build.mjs made
  * in `.build/volt-helpers`, pinned for the rest of the session (unsigned helpers developer mode).
  */
-async function defaultHelperPath(): Promise<string | undefined> {
-	const integrity = helperIntegrity();
+async function defaultHelperPath(integrity: HelperIntegrity): Promise<string | undefined> {
 	const bundled = await integrity.bundledPath(SANDBOX_HELPER_ID);
 	if (bundled || !integrity.developerMode) {
 		return bundled;

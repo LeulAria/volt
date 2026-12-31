@@ -16,8 +16,9 @@ import { parse } from '../../../base/common/marshalling.js';
 import { Mimes } from '../../../base/common/mime.js';
 import { cloneAndChange } from '../../../base/common/objects.js';
 import { IPrefixTreeNode, WellDefinedPrefixTree } from '../../../base/common/prefixTree.js';
+import { ThemeIcon } from '../../../base/common/themables.js';
 import { isDefined, isEmptyObject, isNumber, isString, isUndefinedOrNull } from '../../../base/common/types.js';
-import { URI, UriComponents } from '../../../base/common/uri.js';
+import { URI, UriComponents, isUriComponents } from '../../../base/common/uri.js';
 import { IURITransformer } from '../../../base/common/uriIpc.js';
 import { generateUuid } from '../../../base/common/uuid.js';
 import { RenderLineNumbersType } from '../../../editor/common/config/editorOptions.js';
@@ -33,11 +34,13 @@ import { ITextEditorOptions } from '../../../platform/editor/common/editor.js';
 import { IExtensionDescription } from '../../../platform/extensions/common/extensions.js';
 import { IMarkerData, IRelatedInformation, MarkerSeverity, MarkerTag } from '../../../platform/markers/common/markers.js';
 import { ProgressLocation as MainProgressLocation } from '../../../platform/progress/common/progress.js';
+import { WorkbenchMode as InternalWorkbenchMode } from '../../../platform/workspace/common/workspace.js';
 import { DEFAULT_EDITOR_ASSOCIATION, SaveReason } from '../../common/editor.js';
 import { IViewBadge } from '../../common/views.js';
 import { DebugTreeItemCollapsibleState, IDebugVisualizationTreeItem } from '../../contrib/debug/common/debug.js';
 import * as notebooks from '../../contrib/notebook/common/notebookCommon.js';
 import { ICellRange } from '../../contrib/notebook/common/notebookRange.js';
+import { InputValidationType } from '../../contrib/scm/common/scm.js';
 import * as search from '../../contrib/search/common/search.js';
 import { TestId } from '../../contrib/testing/common/testId.js';
 import { CoverageDetails, DetailType, ICoverageCount, IFileCoverage, ISerializedTestResults, ITestErrorMessage, ITestItem, ITestRunProfileReference, ITestTag, TestMessageType, TestResultItem, TestRunProfileBitset, denamespaceTestTag, namespaceTestTag } from '../../contrib/testing/common/testTypes.js';
@@ -350,7 +353,7 @@ export namespace MarkdownString {
 			const { language, value } = markup;
 			res = { value: '```' + language + '\n' + value + '\n```\n' };
 		} else if (types.MarkdownString.isMarkdownString(markup)) {
-			res = { value: markup.value, isTrusted: markup.isTrusted, supportThemeIcons: markup.supportThemeIcons, supportHtml: markup.supportHtml, baseUri: markup.baseUri };
+			res = { value: markup.value, isTrusted: markup.isTrusted, supportThemeIcons: markup.supportThemeIcons, supportHtml: markup.supportHtml, supportAlertSyntax: markup.supportAlertSyntax, baseUri: markup.baseUri };
 		} else if (typeof markup === 'string') {
 			res = { value: markup };
 		} else {
@@ -421,6 +424,7 @@ export namespace MarkdownString {
 		const result = new types.MarkdownString(value.value, value.supportThemeIcons);
 		result.isTrusted = value.isTrusted;
 		result.supportHtml = value.supportHtml;
+		result.supportAlertSyntax = value.supportAlertSyntax;
 		result.baseUri = value.baseUri ? URI.from(value.baseUri) : undefined;
 		return result;
 	}
@@ -441,6 +445,7 @@ export function fromRangeOrRangeWithMessage(ranges: vscode.Range[] | vscode.Deco
 				hoverMessage: Array.isArray(r.hoverMessage)
 					? MarkdownString.fromMany(r.hoverMessage)
 					: (r.hoverMessage ? MarkdownString.from(r.hoverMessage) : undefined),
+				// eslint-disable-next-line local/code-no-any-casts
 				renderOptions: <any> /* URI vs Uri */r.renderOptions
 			};
 		});
@@ -697,6 +702,7 @@ export namespace WorkspaceEdit {
 				let editOrSnippetTest: types.TextEdit | types.SnippetTextEdit;
 				if (isSnippet) {
 					editOrSnippetTest = types.SnippetTextEdit.replace(range, new types.SnippetString(text));
+					editOrSnippetTest.keepWhitespace = item.textEdit.keepWhitespace;
 				} else {
 					editOrSnippetTest = types.TextEdit.replace(range, text);
 				}
@@ -833,9 +839,115 @@ export namespace DocumentSymbol {
 			result.tags = info.tags.map(SymbolTag.to);
 		}
 		if (info.children) {
+			// eslint-disable-next-line local/code-no-any-casts
 			result.children = info.children.map(to) as any;
 		}
 		return result;
+	}
+}
+
+export namespace StructuralDiffContext {
+	export function to(context: languages.StructuralDiffContext): vscode.StructuralDiffContext {
+		return {
+			changes: context.changes.map(change => ({
+				originalRange: Range.to(change.originalRange),
+				modifiedRange: Range.to(change.modifiedRange),
+			})),
+		};
+	}
+}
+
+export namespace StructuralDiff {
+	/**
+	 * Converts the result of a provider. The main thread validates the result, so values are passed on unchanged or
+	 * checked before they are converted, because a conversion must not turn an invalid value into a valid one.
+	 */
+	export function from(diff: vscode.StructuralDiff): languages.StructuralDiff {
+		return {
+			root: nodeFrom(diff.root),
+			isIncomplete: diff.isIncomplete,
+		};
+	}
+
+	function nodeFrom(node: vscode.StructuralDiffNode): languages.StructuralDiffNode {
+		return {
+			id: node.id,
+			originalItem: node.originalItem && itemFrom(node, 'original', node.originalItem),
+			modifiedItem: node.modifiedItem && itemFrom(node, 'modified', node.modifiedItem),
+			originalChanges: node.originalChanges.map(coverage => coverageFrom(node, 'original', coverage)),
+			modifiedChanges: node.modifiedChanges.map(coverage => coverageFrom(node, 'modified', coverage)),
+			// Only a missing list means no children, so that null does not become a valid value.
+			children: node.children === undefined ? [] : node.children.map(nodeFrom),
+		};
+	}
+
+	function itemFrom(node: vscode.StructuralDiffNode, side: 'original' | 'modified', item: vscode.StructuralDiffItem): languages.StructuralDiffItem {
+		// SymbolKind.from turns unknown kinds and numeric strings, such as '0', into valid kinds.
+		if (typeof item.kind !== 'number' || typeof types.SymbolKind[item.kind] !== 'string') {
+			throw new Error(`Invalid structural diff: node '${node.id}' has an invalid ${side} item kind`);
+		}
+		return {
+			name: item.name,
+			detail: item.detail,
+			kind: SymbolKind.from(item.kind),
+			range: rangeFrom(node, `${side} item range`, item.range),
+			selectionRange: item.selectionRange && rangeFrom(node, `${side} selection range`, item.selectionRange),
+		};
+	}
+
+	function coverageFrom(node: vscode.StructuralDiffNode, side: 'original' | 'modified', coverage: vscode.StructuralDiffCoverage): languages.StructuralDiffCoverage {
+		return {
+			textChangeIndex: coverage.textChangeIndex,
+			range: rangeFrom(node, `${side} change range`, coverage.range),
+			classification: coverage.classification,
+			tags: Array.isArray(coverage.tags) ? coverage.tags.slice() : coverage.tags,
+		};
+	}
+
+	function rangeFrom(node: vscode.StructuralDiffNode, description: string, range: vscode.Range): editorRange.IRange {
+		// Range.from turns lines and characters that are not numbers, such as null, into numbers.
+		if (!types.Range.isRange(range)) {
+			throw new Error(`Invalid structural diff: node '${node.id}' has an invalid ${description}`);
+		}
+		return Range.from(range);
+	}
+
+	export function to(result: languages.StructuralDiffResult): vscode.StructuralDiffResult {
+		return {
+			root: nodeTo(result.root),
+			isIncomplete: result.isIncomplete,
+			context: StructuralDiffContext.to(result.context),
+		};
+	}
+
+	function nodeTo(node: languages.StructuralDiffNode): vscode.StructuralDiffNode {
+		return {
+			id: node.id,
+			originalItem: node.originalItem && itemTo(node.originalItem),
+			modifiedItem: node.modifiedItem && itemTo(node.modifiedItem),
+			originalChanges: node.originalChanges.map(coverageTo),
+			modifiedChanges: node.modifiedChanges.map(coverageTo),
+			children: node.children.map(nodeTo),
+		};
+	}
+
+	function itemTo(item: languages.StructuralDiffItem): vscode.StructuralDiffItem {
+		return {
+			name: item.name,
+			detail: item.detail,
+			kind: SymbolKind.to(item.kind),
+			range: Range.to(item.range),
+			selectionRange: item.selectionRange && Range.to(item.selectionRange),
+		};
+	}
+
+	function coverageTo(coverage: languages.StructuralDiffCoverage): vscode.StructuralDiffCoverage {
+		return {
+			textChangeIndex: coverage.textChangeIndex,
+			range: Range.to(coverage.range),
+			classification: coverage.classification,
+			tags: coverage.tags?.slice(),
+		};
 	}
 }
 
@@ -1400,6 +1512,18 @@ export namespace TextDocumentSaveReason {
 			case SaveReason.FOCUS_CHANGE:
 			case SaveReason.WINDOW_CHANGE:
 				return types.TextDocumentSaveReason.FocusOut;
+		}
+	}
+}
+
+export namespace WorkbenchMode {
+	export function to(mode: InternalWorkbenchMode): vscode.WorkbenchMode {
+		switch (mode) {
+			case InternalWorkbenchMode.Agents:
+				return types.WorkbenchMode.Agents;
+			case InternalWorkbenchMode.Editor:
+			default:
+				return types.WorkbenchMode.Editor;
 		}
 	}
 }
@@ -2283,18 +2407,18 @@ export namespace TerminalCompletionList {
 		}
 		return {
 			items: completions.items.map(i => TerminalCompletionItemDto.from(i)),
-			resourceRequestConfig: completions.resourceRequestConfig ? TerminalResourceRequestConfig.from(completions.resourceRequestConfig, pathSeparator) : undefined,
+			resourceOptions: completions.resourceOptions ? TerminalCompletionResourceOptions.from(completions.resourceOptions, pathSeparator) : undefined,
 		};
 	}
 }
 
-export namespace TerminalResourceRequestConfig {
-	export function from(resourceRequestConfig: vscode.TerminalResourceRequestConfig, pathSeparator: string): extHostProtocol.TerminalResourceRequestConfigDto {
+export namespace TerminalCompletionResourceOptions {
+	export function from(resourceOptions: vscode.TerminalCompletionResourceOptions, pathSeparator: string): extHostProtocol.TerminalCompletionResourceOptionsDto {
 		return {
-			...resourceRequestConfig,
+			...resourceOptions,
 			pathSeparator,
-			cwd: resourceRequestConfig.cwd,
-			globPattern: GlobPattern.from(resourceRequestConfig.globPattern) ?? undefined
+			cwd: resourceOptions.cwd,
+			globPattern: GlobPattern.from(resourceOptions.globPattern) ?? undefined
 		};
 	}
 }
@@ -2343,18 +2467,18 @@ export namespace InlineCompletionEndOfLifeReason {
 	}
 }
 
-export namespace InlineCompletionDisplayLocationKind {
-	export function from(value: vscode.InlineCompletionDisplayLocationKind): types.InlineCompletionDisplayLocationKind {
+export namespace InlineCompletionHintStyle {
+	export function from(value: vscode.InlineCompletionDisplayLocationKind): languages.InlineCompletionHintStyle {
 		if (value === types.InlineCompletionDisplayLocationKind.Label) {
-			return types.InlineCompletionDisplayLocationKind.Label;
+			return languages.InlineCompletionHintStyle.Label;
 		} else {
-			return types.InlineCompletionDisplayLocationKind.Code;
+			return languages.InlineCompletionHintStyle.Code;
 		}
 	}
 
-	export function to(kind: languages.InlineCompletionDisplayLocationKind): types.InlineCompletionDisplayLocationKind {
+	export function to(kind: languages.InlineCompletionHintStyle): types.InlineCompletionDisplayLocationKind {
 		switch (kind) {
-			case languages.InlineCompletionDisplayLocationKind.Label:
+			case languages.InlineCompletionHintStyle.Label:
 				return types.InlineCompletionDisplayLocationKind.Label;
 			default:
 				return types.InlineCompletionDisplayLocationKind.Code;
@@ -2378,5 +2502,70 @@ export namespace DebugTreeItem {
 export namespace IconPath {
 	export function fromThemeIcon(iconPath: vscode.ThemeIcon): languages.IconPath {
 		return iconPath;
+	}
+
+	/**
+	 * Converts a {@link vscode.IconPath} to an {@link extHostProtocol.IconPathDto}.
+	 * @note This function will tolerate strings specified instead of URIs in IconPath for historical reasons.
+	 * Such strings are treated as file paths and converted using {@link URI.file} function, not {@link URI.from}.
+	 * See https://github.com/microsoft/vscode/issues/110432#issuecomment-726144556 for context.
+	 */
+	export function from(value: undefined): undefined;
+	export function from(value: vscode.IconPath): extHostProtocol.IconPathDto;
+	export function from(value: vscode.IconPath | undefined): extHostProtocol.IconPathDto | undefined;
+	export function from(value: vscode.IconPath | undefined): extHostProtocol.IconPathDto | undefined {
+		if (!value) {
+			return undefined;
+		} else if (ThemeIcon.isThemeIcon(value)) {
+			return value;
+		} else if (URI.isUri(value)) {
+			return value;
+		} else if (typeof value === 'string') {
+			return URI.file(value);
+		} else if (typeof value === 'object' && value !== null && 'dark' in value) {
+			const dark = typeof value.dark === 'string' ? URI.file(value.dark) : value.dark;
+			const light = typeof value.light === 'string' ? URI.file(value.light) : value.light;
+			return !dark ? undefined : { dark, light: light ?? dark };
+		} else {
+			return undefined;
+		}
+	}
+
+	/**
+	 * Converts a {@link extHostProtocol.IconPathDto} to a {@link vscode.IconPath}.
+	 * @note This is a strict conversion and we assume types are correct in this case.
+	 */
+	export function to(value: undefined): undefined;
+	export function to(value: extHostProtocol.IconPathDto): vscode.IconPath;
+	export function to(value: extHostProtocol.IconPathDto | undefined): vscode.IconPath | undefined;
+	export function to(value: extHostProtocol.IconPathDto | undefined): vscode.IconPath | undefined {
+		if (!value) {
+			return undefined;
+		} else if (ThemeIcon.isThemeIcon(value)) {
+			return value;
+		} else if (isUriComponents(value)) {
+			return URI.revive(value);
+		} else {
+			const icon = value as { light: UriComponents; dark: UriComponents };
+			return {
+				light: URI.revive(icon.light),
+				dark: URI.revive(icon.dark)
+			};
+		}
+	}
+}
+
+export namespace SourceControlInputBoxValidationType {
+	export function from(type: number): InputValidationType {
+		switch (type) {
+			case types.SourceControlInputBoxValidationType.Error:
+				return InputValidationType.Error;
+			case types.SourceControlInputBoxValidationType.Warning:
+				return InputValidationType.Warning;
+			case types.SourceControlInputBoxValidationType.Information:
+				return InputValidationType.Information;
+			default:
+				throw new Error('Unknown SourceControlInputBoxValidationType');
+		}
 	}
 }

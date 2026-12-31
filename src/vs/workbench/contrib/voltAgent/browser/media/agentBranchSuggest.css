@@ -151,7 +151,7 @@
 	animation: volt-branch-suggest-sweep 1.4s linear infinite;
 }
 
-.monaco-workbench.reduce-motion .volt-branch-suggest-row.skeleton .volt-branch-suggest-name {
+.monaco-workbench.monaco-reduce-motion .volt-branch-suggest-row.skeleton .volt-branch-suggest-name {
 	animation: none;
 }
 

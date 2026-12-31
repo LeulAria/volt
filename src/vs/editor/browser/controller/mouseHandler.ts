@@ -21,14 +21,21 @@ import { ViewEventHandler } from '../../common/viewEventHandler.js';
 import { EditorOption } from '../../common/config/editorOptions.js';
 import { NavigationCommandRevealType } from '../coreCommands.js';
 import { MouseWheelClassifier } from '../../../base/browser/ui/scrollbar/scrollableElement.js';
-import type { ViewLinesGpu } from '../viewParts/viewLinesGpu/viewLinesGpu.js';
 import { TopBottomDragScrolling, LeftRightDragScrolling } from './dragScrolling.js';
+import { TextDirection } from '../../common/model.js';
+import { MOUSE_CURSOR_TEXT_CSS_CLASS_NAME } from '../../../base/browser/ui/mouseCursor/mouseCursor.js';
+
+export interface IViewLineHitTestProvider {
+	getLineWidth(lineNumber: number): number | undefined;
+	getPositionAtCoordinate(lineNumber: number, mouseContentHorizontalOffset: number): Position | undefined;
+}
 
 export interface IPointerHandlerHelper {
 	viewDomNode: HTMLElement;
+	marginDomNode: HTMLElement;
 	linesContentDomNode: HTMLElement;
 	viewLinesDomNode: HTMLElement;
-	viewLinesGpu: ViewLinesGpu | undefined;
+	viewLineHitTestProvider: IViewLineHitTestProvider | undefined;
 
 	focusTextArea(): void;
 	dispatchTextAreaEvent(event: CustomEvent): void;
@@ -241,13 +248,14 @@ export class MouseHandler extends ViewEventHandler {
 	}
 
 	protected _createMouseTarget(e: EditorMouseEvent, testEventTarget: boolean): IMouseTarget {
-		let target = e.target;
+		let target: HTMLElement | null = e.target;
 		if (!this.viewHelper.viewDomNode.contains(target)) {
 			const shadowRoot = dom.getShadowRoot(this.viewHelper.viewDomNode);
 			if (shadowRoot) {
-				target = (<any>shadowRoot).elementsFromPoint(e.posx, e.posy).find(
+				const potentialTarget = shadowRoot.elementsFromPoint(e.posx, e.posy).find(
 					(el: Element) => this.viewHelper.viewDomNode.contains(el)
-				);
+				) ?? null;
+				target = potentialTarget as HTMLElement;
 			}
 		}
 		return this.mouseTargetFactory.createMouseTarget(this.viewHelper.getLastRenderData(), e.editorPos, e.pos, e.relativePos, testEventTarget ? target : null);
@@ -280,9 +288,14 @@ export class MouseHandler extends ViewEventHandler {
 			return;
 		}
 
+		const target = this._createMouseTarget(e, true);
+		// Show the text cursor where a click in the margin places the cursor (see `MouseTargetFactory._hitTestMargin`)
+		const options = this._context.configuration.options;
+		const isContentInMargin = target.type === MouseTargetType.CONTENT_EMPTY && e.relativePos.x < options.get(EditorOption.layoutInfo).contentLeft;
+		this.viewHelper.marginDomNode.classList.toggle(MOUSE_CURSOR_TEXT_CSS_CLASS_NAME, isContentInMargin && options.get(EditorOption.mouseStyle) === 'text');
 		this.viewController.emitMouseMove({
 			event: e,
-			target: this._createMouseTarget(e, true)
+			target
 		});
 	}
 
@@ -291,6 +304,7 @@ export class MouseHandler extends ViewEventHandler {
 			this._mouseLeaveMonitor.dispose();
 			this._mouseLeaveMonitor = null;
 		}
+		this.viewHelper.marginDomNode.classList.remove(MOUSE_CURSOR_TEXT_CSS_CLASS_NAME);
 		this.lastMouseLeaveTime = (new Date()).getTime();
 		this.viewController.emitMouseLeave({
 			event: e,
@@ -339,7 +353,7 @@ export class MouseHandler extends ViewEventHandler {
 				this._mouseDownOperation.start(t.type, e, pointerId);
 				e.preventDefault();
 			}
-		} else if (targetIsWidget && this.viewHelper.shouldSuppressMouseDownOnWidget(<string>t.detail)) {
+		} else if (targetIsWidget && this.viewHelper.shouldSuppressMouseDownOnWidget(t.detail)) {
 			focus();
 			e.preventDefault();
 		}
@@ -399,10 +413,6 @@ class MouseDownOperation extends Disposable {
 		this._currentSelection = new Selection(1, 1, 1, 1);
 		this._isActive = false;
 		this._lastMouseEvent = null;
-	}
-
-	public override dispose(): void {
-		super.dispose();
 	}
 
 	public isActive(): boolean {
@@ -575,7 +585,8 @@ class MouseDownOperation extends Disposable {
 		const xLeftBoundary = layoutInfo.contentLeft;
 		if (e.relativePos.x <= xLeftBoundary) {
 			const outsideDistance = xLeftBoundary - e.relativePos.x;
-			return MouseTarget.createOutsideEditor(mouseColumn, new Position(possibleLineNumber, 1), 'left', outsideDistance);
+			const isRtl = model.getTextDirection(possibleLineNumber) === TextDirection.RTL;
+			return MouseTarget.createOutsideEditor(mouseColumn, new Position(possibleLineNumber, isRtl ? model.getLineMaxColumn(possibleLineNumber) : 1), 'left', outsideDistance);
 		}
 
 		const contentRight = (
@@ -586,7 +597,8 @@ class MouseDownOperation extends Disposable {
 		const xRightBoundary = contentRight;
 		if (e.relativePos.x >= xRightBoundary) {
 			const outsideDistance = e.relativePos.x - xRightBoundary;
-			return MouseTarget.createOutsideEditor(mouseColumn, new Position(possibleLineNumber, model.getLineMaxColumn(possibleLineNumber)), 'right', outsideDistance);
+			const isRtl = model.getTextDirection(possibleLineNumber) === TextDirection.RTL;
+			return MouseTarget.createOutsideEditor(mouseColumn, new Position(possibleLineNumber, isRtl ? 1 : model.getLineMaxColumn(possibleLineNumber)), 'right', outsideDistance);
 		}
 
 		return null;

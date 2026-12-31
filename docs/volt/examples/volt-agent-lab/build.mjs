@@ -22,7 +22,7 @@ const fixture = process.argv.includes('--fixture');
 const pack = !process.argv.includes('--no-pack');
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 
-const tsc = [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), join(root, '..', '..', '..', '..', 'node_modules', 'typescript', 'bin', 'tsc')].find(existsSync);
+const tsc = [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), join(root, '..', '..', '..', '..', 'node_modules', 'typescript', 'bin', 'tsc6')].find(existsSync);
 if (!tsc) {
 	throw new Error('TypeScript is not installed: run npm install here or in the Volt repository.');
 }

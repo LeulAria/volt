@@ -33,6 +33,7 @@ import {
 	IAgentHistoryIndex,
 	IAgentHistoryListOptions,
 	IAgentHistoryService,
+	IAgentImportedChat,
 	IAgentSessionAppendAssistant,
 	IAgentSessionDraft,
 	IAgentSessionHandle,
@@ -57,6 +58,7 @@ import {
 	derivePreview,
 	deriveTitle,
 	encodeRecord,
+	encodeRecords,
 	foldTranscript,
 	isMarkupOnlyTitle,
 	metaAfterEntry,
@@ -839,6 +841,41 @@ export class AgentHistoryService extends Disposable implements IAgentHistoryServ
 		this._onDidChange.fire();
 	}
 
+	async importChats(chats: readonly IAgentImportedChat[]): Promise<readonly string[]> {
+		await this.whenReady;
+		await this.ensureDirectories();
+		const added: string[] = [];
+		for (const { records, lifecycle } of chats) {
+			const header = records[0];
+			const id = header?.type === 'header' ? safeSessionId(header.id) : undefined;
+			if (!id || id !== (header as IAgentSessionHeader).id || this.sessions.has(id) || this.onDisk.has(id) || this.handles.has(id)) {
+				continue;
+			}
+			try {
+				await this.fileService.writeFile(this.logFileFor(id), VSBuffer.fromString(encodeRecords(records)), ATOMIC);
+			} catch (err) {
+				this.logService.warn(`[agent history] failed to import ${id}`, err);
+				continue;
+			}
+			// Imported again after it was deleted here: it is a chat like any other from now on.
+			this.deletedHere.delete(id);
+			this.onDisk.add(id);
+			await this.rebuildMeta(id);
+			const meta = this.sessions.get(id);
+			if (meta) {
+				this.sessions.set(id, { ...meta, ...lifecycle, importNew: true });
+			}
+			this.changedHere.add(id);
+			added.push(id);
+		}
+		if (added.length) {
+			this.scheduleSnoozeWake();
+			this.scheduleIndexWrite();
+			this._onDidChange.fire();
+		}
+		return added;
+	}
+
 	private async readIndexFile(): Promise<IAgentHistoryIndex | undefined> {
 		try {
 			const content = await this.fileService.readFile(this.indexFile);
@@ -1305,7 +1342,9 @@ export class AgentHistoryService extends Disposable implements IAgentHistoryServ
 
 	async clearWoke(id: string): Promise<void> {
 		const meta = this.sessions.get(id);
-		if (meta?.wokeAt !== undefined) {
+		if (meta?.importNew) {
+			this.updateMeta({ ...meta, importNew: undefined });
+		} else if (meta?.wokeAt !== undefined) {
 			// The row stays where waking put it: the chat you just opened does not jump down the list.
 			this.updateMeta({ ...meta, wokeAt: undefined, updatedAt: Math.max(meta.updatedAt, meta.wokeAt) });
 		}

@@ -537,13 +537,14 @@ function Lightbox({
         <div
           className={cn(
             CARD,
-            "flex max-h-[calc(100dvh-24px)] flex-col gap-[5px] overflow-y-auto overscroll-contain lg:flex-row",
+            // one size for every slide: the frame, not the picture or the text, sets it
+            "flex h-[min(760px,calc(100dvh-24px))] flex-col gap-[5px] overflow-y-auto overscroll-contain lg:h-[min(680px,calc(100dvh-48px))] lg:flex-row",
           )}
         >
           <div
             className={cn(
               PANEL,
-              "flex min-w-0 flex-1 items-center justify-center p-3 md:p-5",
+              "flex aspect-[16/10] min-h-0 min-w-0 shrink-0 items-center justify-center p-3 md:p-5 lg:aspect-auto lg:h-full lg:flex-1",
             )}
           >
             <img
@@ -555,14 +556,14 @@ function Lightbox({
               height={card.shot.height}
               decoding="async"
               draggable={false}
-              className="showcase-dialog-shot h-auto max-h-[52dvh] w-auto max-w-full rounded-[14px] object-contain ring-1 ring-white/[0.07] lg:max-h-[calc(100dvh-76px)]"
+              className="showcase-dialog-shot h-auto max-h-full w-auto max-w-full rounded-[14px] object-contain ring-1 ring-white/[0.07]"
             />
           </div>
 
           <div
             className={cn(
               PANEL,
-              "flex shrink-0 flex-col p-6 md:p-7 lg:w-[340px]",
+              "flex min-h-0 flex-1 flex-col p-6 md:p-7 lg:w-[340px] lg:flex-none",
             )}
           >
             <div className="flex items-center justify-between gap-3">
@@ -614,7 +615,7 @@ function Lightbox({
               />
             </a>
 
-            <div className="mt-8 flex items-center justify-between gap-3 lg:mt-auto lg:pt-8">
+            <div className="mt-auto flex items-center justify-between gap-3 pt-8">
               <p className="text-[13px] text-[#6f7170] tabular-nums">
                 {(index ?? 0) + 1} / {CARDS.length}
               </p>

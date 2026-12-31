@@ -158,5 +158,5 @@ export async function handOffWhenReady(started: { readonly host: ISandboxedHost;
 function defaultAppRoots(bootstrapFork: string): string[] {
 	const out = dirname(bootstrapFork);
 	const app = dirname(out);
-	return [out, join(app, 'node_modules'), join(app, 'product.json'), join(app, 'package.json')];
+	return [out, join(app, 'node_modules'), join(app, 'node_modules.asar'), join(app, 'node_modules.asar.unpacked'), join(app, 'product.json'), join(app, 'package.json')];
 }

@@ -7,12 +7,15 @@
   "enabledApiProposals": [
     "activeComment",
     "authSession",
+    "environmentPower",
     "contribStatusBarItems",
     "contribViewsRemote",
     "customEditorMove",
     "diffCommand",
     "documentFiltersExclusive",
+    "documentSyntaxHighlighting",
     "editorInsets",
+    "envIsConnectionMetered",
     "extensionRuntime",
     "extensionsAny",
     "externalUriOpener",
@@ -39,14 +42,15 @@
     "terminalDimensions",
     "testObserver",
     "textSearchProvider",
-    "timeline",
     "tokenInformation",
     "treeViewActiveItem",
     "treeViewReveal",
     "tunnels",
     "workspaceTrust",
     "inlineCompletionsAdditions",
-    "devDeviceId"
+    "devDeviceId",
+    "linkPresentation",
+    "workbenchMode"
   ],
   "private": true,
   "activationEvents": [],
@@ -93,6 +97,11 @@
         {
           "id": "test.treeId",
           "name": "test-tree",
+          "when": "never"
+        },
+        {
+          "id": "test.treeSwitchUpdate",
+          "name": "test-tree-switch-update",
           "when": "never"
         }
       ]
@@ -218,13 +227,14 @@
   },
   "scripts": {
     "compile": "node ./node_modules/vscode/bin/compile -watch -p ./",
-    "vscode:prepublish": "node ../../node_modules/gulp/bin/gulp.js --gulpfile ../../build/gulpfile.extensions.js compile-extension:vscode-api-tests ./tsconfig.json"
+    "vscode:prepublish": "node ../../node_modules/gulp/bin/gulp.js --gulpfile ../../build/gulpfile.extensions.mjs compile-extension:vscode-api-tests ./tsconfig.json"
   },
   "devDependencies": {
-    "@types/mocha": "^9.1.1",
-    "@types/node": "22.x",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "24.x",
     "@types/node-forge": "^1.3.11",
-    "node-forge": "^1.3.1",
+    "mocha": "^10.8.2",
+    "node-forge": "^1.4.0",
     "straightforward": "^4.2.2"
   },
   "repository": {

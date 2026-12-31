@@ -4,8 +4,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 /*
- * An issue's properties: a key column and a value column, 12px, as the ticket page drew them
- * read-only. Every row is 24px for one line of value, whether the value is text, a button or the
+ * An issue's properties: a key column and a value column, 12px.
+ * Every row is 24px for one line of value, whether the value is text, a button or the
  * date field, so nothing moves when a value becomes editable or is being edited.
  */
 .volt-issue-fields {
@@ -269,4 +269,43 @@
 .volt-issue-comment-foot .monaco-button.volt-issue-comment-post {
 	flex: none;
 	width: auto;
+}
+
+/*
+ * A person: their picture, or their initials on their own colour. Global, not under
+ * .volt-issue-fields, because the assignee picker draws it in a context view.
+ */
+.volt-issue-person {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	overflow: hidden;
+	border-radius: 50%;
+	font-size: 7.5px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: 0.2px;
+	color: #fff;
+	background: hsl(var(--volt-avatar-hue, 250) 38% 46%);
+	user-select: none;
+}
+
+.volt-issue-person img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.volt-issue-field-person {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+
+.volt-issue-field-person + .volt-issue-field-person {
+	margin-left: 6px;
 }

@@ -13,7 +13,7 @@ import { derived, transaction } from '../../../../../base/common/observable.js';
 import { isDefined } from '../../../../../base/common/types.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { RefCounted } from '../../../../../editor/browser/widget/diffEditor/utils.js';
-import { IDocumentDiffItem, IMultiDiffEditorModel } from '../../../../../editor/browser/widget/multiDiffEditor/model.js';
+import { DiffItemSource, IDocumentDiffItem, IMultiDiffEditorModel } from '../../../../../editor/browser/widget/multiDiffEditor/model.js';
 import { MultiDiffEditorViewModel } from '../../../../../editor/browser/widget/multiDiffEditor/multiDiffEditorViewModel.js';
 import { MultiDiffEditorWidget } from '../../../../../editor/browser/widget/multiDiffEditor/multiDiffEditorWidget.js';
 import { IResourceLabel, IWorkbenchUIElementFactory } from '../../../../../editor/browser/widget/multiDiffEditor/workbenchUIElementFactory.js';
@@ -124,7 +124,7 @@ export class AgentPullRequestCodeDiff extends Disposable {
 			diffEditorOptions: derived(this, reader => ({ ...look.diffEditorOptions.read(reader), lineDecorationsWidth: CODE_GUTTER_GAP })),
 			createResourceLabel: element => this.createLabel(element),
 		};
-		this.widget = this._register(instantiationService.createInstance(MultiDiffEditorWidget, this.element, labels));
+		this.widget = this._register(instantiationService.createInstance(MultiDiffEditorWidget, this.element, labels, { variant: 'noCardsNonCompact' }));
 	}
 
 	get isLoading(): boolean {
@@ -410,8 +410,8 @@ export class AgentPullRequestCodeDiff extends Disposable {
 				this.modifiedModels.set(file.path, modified);
 			}
 			const item: IDocumentDiffItem = {
-				original,
-				modified,
+				original: original && new DiffItemSource(original.uri, original),
+				modified: modified && new DiffItemSource(modified.uri, modified),
 				renderHeaderExtras: container => this.renderHeaderExtras(container, file),
 			};
 			documents[index] = RefCounted.createOfNonDisposable(item, toDisposable(() => { /* the models live in loadStore */ }), this);

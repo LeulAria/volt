@@ -11,8 +11,8 @@ import {
 } from '../../common/voltTrackers.js';
 import { defined, ITrackerAdapter, ITrackerSession, Json, list, record, text, time } from './trackerAdapter.js';
 
-const LIST_FIELDS = ['summary', 'status', 'assignee', 'priority', 'labels', 'issuetype', 'parent', 'duedate', 'created', 'updated', 'project'];
-const DETAIL_FIELDS = [...LIST_FIELDS, 'description', 'reporter', 'comment', 'subtasks'];
+const LIST_FIELDS = ['summary', 'status', 'assignee', 'reporter', 'priority', 'labels', 'issuetype', 'parent', 'duedate', 'created', 'updated', 'project', 'components', 'fixVersions'];
+const DETAIL_FIELDS = [...LIST_FIELDS, 'description', 'comment', 'subtasks'];
 
 /** Sprints and (on Data Center) the epic link are custom fields whose ids differ per site. */
 const SPRINT_FIELD_TYPE = 'com.pyxis.greenhopper.jira:gh-sprint';
@@ -39,6 +39,12 @@ function statusCategory(value: unknown): VoltTicketState {
 function status(value: unknown, id?: string): IVoltTrackerStatus {
 	const item = record(value);
 	return { id: id ?? text(item.id), name: text(item.name) || 'Open', category: statusCategory(item) };
+}
+
+/** The names of a list of named things (components, versions), or undefined when it has none. */
+function names(value: unknown): string[] | undefined {
+	const found = list(value).map(item => text(record(item).name)).filter(Boolean);
+	return found.length ? found : undefined;
 }
 
 function user(value: unknown): IVoltTrackerUser | undefined {
@@ -454,6 +460,11 @@ export class JiraTracker implements ITrackerAdapter {
 			labelItems: base.labels.map(name => ({ id: name, name })),
 			groupings,
 			...defined({
+				creator: user(fields.reporter),
+				components: names(fields.components),
+				fixVersions: names(fields.fixVersions),
+			}),
+			...defined({
 				priority: text(priority.id) ? { id: text(priority.id), name: text(priority.name) } : undefined,
 				container: text(project.key) ? { id: text(project.key), name: text(project.name) || text(project.key), key: text(project.key) } : undefined,
 				parent: parentKey && !parentIsEpic ? { label: parentKey, title: text(parentFields.summary), ref: this.ref(session, parentKey) } : undefined,
@@ -624,15 +635,29 @@ export class JiraTracker implements ITrackerAdapter {
 		});
 	}
 
+	/** The project's sub-task issue type ("Subtask" on Cloud, "Sub-task" on older sites), by id. */
+	private async subtaskType(session: ITrackerSession, projectKey: string): Promise<string> {
+		const answer = record((await session.request({ url: this.api(session, `/issue/createmeta/${encodeURIComponent(projectKey)}/issuetypes`), maxAgeMs: FIELDS_MAX_AGE })).data);
+		const types = list(answer.issueTypes ?? answer.values);
+		const found = types.map(record).find(type => type.subtask === true);
+		if (!found || !text(found.id)) {
+			throw new VoltTicketError('unsupported', `Project ${projectKey} has no sub-task issue type.`);
+		}
+		return text(found.id);
+	}
+
 	async createIssue(session: ITrackerSession, containerId: string, draft: IVoltTrackerIssueDraft): Promise<IVoltTrackerIssueDetail> {
 		const grouping = draft.grouping;
 		if (grouping && grouping.kind !== 'epic' && grouping.kind !== 'sprint') {
 			throw new VoltTicketError('unsupported', `Jira issues have no ${grouping.kind}.`);
 		}
 		const epic = grouping?.kind === 'epic' ? grouping : undefined;
+		// Under an epic a child is a plain task with the epic as parent; under anything else it is a sub-task.
+		const subtask = draft.parent && !draft.parent.epic ? await this.subtaskType(session, containerId) : undefined;
 		const fields: Json = {
 			project: { key: containerId },
-			issuetype: { name: 'Task' },
+			issuetype: subtask ? { id: subtask } : { name: 'Task' },
+			...(draft.parent ? { parent: { key: draft.parent.label } } : {}),
 			...this.writeFields(session, defined({ title: draft.title, description: draft.description, assigneeIds: draft.assigneeIds?.length ? draft.assigneeIds : undefined, priorityId: draft.priorityId }), epic, epic && !this.cloud(session) ? await this.fields(session) : {}),
 			...(draft.labelIds?.length ? { labels: [...draft.labelIds] } : {}),
 		};

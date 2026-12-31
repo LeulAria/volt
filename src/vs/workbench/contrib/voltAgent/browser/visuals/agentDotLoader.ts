@@ -180,6 +180,27 @@ function layoutGrid(width: number, height: number, round: boolean): IDotGrid {
 	};
 }
 
+/**
+ * The grids last laid out, by size and shape. A streaming block is redrawn with a new loader every
+ * frame, each the size of the one before: it takes that one's grid instead of building the same
+ * arrays again. A grid is only read after it is built (its scratch is used within one paint).
+ */
+const gridCache = new Map<string, IDotGrid>();
+const GRID_CACHE_MAX = 8;
+
+function cachedGrid(width: number, height: number, round: boolean): IDotGrid {
+	const key = `${width}x${height}${round ? 'r' : ''}`;
+	let grid = gridCache.get(key);
+	if (!grid) {
+		if (gridCache.size >= GRID_CACHE_MAX) {
+			gridCache.delete(gridCache.keys().next().value!);
+		}
+		grid = layoutGrid(width, height, round);
+		gridCache.set(key, grid);
+	}
+	return grid;
+}
+
 function readColor(style: CSSStyleDeclaration, name: string, fallback: Color): Color {
 	const value = style.getPropertyValue(name).trim();
 	return (value && Color.Format.CSS.parse(value)) || fallback;
@@ -320,8 +341,8 @@ function animateDots(field: HTMLElement, canvas: HTMLCanvasElement, round: boole
 		canvas.width = Math.round(width * ratio);
 		canvas.height = Math.round(height * ratio);
 		context.setTransform(ratio, 0, 0, ratio, 0, 0);
-		grid = layoutGrid(width, height, round);
-		still = view.matchMedia('(prefers-reduced-motion: reduce)').matches || !!field.closest('.monaco-workbench.reduce-motion');
+		grid = cachedGrid(width, height, round);
+		still = view.matchMedia('(prefers-reduced-motion: reduce)').matches || !!field.closest('.monaco-workbench.monaco-reduce-motion');
 		readColors();
 		// Reduced motion: one still frame of the same field. The frame is drawn in view or not, so
 		// scrolling to it never shows it empty; only the motion waits for it to be in view.

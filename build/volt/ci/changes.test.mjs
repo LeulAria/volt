@@ -27,7 +27,8 @@ test('build/ wakes both the core checks and the extensions compile', () => {
 });
 
 test('the lockfile wakes the core checks and the extensions compile', () => {
-	assert.deepEqual(on(detect(['package-lock.json'])), ['extensions', 'src']);
+	assert.deepEqual(on(detect(['pnpm-lock.yaml'])), ['extensions', 'src']);
+	assert.deepEqual(on(detect(['.pnpmfile.mjs'])), ['extensions', 'src']);
 });
 
 test('apps run only their own jobs', () => {

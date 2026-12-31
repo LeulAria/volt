@@ -74,73 +74,23 @@ jobs:
     timeout-minutes: 120
     env:
       VSCODE_ARCH: x64
-      NPM_ARCH: x64
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
 
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
           df -h /
 
-      - name: Install system dependencies
-        run: |
-          set -e
-          ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get update
-          ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get install -y pkg-config libxkbfile-dev libkrb5-dev libsecret-1-dev libgbm1
-
-      - name: Prepare node_modules cache key
-        run: mkdir -p .build && node build/azure-pipelines/common/computeNodeModulesCacheKey.js compile "$(node -p process.arch)" > .build/packagelockhash
-
-      - name: Restore node_modules cache
-        id: cache-node-modules
-        uses: actions/cache/restore@v6
+      - uses: ./.github/actions/setup-volt
         with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-compile-${{ hashFiles('.build/packagelockhash') }}"
-
-      - name: Extract node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit == 'true'
-        run: tar -xzf .build/node_modules_cache/cache.tgz
-
-      - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: |
-          set -e
-          for i in {1..5}; do
-            npm ci && break
-            if [ $i -eq 5 ]; then echo "npm ci failed too many times" >&2; exit 1; fi
-            echo "npm ci failed $i, retrying..."
-          done
-        env:
-          npm_config_arch: ${{ env.NPM_ARCH }}
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Save node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: |
-          set -e
-          node build/azure-pipelines/common/listNodeModules.js .build/node_modules_list.txt
-          mkdir -p .build/node_modules_cache
-          tar -czf .build/node_modules_cache/cache.tgz --files-from .build/node_modules_list.txt
-
-      - uses: actions/cache/save@v6
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-compile-${{ hashFiles('.build/packagelockhash') }}"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Mix in ${{ inputs.channel }}
         run: node build/volt/mixin-quality.mjs --channel ${{ inputs.channel }} --version ${{ needs.prepare.outputs.version }}
 
       - name: Prepare built-in extensions cache key
-        run: node build/azure-pipelines/common/computeBuiltInDepsCacheKey.js > .build/builtindepshash
+        run: mkdir -p .build && node build/azure-pipelines/common/computeBuiltInDepsCacheKey.ts > .build/builtindepshash
 
       - name: Restore built-in extensions cache
         id: cache-builtin-extensions
@@ -152,7 +102,7 @@ jobs:
 
       - name: Download built-in extensions
         if: steps.cache-builtin-extensions.outputs.cache-hit != 'true'
-        run: node build/lib/builtInExtensions.js
+        run: node build/lib/builtInExtensions.ts
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -165,9 +115,9 @@ jobs:
           ( while true; do echo "memory: $(free -m | awk 'NR==2 {print "used " $3 " MB, available " $7 " MB"}')"; sleep 30; done ) &
           # shellcheck disable=SC2064 # $! expands now on purpose: the memory logger's PID
           trap "kill $! 2>/dev/null || true" EXIT
-          npm run gulp compile-build-without-mangling
-          npm run gulp minify-vscode
-          npm run gulp extensions-ci
+          pnpm run gulp compile-build-without-mangling
+          pnpm run gulp minify-vscode
+          pnpm run gulp extensions-ci
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -201,52 +151,38 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - uses: ./.github/actions/setup-pnpm
+
       - name: Python setuptools (node-gyp)
         run: python3 -m pip install --break-system-packages setuptools
 
-      - name: Prepare node_modules cache key
-        run: mkdir -p .build && node build/azure-pipelines/common/computeNodeModulesCacheKey.js darwin ${{ matrix.arch }} "$(node -p process.arch)" > .build/packagelockhash
-
-      - name: Restore node_modules cache
-        id: cache-node-modules
-        uses: actions/cache/restore@v6
+      - name: Restore pnpm store cache
+        id: pnpm-store
+        uses: ./.github/actions/restore-pnpm-store
         with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-darwin-${{ matrix.arch }}-${{ hashFiles('.build/packagelockhash') }}"
-
-      - name: Extract node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit == 'true'
-        run: tar -xzf .build/node_modules_cache/cache.tgz
+          key-prefix: volt-pnpm-store-darwin-${{ matrix.arch }}
 
       - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
         run: |
           set -e
           c++ --version
           for i in {1..5}; do
-            npm ci && break
-            if [ $i -eq 5 ]; then echo "npm ci failed too many times" >&2; exit 1; fi
-            echo "npm ci failed $i, retrying..."
+            pnpm install --frozen-lockfile && break
+            if [ $i -eq 5 ]; then echo "pnpm install failed too many times" >&2; exit 1; fi
+            echo "pnpm install failed $i, retrying..."
           done
         env:
           npm_config_arch: ${{ matrix.arch }}
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Link Kerberos instead of loading it with dlopen, which can miss libraries on macOS
+          # (as VS Code's own macOS jobs do).
+          GYP_DEFINES: "kerberos_use_rtld=false"
 
-      - name: Save node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: |
-          set -e
-          node build/azure-pipelines/common/listNodeModules.js .build/node_modules_list.txt
-          mkdir -p .build/node_modules_cache
-          tar -czf .build/node_modules_cache/cache.tgz --files-from .build/node_modules_list.txt
-
-      - uses: actions/cache/save@v6
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-darwin-${{ matrix.arch }}-${{ hashFiles('.build/packagelockhash') }}"
+      - name: Save pnpm store cache
+        if: steps.pnpm-store.outputs.cache-hit != 'true'
+        uses: ./.github/actions/save-pnpm-store
 
       - name: Mix in ${{ inputs.channel }}
         run: node build/volt/mixin-quality.mjs --channel ${{ inputs.channel }} --version "$VOLT_VERSION"
@@ -258,10 +194,21 @@ jobs:
       - name: Extract compilation
         run: tar -xzf compilation.tar.gz && rm compilation.tar.gz
 
+      # Compiles the agent server's executable (build/volt/bun/buildAgentServer.mjs).
+      - name: Install Bun
+        run: npm install --global bun@1.5.0
+
       - name: Package
-        run: npm run gulp vscode-darwin-${{ matrix.arch }}-min-ci
+        run: pnpm run gulp vscode-darwin-${{ matrix.arch }}-min-ci
         env:
+          VOLT_BUN_AGENT_SERVER: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # The packaged app has its packages and libraries and its agent server answers, on Node and on Bun.
+      # Only on the runner's own architecture: the binaries have to run.
+      - name: Smoke test
+        if: matrix.arch == 'arm64'
+        run: node build/volt/ci/packagedSmoke.mjs "$(ls -d ../VSCode-darwin-arm64/*.app)" --server
 
       - name: Archive unsigned app (for the universal build)
         run: |
@@ -309,9 +256,17 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - uses: ./.github/actions/setup-pnpm
+
       - name: Install build dependencies
         working-directory: build
-        run: npm ci
+        run: |
+          set -e
+          for i in {1..5}; do
+            pnpm install --frozen-lockfile && break
+            if [ $i -eq 5 ]; then echo "pnpm install failed too many times" >&2; exit 1; fi
+            echo "pnpm install failed $i, retrying..."
+          done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -330,7 +285,7 @@ jobs:
           unzip -q unsigned-darwin-x64.zip -d "$BUILD_DIR/VSCode-darwin-x64" &
           unzip -q unsigned-darwin-arm64.zip -d "$BUILD_DIR/VSCode-darwin-arm64" &
           wait
-          node build/darwin/create-universal-app.js "$BUILD_DIR"
+          node build/darwin/create-universal-app.ts "$BUILD_DIR"
 
       - name: Sign, notarize and package
         run: build/volt/release/darwin-package.sh universal
@@ -370,6 +325,8 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      - uses: ./.github/actions/setup-pnpm
+
       - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
@@ -381,36 +338,34 @@ jobs:
           ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get update
           ./build/azure-pipelines/linux/apt-retry.sh sudo apt-get install -y pkg-config libxkbfile-dev libkrb5-dev libgbm1 rpm fakeroot dpkg-dev
 
-      - name: Prepare node_modules cache key
-        run: mkdir -p .build && node build/azure-pipelines/common/computeNodeModulesCacheKey.js linux ${{ matrix.arch }} "$(node -p process.arch)" > .build/packagelockhash
-
-      - name: Restore node_modules cache
-        id: cache-node-modules
-        uses: actions/cache/restore@v6
+      # The store holds the packages for the runner's architecture whatever the job builds for
+      # (npm_config_arch only affects native builds), so all Linux jobs share it.
+      - name: Restore pnpm store cache
+        id: pnpm-store
+        uses: ./.github/actions/restore-pnpm-store
         with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-linux-${{ matrix.arch }}-${{ hashFiles('.build/packagelockhash') }}"
-
-      - name: Extract node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit == 'true'
-        run: tar -xzf .build/node_modules_cache/cache.tgz
+          key-prefix: volt-pnpm-store-linux
 
       - name: Install build dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
         working-directory: build
-        run: npm ci
+        run: |
+          set -e
+          for i in {1..5}; do
+            pnpm install --frozen-lockfile && break
+            if [ $i -eq 5 ]; then echo "pnpm install failed too many times" >&2; exit 1; fi
+            echo "pnpm install failed $i, retrying..."
+          done
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
         run: |
           set -e
           source ./build/azure-pipelines/linux/setup-env.sh
           for i in {1..5}; do
-            npm ci && break
-            if [ $i -eq 5 ]; then echo "npm ci failed too many times" >&2; exit 1; fi
-            echo "npm ci failed $i, retrying..."
+            pnpm install --frozen-lockfile && break
+            if [ $i -eq 5 ]; then echo "pnpm install failed too many times" >&2; exit 1; fi
+            echo "pnpm install failed $i, retrying..."
           done
         env:
           npm_config_arch: ${{ env.NPM_ARCH }}
@@ -418,19 +373,9 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Save node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        run: |
-          set -e
-          node build/azure-pipelines/common/listNodeModules.js .build/node_modules_list.txt
-          mkdir -p .build/node_modules_cache
-          tar -czf .build/node_modules_cache/cache.tgz --files-from .build/node_modules_list.txt
-
-      - uses: actions/cache/save@v6
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-linux-${{ matrix.arch }}-${{ hashFiles('.build/packagelockhash') }}"
+      - name: Save pnpm store cache
+        if: steps.pnpm-store.outputs.cache-hit != 'true'
+        uses: ./.github/actions/save-pnpm-store
 
       - name: Mix in ${{ inputs.channel }}
         run: node build/volt/mixin-quality.mjs --channel ${{ inputs.channel }} --version "$VOLT_VERSION"
@@ -442,16 +387,25 @@ jobs:
       - name: Extract compilation
         run: tar -xzf compilation.tar.gz && rm compilation.tar.gz
 
+      # Compiles the agent server's executable (build/volt/bun/buildAgentServer.mjs).
+      - name: Install Bun
+        run: npm install --global bun@1.5.0
+
       - name: Package
         run: |
           set -e
-          npm run gulp vscode-linux-${{ matrix.arch }}-min-ci
-          npm run gulp vscode-linux-${{ matrix.arch }}-prepare-deb
-          npm run gulp vscode-linux-${{ matrix.arch }}-build-deb
-          npm run gulp vscode-linux-${{ matrix.arch }}-prepare-rpm
-          npm run gulp vscode-linux-${{ matrix.arch }}-build-rpm
+          pnpm run gulp vscode-linux-${{ matrix.arch }}-min-ci
+          pnpm run gulp vscode-linux-${{ matrix.arch }}-prepare-deb
+          pnpm run gulp vscode-linux-${{ matrix.arch }}-build-deb
+          pnpm run gulp vscode-linux-${{ matrix.arch }}-prepare-rpm
+          pnpm run gulp vscode-linux-${{ matrix.arch }}-build-rpm
         env:
+          VOLT_BUN_AGENT_SERVER: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Smoke test
+        if: matrix.arch == 'x64'
+        run: node build/volt/ci/packagedSmoke.mjs ../VSCode-linux-x64 --server
 
       - name: Collect assets
         run: build/volt/release/linux-package.sh "${{ matrix.arch }}"
@@ -485,60 +439,38 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - name: Prepare node_modules cache key
-        shell: pwsh
-        run: |
-          mkdir .build -ea 0
-          node build/azure-pipelines/common/computeNodeModulesCacheKey.js win32 ${{ matrix.arch }} $(node -p process.arch) > .build/packagelockhash
+      - uses: ./.github/actions/setup-pnpm
 
-      - name: Restore node_modules cache
-        id: cache-node-modules
-        uses: actions/cache/restore@v6
+      - name: Restore pnpm store cache
+        id: pnpm-store
+        uses: ./.github/actions/restore-pnpm-store
         with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-win32-${{ matrix.arch }}-${{ hashFiles('.build/packagelockhash') }}"
-
-      - name: Extract node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit == 'true'
-        shell: pwsh
-        run: 7z.exe x .build/node_modules_cache/cache.7z -aoa
+          key-prefix: volt-pnpm-store-win32-${{ matrix.arch }}
 
       - name: Install dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           . build/azure-pipelines/win32/exec.ps1
           $ErrorActionPreference = "Stop"
+          # pnpm runs the root preinstall after it built the dependencies, which need the patched headers.
+          exec { pnpm run preinstall }
           for ($i = 1; $i -le 5; $i++) {
-            try { exec { npm ci }; break }
+            try { exec { pnpm install --frozen-lockfile }; break }
             catch {
-              if ($i -eq 5) { Write-Error "npm ci failed after 5 attempts"; throw }
-              Write-Host "npm ci failed attempt $i, retrying..."
+              if ($i -eq 5) { Write-Error "pnpm install failed after 5 attempts"; throw }
+              Write-Host "pnpm install failed attempt $i, retrying..."
               Start-Sleep -Seconds 2
             }
           }
         env:
           npm_config_arch: ${{ matrix.arch }}
-          npm_config_foreground_scripts: 'true'
           ELECTRON_SKIP_BINARY_DOWNLOAD: 1
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Save node_modules cache
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: |
-          . build/azure-pipelines/win32/exec.ps1
-          $ErrorActionPreference = "Stop"
-          exec { node build/azure-pipelines/common/listNodeModules.js .build/node_modules_list.txt }
-          exec { mkdir -Force .build/node_modules_cache }
-          exec { 7z.exe a .build/node_modules_cache/cache.7z -mx3 `@.build/node_modules_list.txt }
-
-      - uses: actions/cache/save@v6
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        with:
-          path: .build/node_modules_cache
-          key: "volt-node_modules-win32-${{ matrix.arch }}-${{ hashFiles('.build/packagelockhash') }}"
+      - name: Save pnpm store cache
+        if: steps.pnpm-store.outputs.cache-hit != 'true'
+        uses: ./.github/actions/save-pnpm-store
 
       - name: Mix in ${{ inputs.channel }}
         shell: pwsh
@@ -552,15 +484,24 @@ jobs:
         shell: bash
         run: tar -xzf compilation.tar.gz && rm compilation.tar.gz
 
+      # Compiles the agent server's executable (build/volt/bun/buildAgentServer.mjs).
+      - name: Install Bun
+        run: npm install --global bun@1.5.0
+
       - name: Package
         shell: pwsh
         run: |
           . build/azure-pipelines/win32/exec.ps1
           $ErrorActionPreference = "Stop"
-          exec { npm run gulp "vscode-win32-${{ matrix.arch }}-min-ci" }
-          exec { npm run gulp "vscode-win32-${{ matrix.arch }}-inno-updater" }
+          exec { pnpm run gulp "vscode-win32-${{ matrix.arch }}-min-ci" }
+          exec { pnpm run gulp "vscode-win32-${{ matrix.arch }}-inno-updater" }
         env:
+          VOLT_BUN_AGENT_SERVER: '1'
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Smoke test
+        if: matrix.arch == 'x64'
+        run: node build/volt/ci/packagedSmoke.mjs ../VSCode-win32-x64 --server
 
       - name: Sign app
         shell: pwsh
@@ -574,8 +515,8 @@ jobs:
         run: |
           . build/azure-pipelines/win32/exec.ps1
           $ErrorActionPreference = "Stop"
-          exec { npm run gulp "vscode-win32-${{ matrix.arch }}-system-setup" }
-          exec { npm run gulp "vscode-win32-${{ matrix.arch }}-user-setup" }
+          exec { pnpm run gulp "vscode-win32-${{ matrix.arch }}-system-setup" }
+          exec { pnpm run gulp "vscode-win32-${{ matrix.arch }}-user-setup" }
 
       - name: Sign setups and collect assets
         shell: pwsh

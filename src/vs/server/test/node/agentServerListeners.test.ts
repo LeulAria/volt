@@ -14,6 +14,7 @@ import { FileAccess } from '../../../base/common/network.js';
 import { join } from '../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../base/test/common/utils.js';
 import { AGENT_SERVER_PROTOCOL_VERSION, AgentServerCloseCode, IAgentServerRuntimeInfo, IVoltPairingCode, VOLT_ENVIRONMENT_PATH, VOLT_LOCAL_LINK_PATH, VOLT_LOCAL_SESSION_PATH, VOLT_PAIR_PATH, VOLT_PAIRING_CODE_PATH, VOLT_REFRESH_PATH } from '../../../platform/voltAgentServer/common/protocol.js';
+import { BUN_AGENT_SERVER_NAME } from '../../../platform/voltAgentServer/node/agentServerLauncher.js';
 import { PinMismatchError, pinnedRequest } from '../../../platform/voltListeners/node/listenerTls.js';
 import { WORKBENCH_SESSION_PATH } from '../../node/voltAgent/serverWorkbench.js';
 
@@ -191,7 +192,14 @@ suite('LST-1..8 / REM-2: the agent server\'s listeners against a local attacker'
 		const env: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(VSCODE_|ELECTRON_)/.test(key)));
 		env['ELECTRON_RUN_AS_NODE'] = '1';
 		env['VOLT_AGENT_SERVER_IDLE_EXIT'] = '0';
-		child = spawn(process.execPath, [entry, '--user-data-dir', dir, '--host', '::1', '--port', '0'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+		// `VOLT_TEST_AGENT_SERVER_BUN=1` runs the same checks against the Bun build (build/volt/bun/buildAgentServer.mjs).
+		const bun = process.env['VOLT_TEST_AGENT_SERVER_BUN'] === '1' ? join(FileAccess.asFileUri('').fsPath, BUN_AGENT_SERVER_NAME) : undefined;
+		if (bun) {
+			env['VOLT_NODE_RUNTIME'] = process.execPath;
+			env['VOLT_AGENT_SERVER_OUT'] = FileAccess.asFileUri('').fsPath;
+		}
+		const args = ['--user-data-dir', dir, '--host', '::1', '--port', '0'];
+		child = bun ? spawn(bun, args, { env, stdio: ['ignore', 'pipe', 'pipe'] }) : spawn(process.execPath, [entry, ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
 		child.stdout?.on('data', chunk => log = (log + chunk).slice(-8000));
 		child.stderr?.on('data', chunk => log = (log + chunk).slice(-8000));
 		const deadline = Date.now() + 120_000;

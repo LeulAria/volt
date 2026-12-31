@@ -49,6 +49,7 @@ function assertTree(input: string, expected: any, expectedErrors: number[] = [],
 		if (node.children) {
 			for (const child of node.children) {
 				assert.strictEqual(node, child.parent);
+				// eslint-disable-next-line local/code-no-any-casts
 				delete (<any>child).parent; // delete to avoid recursion in deep equal
 				checkParent(child);
 			}
@@ -192,6 +193,14 @@ suite('JSON', () => {
 		assertValidParse('{ "hello": [], "world": {} }', { hello: [], world: {} });
 		assertValidParse('{ "hello": { "again": { "inside": 5 }, "world": 1 }}', { hello: { again: { inside: 5 }, world: 1 } });
 		assertValidParse('{ "foo": /*hello*/true }', { foo: true });
+	});
+
+	test('parse: __proto__ own property is preserved without polluting prototype', () => {
+		const errors: ParseError[] = [];
+		const actual = parse('{ "__proto__": { "polluted": true } }', errors);
+
+		assert.deepStrictEqual({ hasOwn: Object.hasOwn(actual, '__proto__'), prototype: Object.getPrototypeOf(actual), errors },
+			{ hasOwn: true, prototype: Object.prototype, errors: [] });
 	});
 
 	test('parse: arrays', () => {

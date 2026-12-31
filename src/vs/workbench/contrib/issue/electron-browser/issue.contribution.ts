@@ -15,8 +15,7 @@ import { IProcessService } from '../../../../platform/process/common/process.js'
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { IQuickAccessRegistry, Extensions as QuickAccessExtensions } from '../../../../platform/quickinput/common/quickAccess.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
-import { Extensions, IWorkbenchContributionsRegistry } from '../../../common/contributions.js';
-import { LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
+import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { IssueQuickAccess } from '../browser/issueQuickAccess.js';
 import '../browser/issueTroubleshoot.js';
 import { BaseIssueContribution } from '../common/issue.contribution.js';
@@ -29,6 +28,8 @@ registerSingleton(IWorkbenchIssueService, NativeIssueService, InstantiationType.
 registerSingleton(IIssueFormService, NativeIssueFormService, InstantiationType.Delayed);
 
 class NativeIssueContribution extends BaseIssueContribution {
+
+	static readonly ID = 'workbench.contrib.nativeIssue';
 
 	constructor(
 		@IProductService productService: IProductService,
@@ -73,7 +74,7 @@ class NativeIssueContribution extends BaseIssueContribution {
 		}
 	}
 }
-Registry.as<IWorkbenchContributionsRegistry>(Extensions.Workbench).registerWorkbenchContribution(NativeIssueContribution, LifecyclePhase.Restored);
+registerWorkbenchContribution2(NativeIssueContribution.ID, NativeIssueContribution, WorkbenchPhase.AfterRestored);
 
 class ReportPerformanceIssueUsingReporterAction extends Action2 {
 

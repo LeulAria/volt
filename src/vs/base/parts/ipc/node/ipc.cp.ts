@@ -13,6 +13,7 @@ import { Emitter, Event } from '../../../common/event.js';
 import { dispose, IDisposable, toDisposable } from '../../../common/lifecycle.js';
 import { deepClone } from '../../../common/objects.js';
 import { createQueuedSender } from '../../../node/processes.js';
+import { withNodeRuntimeEnv } from '../../../node/voltBunRuntime.js';
 import { removeDangerousEnvVariables } from '../../../common/processes.js';
 import { ChannelClient as IPCClient, ChannelServer as IPCServer, IChannel, IChannelClient } from '../common/ipc.js';
 
@@ -93,7 +94,7 @@ export class Client implements IChannelClient, IDisposable {
 	readonly onDidProcessExit = this._onDidProcessExit.event;
 
 	constructor(private modulePath: string, private options: IIPCOptions) {
-		const timeout = options && options.timeout ? options.timeout : 60000;
+		const timeout = options.timeout || 60000;
 		this.disposeDelayer = new Delayer<void>(timeout);
 		this.child = null;
 		this._client = null;
@@ -131,14 +132,15 @@ export class Client implements IChannelClient, IDisposable {
 		const disposable = toDisposable(() => result.cancel());
 		this.activeRequests.add(disposable);
 
-		result.finally(() => {
+		const cleanup = () => {
 			cancellationTokenListener.dispose();
 			this.activeRequests.delete(disposable);
 
 			if (this.activeRequests.size === 0 && this.disposeDelayer) {
 				this.disposeDelayer.trigger(() => this.disposeClient());
 			}
-		});
+		};
+		result.then(cleanup, cleanup);
 
 		return result;
 	}
@@ -174,24 +176,24 @@ export class Client implements IChannelClient, IDisposable {
 
 	private get client(): IPCClient {
 		if (!this._client) {
-			const args = this.options && this.options.args ? this.options.args : [];
+			const args = this.options.args || [];
 			const forkOpts: ForkOptions = Object.create(null);
 
 			forkOpts.env = { ...deepClone(process.env), 'VSCODE_PARENT_PID': String(process.pid) };
 
-			if (this.options && this.options.env) {
+			if (this.options.env) {
 				forkOpts.env = { ...forkOpts.env, ...this.options.env };
 			}
 
-			if (this.options && this.options.freshExecArgv) {
+			if (this.options.freshExecArgv) {
 				forkOpts.execArgv = [];
 			}
 
-			if (this.options && typeof this.options.debug === 'number') {
+			if (typeof this.options.debug === 'number') {
 				forkOpts.execArgv = ['--nolazy', '--inspect=' + this.options.debug];
 			}
 
-			if (this.options && typeof this.options.debugBrk === 'number') {
+			if (typeof this.options.debugBrk === 'number') {
 				forkOpts.execArgv = ['--nolazy', '--inspect-brk=' + this.options.debugBrk];
 			}
 
@@ -202,6 +204,7 @@ export class Client implements IChannelClient, IDisposable {
 			}
 
 			removeDangerousEnvVariables(forkOpts.env);
+			forkOpts.env = withNodeRuntimeEnv(forkOpts.env ?? {});
 
 			this.child = fork(this.modulePath, args, forkOpts);
 
@@ -221,7 +224,7 @@ export class Client implements IChannelClient, IDisposable {
 			});
 
 			const sender = this.options.useQueue ? createQueuedSender(this.child) : this.child;
-			const send = (r: VSBuffer) => this.child && this.child.connected && sender.send((<Buffer>r.buffer).toString('base64'));
+			const send = (r: VSBuffer) => this.child?.connected && sender.send((<Buffer>r.buffer).toString('base64'));
 			const onMessage = onMessageEmitter.event;
 			const protocol = { send, onMessage };
 

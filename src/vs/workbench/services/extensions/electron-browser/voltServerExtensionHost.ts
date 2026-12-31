@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { isLinux, isMacintosh, isWindows } from '../../../../base/common/platform.js';
+import { isLinux, isMacintosh, isWindows, OS } from '../../../../base/common/platform.js';
 import { joinPath } from '../../../../base/common/resources.js';
 import { URI } from '../../../../base/common/uri.js';
 import { localize } from '../../../../nls.js';
@@ -94,6 +94,7 @@ export function createVoltServerExtensionHost(
 				const storageHome = URI.file(ticket.globalStorageHome);
 				const own = joinPath(storageHome, extension.identifier.value.toLowerCase());
 				return {
+					os: OS,
 					connectionData: null,
 					pid: 0,
 					appRoot: URI.file(environmentService.appRoot),

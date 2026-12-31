@@ -47,6 +47,10 @@ export const enum TerminalCapability {
 	 */
 	ShellEnvDetection,
 
+	/**
+	 * The terminal can detect the prompt type being used (e.g., p10k, posh-git).
+	 */
+	PromptTypeDetection,
 }
 
 /**
@@ -60,28 +64,42 @@ export interface ITerminalCapabilityStore {
 	readonly items: IterableIterator<TerminalCapability>;
 
 	/**
-	 * Fired when a capability is added. The event data for this is only the
-	 * {@link TerminalCapability} type, use {@link onDidAddCapability} to access the actual
-	 * capability.
-	 */
-	readonly onDidAddCapabilityType: Event<TerminalCapability>;
-
-	/**
-	 * Fired when a capability is removed. The event data for this is only the
-	 * {@link TerminalCapability} type, use {@link onDidAddCapability} to access the actual
-	 * capability.
-	 */
-	readonly onDidRemoveCapabilityType: Event<TerminalCapability>;
-
-	/**
 	 * Fired when a capability is added.
 	 */
-	readonly onDidAddCapability: Event<TerminalCapabilityChangeEvent<any>>;
+	readonly onDidAddCapability: Event<AnyTerminalCapabilityChangeEvent>;
 
 	/**
 	 * Fired when a capability is removed.
+	*/
+	readonly onDidRemoveCapability: Event<AnyTerminalCapabilityChangeEvent>;
+
+	/**
+	 * Fired when a capability if added or removed.
 	 */
-	readonly onDidRemoveCapability: Event<TerminalCapabilityChangeEvent<any>>;
+	readonly onDidChangeCapabilities: Event<void>;
+
+	/** Fired when the command detection capability is added. */
+	readonly onDidAddCommandDetectionCapability: Event<ICommandDetectionCapability>;
+	/** Fired when the command detection capability is removed. */
+	readonly onDidRemoveCommandDetectionCapability: Event<void>;
+	/** Fired when the cwd detection capability is added. */
+	readonly onDidAddCwdDetectionCapability: Event<ICwdDetectionCapability>;
+	/** Fired when the cwd detection capability is removed. */
+	readonly onDidRemoveCwdDetectionCapability: Event<void>;
+
+	/**
+	 * Create an event that's fired when a specific capability type is added. Use this over
+	 * {@link onDidAddCapability} when the generic type needs to be retained.
+	 * @param type The capability type.
+	 */
+	createOnDidAddCapabilityOfTypeEvent<T extends TerminalCapability>(type: T): Event<ITerminalCapabilityImplMap[T]>;
+
+	/**
+	 * Create an event that's fired when a specific capability type is removed. Use this over
+	 * {@link onDidRemoveCapability} when the generic type needs to be retained.
+	 * @param type The capability type.
+	 */
+	createOnDidRemoveCapabilityOfTypeEvent<T extends TerminalCapability>(type: T): Event<ITerminalCapabilityImplMap[T]>;
 
 	/**
 	 * Gets whether the capability exists in the store.
@@ -99,6 +117,10 @@ export interface TerminalCapabilityChangeEvent<T extends TerminalCapability> {
 	capability: ITerminalCapabilityImplMap[T];
 }
 
+export type AnyTerminalCapabilityChangeEvent = {
+	[K in TerminalCapability]: TerminalCapabilityChangeEvent<K>
+}[TerminalCapability];
+
 /**
  * Maps capability types to their implementation, enabling strongly typed fetching of
  * implementations.
@@ -110,14 +132,27 @@ export interface ITerminalCapabilityImplMap {
 	[TerminalCapability.PartialCommandDetection]: IPartialCommandDetectionCapability;
 	[TerminalCapability.BufferMarkDetection]: IBufferMarkCapability;
 	[TerminalCapability.ShellEnvDetection]: IShellEnvDetectionCapability;
+	[TerminalCapability.PromptTypeDetection]: IPromptTypeDetectionCapability;
 }
 
 export interface ICwdDetectionCapability {
 	readonly type: TerminalCapability.CwdDetection;
 	readonly onDidChangeCwd: Event<string>;
 	readonly cwds: string[];
+	/**
+	 * Whether the current cwd came from a trusted source. This is `true` only when the cwd was
+	 * reported by the VS Code shell integration with a valid nonce, or when an untrusted report
+	 * repeated that cwd. OSC 7, OSC 9;9 and OSC 1337 cwd updates are otherwise considered
+	 * untrusted because their protocols have no nonce.
+	 */
+	readonly isTrusted: boolean;
+	/**
+	 * Whether a trusted cwd was reported in this session, meaning the shell can sign its cwd
+	 * reports. Shells without VS Code's shell integration script never do.
+	 */
+	readonly hasVerifiedCwd?: boolean;
 	getCwd(): string;
-	updateCwd(cwd: string): void;
+	updateCwd(cwd: string, isTrusted?: boolean): void;
 }
 
 export interface IShellEnvDetectionCapability {
@@ -129,6 +164,13 @@ export interface IShellEnvDetectionCapability {
 	setEnvironmentSingleVar(key: string, value: string | undefined, isTrusted: boolean): void;
 	deleteEnvironmentSingleVar(key: string, value: string | undefined, isTrusted: boolean): void;
 	endEnvironmentSingleVar(isTrusted: boolean): void;
+}
+
+export interface IPromptTypeDetectionCapability {
+	readonly type: TerminalCapability.PromptTypeDetection;
+	readonly promptType: string | undefined;
+	readonly onPromptTypeChanged: Event<string | undefined>;
+	setPromptType(value: string): void;
 }
 
 export interface TerminalShellIntegrationEnvironment {
@@ -169,7 +211,7 @@ export interface ICommandInvalidationRequest {
 export interface IBufferMarkCapability {
 	type: TerminalCapability.BufferMarkDetection;
 	markers(): IterableIterator<IMarker>;
-	onMarkAdded: Event<IMarkProperties>;
+	readonly onMarkAdded: Event<IMarkProperties>;
 	addMark(properties?: IMarkProperties): void;
 	getMark(id: string): IMarker | undefined;
 }
@@ -185,14 +227,12 @@ export interface ICommandDetectionCapability {
 	/** The current cwd at the cursor's position. */
 	readonly cwd: string | undefined;
 	readonly hasRichCommandDetection: boolean;
-	readonly promptType: string | undefined;
 	readonly currentCommand: ICurrentPartialCommand | undefined;
 	readonly onCommandStarted: Event<ITerminalCommand>;
 	readonly onCommandFinished: Event<ITerminalCommand>;
 	readonly onCommandExecuted: Event<ITerminalCommand>;
 	readonly onCommandInvalidated: Event<ITerminalCommand[]>;
 	readonly onCurrentCommandInvalidated: Event<ICommandInvalidationRequest>;
-	readonly onPromptTypeChanged: Event<string | undefined>;
 	readonly onSetRichCommandDetection: Event<boolean>;
 	setContinuationPrompt(value: string): void;
 	setPromptTerminator(value: string, lastPromptLine: string): void;
@@ -205,6 +245,7 @@ export interface ICommandDetectionCapability {
 	 */
 	getCwdForLine(line: number): string | undefined;
 	getCommandForLine(line: number): ITerminalCommand | ICurrentPartialCommand | undefined;
+	clearCommands(): void;
 	handlePromptStart(options?: IHandleCommandOptions): void;
 	handleContinuationStart(): void;
 	handleContinuationEnd(): void;
@@ -214,7 +255,6 @@ export interface ICommandDetectionCapability {
 	handleCommandExecuted(options?: IHandleCommandOptions): void;
 	handleCommandFinished(exitCode?: number, options?: IHandleCommandOptions): void;
 	setHasRichCommandDetection(value: boolean): void;
-	setPromptType(value: string): void;
 	/**
 	 * Set the command line explicitly.
 	 * @param commandLine The command line being set.
@@ -224,6 +264,12 @@ export interface ICommandDetectionCapability {
 	 * always be present when running the _builtin_ SI scripts.
 	 */
 	setCommandLine(commandLine: string, isTrusted: boolean): void;
+	/**
+	 * Sets the command ID to use for the next command that starts.
+	 * This allows pre-assigning an ID before the shell sends the command start sequence,
+	 * which is useful for linking commands across renderer and ptyHost.
+	 */
+	setNextCommandId(command: string, commandId: string): void;
 	serialize(): ISerializedCommandDetectionCapability;
 	deserialize(serialized: ISerializedCommandDetectionCapability): void;
 }
@@ -255,6 +301,7 @@ export interface IPartialCommandDetectionCapability {
 	readonly type: TerminalCapability.PartialCommandDetection;
 	readonly commands: readonly IMarker[];
 	readonly onCommandFinished: Event<IMarker>;
+	clearCommands(): void;
 }
 
 interface IBaseTerminalCommand {
@@ -264,6 +311,7 @@ interface IBaseTerminalCommand {
 	isTrusted: boolean;
 	timestamp: number;
 	duration: number;
+	id: string | undefined;
 
 	// Optional serializable
 	cwd: string | undefined;

@@ -199,7 +199,7 @@ export class AgentTicketDockControl extends Disposable {
 			this.list.setSelection([]);
 			this.list.setFocus([]);
 		}));
-		// The ticket opens on its page (the tracker is a menu item away); without one, the row links one.
+		// The ticket opens in Fleet (the tracker is a menu item away); without one, the row links one.
 		this._register(addDisposableListener(this.main, 'click', () => this.openTicket()));
 		this._register(addDisposableListener(this.more, 'click', e => {
 			e.stopPropagation();
@@ -221,7 +221,7 @@ export class AgentTicketDockControl extends Disposable {
 		return !!this.sessionId && !!this.tickets.ticketOf(this.sessionId);
 	}
 
-	/** The chat's ticket, its detail in place; without one, linking one. */
+	/** The chat's ticket, in Fleet's Tracker tab; without one, linking one. */
 	openTicket(): void {
 		const linked = this.sessionId ? this.tickets.ticketOf(this.sessionId) : undefined;
 		if (!linked || !this.sessionId) {
@@ -229,10 +229,8 @@ export class AgentTicketDockControl extends Disposable {
 			return;
 		}
 		const meta = this.history.get(this.sessionId);
-		// The ticket's detail in place, beside the chat sidebar, as its row in the sidebar opens it.
 		void this.commandService.executeCommand(OPEN_TICKET_PAGE_COMMAND_ID, {
 			ref: linked.ref,
-			detailOnly: true,
 			...(meta?.workspaceFolder ? { root: URI.file(meta.workspaceFolder), projectName: meta.workspaceLabel } : {}),
 		});
 	}

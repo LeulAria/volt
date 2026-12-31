@@ -10,7 +10,7 @@ keywords: [blocked command, Volt Guard, network access off, isolate agent, Seatb
 On macOS and Linux a new chat starts inside an operating system sandbox. It limits what the agent's processes can read,
 write and reach, whatever you approved.
 
-<Screenshot src="/docs/shots/security/sandbox.webp" alt="A Volt Guard card in a chat: the sandbox blocked the agent from opening an app outside it, with Run Outside Sandbox and Skip" caption="A refused action shows up as a card you can answer." />
+<Screenshot src="/docs/shots/security/sandbox.webp" alt="A Volt Guard card in a chat: Blocked registry.npmjs.org 3 times, because the agent tried to reach a host the chat has not allowed, with Run Outside Sandbox, Skip, Allow for This Chat and Allow Once" caption="A refused action shows up as a card you can answer." />
 
 The sandbox wraps the whole agent process tree, so the agent's own file tools are confined too. Terminals, checks,
 workflows, MCP servers, test runs and job checks that Volt runs for the chat use the same sandbox.

@@ -44,7 +44,9 @@ import { ITextEditorService } from '../../../services/textfile/common/textEditor
 import { AGENT_RESOURCE_FILTER_ICON, AgentResourceScopeKind, agentResourceScopeKind } from '../../voltAgent/common/agentResources.js';
 import { AGENT_NAV_BACK_COMMAND_ID, canAgentNavGoBack } from '../../voltAgent/browser/chrome/agentNav.contribution.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource } from '../../voltAgent/browser/chrome/voltBreadcrumbs.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
+import { agentPageCrumb } from '../../voltAgent/browser/chrome/voltPageCrumbs.js';
 import { createAgentScrollable } from '../../voltAgent/browser/editor/agentScrollable.js';
 import { createHomeSearchIcon } from '../../voltAgent/browser/home/agentHomeIcons.js';
 import { AgentMarketplaceView, IAgentMarketplaceScope } from '../../voltAgent/browser/customize/agentMarketplaceView.js';
@@ -191,9 +193,12 @@ const SECTION_GROUPS: Partial<Record<AgentResourcesSectionId, readonly IAgentRes
  * commands, hooks), what they can reach (MCP and integrations) and how they run (the harness). Every
  * file shows its scope: Workspace, Global, External or Managed. Files open in the right panel.
  */
-export class AgentResourcesEditor extends EditorPane {
+export class AgentResourcesEditor extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = AGENT_RESOURCES_EDITOR_ID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private static readonly onDidRequest = new Emitter<IAgentResourcesRequest>();
 	private static pending: IAgentResourcesRequest | undefined;
@@ -520,6 +525,7 @@ export class AgentResourcesEditor extends EditorPane {
 		}
 		if (request.section) {
 			this.section = request.section;
+			this._onDidChangeCrumbs.fire();
 			this.storeState();
 			// A section asked for by name is the screen a phone shows, not the list in front of it.
 			this.setPhoneDetail(true);
@@ -551,9 +557,33 @@ export class AgentResourcesEditor extends EditorPane {
 			return;
 		}
 		this.section = section;
+		this._onDidChangeCrumbs.fire();
 		this.storeState();
 		this.render();
 		this.scroll.setScrollPosition({ scrollTop: 0 });
+	}
+
+	/** Library, Agent Resources, then the section shown. */
+	voltCrumbs(): readonly IVoltCrumb[] {
+		const current = AGENT_RESOURCES_SECTIONS.find(section => section.id === this.section);
+		return [
+			agentPageCrumb(this.commandService, 'library'),
+			{ id: 'agentResources', label: localize('agentResources.title', "Agent Resources"), icon: Codicon.layers, run: () => this.setSection('overview') },
+			{
+				id: 'agentResources:section',
+				label: current?.label ?? this.section,
+				choices: () => AGENT_RESOURCES_SECTIONS.map((section): IVoltCrumbChoice => ({
+					id: section.id,
+					label: section.label,
+					renderIcon: container => { container.appendChild(createSurfaceStrokeIcon(container.ownerDocument, section.icon)); },
+					current: section.id === this.section,
+					run: () => {
+						this.setSection(section.id);
+						this.setPhoneDetail(true);
+					},
+				})),
+			},
+		];
 	}
 
 	private onQuery(value: string): void {

@@ -31,7 +31,7 @@ import { KeyChord, KeyMod, KeyCode } from '../../../../base/common/keyCodes.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
 import { IProgressService, ProgressLocation } from '../../../../platform/progress/common/progress.js';
 import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
-import { WorkbenchStateContext, RemoteNameContext, OpenFolderWorkspaceSupportContext } from '../../../common/contextkeys.js';
+import { WorkbenchStateContext, RemoteNameContext, OpenFolderWorkspaceSupportContext, WorkbenchModeContext } from '../../../common/contextkeys.js';
 import { IsWebContext } from '../../../../platform/contextkey/common/contextkeys.js';
 import { AddRootFolderAction, OpenFolderAction, OpenFolderViaWorkspaceAction } from '../../../browser/actions/workspaceActions.js';
 import { OpenRecentAction } from '../../../browser/actions/windowActions.js';
@@ -132,6 +132,7 @@ export class ExplorerViewletViewsContribution extends Disposable implements IWor
 			containerIcon: explorerViewIcon,
 			ctorDescriptor: new SyncDescriptor(EmptyView),
 			order: 1,
+			canMoveView: true,
 			canToggleVisibility: true,
 			focusCommand: {
 				id: 'workbench.explorer.fileView.focus'
@@ -199,7 +200,7 @@ export class ExplorerViewPaneContainer extends ViewPaneContainer {
 							let delay = 0;
 
 							const config = this.configurationService.getValue<IFilesConfiguration>();
-							if (!!config.workbench?.editor?.enablePreview) {
+							if (config.workbench?.editor?.enablePreview) {
 								// delay open editors view when preview is enabled
 								// to accomodate for the user doing a double click
 								// to pin the editor.
@@ -293,7 +294,9 @@ viewsRegistry.registerViewWelcomeContent(EmptyView.ID, {
 		// inside a .code-workspace
 		WorkbenchStateContext.isEqualTo('workspace'),
 		// unless we cannot enter or open workspaces (e.g. web serverless)
-		OpenFolderWorkspaceSupportContext
+		OpenFolderWorkspaceSupportContext,
+		// Agents mode never adds folders to its workspace
+		WorkbenchModeContext.notEqualsTo('agents')
 	),
 	group: ViewContentGroups.Open,
 	order: 1

@@ -36,6 +36,7 @@ import { ISandboxedHost, SandboxSupervisor } from '../../../../platform/voltSand
 import { realSandboxAvailable } from '../../../../platform/voltSandbox/test/node/sandboxSuiteGate.js';
 import { IExtensionHostInitData, isMessageOfType, MessageType, UIKind } from '../../../services/extensions/common/extensionHostProtocol.js';
 import { RPCProtocol } from '../../../services/extensions/common/rpcProtocol.js';
+import { WorkbenchMode } from '../../../../platform/workspace/common/workspace.js';
 import { ExtHostContext, MainContext } from '../../common/extHost.protocol.js';
 
 const EXTENSION_JS = `
@@ -187,7 +188,7 @@ suite('Volt T3: the real extension host in the sandbox (P2)', function () {
 			rpc.getProxy(ExtHostContext.ExtHostConfiguration).$initializeConfiguration({
 				defaults: emptyModel(), policy: emptyModel(), application: emptyModel(), userLocal: emptyModel(), userRemote: emptyModel(), workspace: emptyModel(), folders: [], configurationScopes: [],
 			});
-			rpc.getProxy(ExtHostContext.ExtHostWorkspace).$initializeWorkspace({ id: 'ws', name: 'ws', folders: [{ uri: URI.file(ws), name: 'ws', index: 0 }], configuration: null, isUntitled: false, transient: false }, true);
+			rpc.getProxy(ExtHostContext.ExtHostWorkspace).$initializeWorkspace({ id: 'ws', name: 'ws', folders: [{ uri: URI.file(ws), name: 'ws', index: 0 }], configuration: null, isUntitled: false, transient: false }, WorkbenchMode.Editor, true);
 			const extensions = rpc.getProxy(ExtHostContext.ExtHostExtensionService);
 			assert.strictEqual(await extensions.$activate(description.identifier, { startup: false, extensionId: description.identifier, activationEvent: 'onCommand:t3.run' }), true, 'activated');
 			const out = await rpc.getProxy(ExtHostContext.ExtHostCommands).$executeContributedCommand('t3.run') as Record<string, unknown>;

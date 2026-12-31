@@ -744,7 +744,7 @@ export class AgentMarketplaceService extends Disposable implements IAgentMarketp
 	}
 
 	private async rawText(repo: string, ref: string, path: string, token: CancellationToken): Promise<string> {
-		const context = await this.requestService.request({ type: 'GET', url: `${GITHUB_RAW}/${repo}/${ref}/${path.split('/').map(encodeURIComponent).join('/')}`, headers: { 'User-Agent': 'Volt' } }, token);
+		const context = await this.requestService.request({ callSite: 'volt.agentMarketplace', type: 'GET', url: `${GITHUB_RAW}/${repo}/${ref}/${path.split('/').map(encodeURIComponent).join('/')}`, headers: { 'User-Agent': 'Volt' } }, token);
 		const status = context.res.statusCode ?? 0;
 		if (status < 200 || status >= 300) {
 			throw new Error(`GitHub returned ${status} for ${path}`);
@@ -775,7 +775,7 @@ export class AgentMarketplaceService extends Disposable implements IAgentMarketp
 				if ((file.size ?? 0) > MAX_FILE_BYTES || file.relative.split('/').some(part => part === '..' || !part)) {
 					continue;
 				}
-				const context = await this.requestService.request({ type: 'GET', url: `${GITHUB_RAW}/${repo}/${ref}/${file.path.split('/').map(encodeURIComponent).join('/')}`, headers: { 'User-Agent': 'Volt' } }, token);
+				const context = await this.requestService.request({ callSite: 'volt.agentMarketplace', type: 'GET', url: `${GITHUB_RAW}/${repo}/${ref}/${file.path.split('/').map(encodeURIComponent).join('/')}`, headers: { 'User-Agent': 'Volt' } }, token);
 				const status = context.res.statusCode ?? 0;
 				if (status < 200 || status >= 300) {
 					throw new Error(`GitHub returned ${status} for ${file.path}`);
@@ -803,7 +803,7 @@ export class AgentMarketplaceService extends Disposable implements IAgentMarketp
 	}
 
 	private async fetchJson<T>(url: string, headers: Record<string, string>, token: CancellationToken): Promise<T | undefined> {
-		const context = await this.requestService.request({ type: 'GET', url, headers: { 'User-Agent': 'Volt', ...headers } }, token);
+		const context = await this.requestService.request({ callSite: 'volt.agentMarketplace', type: 'GET', url, headers: { 'User-Agent': 'Volt', ...headers } }, token);
 		const status = context.res.statusCode ?? 0;
 		if (status < 200 || status >= 300) {
 			let message = '';

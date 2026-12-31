@@ -21,7 +21,7 @@ export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export function resolveApp(app) {
 	if (app === 'dev') {
 		const product = JSON.parse(fs.readFileSync(path.join(root, 'product.json'), 'utf8'));
-		return { exe: path.join(root, '.build', 'electron', `${product.nameLong}.app`, 'Contents', 'MacOS', 'Electron'), dev: true };
+		return { exe: path.join(root, '.build', 'electron', `${product.nameLong}.app`, 'Contents', 'MacOS', product.nameShort), dev: true };
 	}
 	const macos = path.join(app, 'Contents', 'MacOS');
 	const exe = fs.readdirSync(macos).map(name => path.join(macos, name)).find(file => fs.statSync(file).isFile());

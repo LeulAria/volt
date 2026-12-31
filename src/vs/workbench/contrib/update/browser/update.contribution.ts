@@ -5,40 +5,53 @@
 
 import '../../../../platform/update/common/update.config.contribution.js';
 import { localize, localize2 } from '../../../../nls.js';
-import { Registry } from '../../../../platform/registry/common/platform.js';
-import { IWorkbenchContributionsRegistry, Extensions as WorkbenchExtensions } from '../../../common/contributions.js';
+import { InstantiationType, registerSingleton } from '../../../../platform/instantiation/common/extensions.js';
+import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
 import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
 import { MenuId, registerAction2, Action2 } from '../../../../platform/actions/common/actions.js';
-import { ProductContribution, UpdateContribution, CONTEXT_UPDATE_STATE, SwitchProductQualityContribution, RELEASE_NOTES_URL, showReleaseNotesInEditor, DOWNLOAD_URL } from './update.js';
-import { LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
+import { ICommandService } from '../../../../platform/commands/common/commands.js';
+import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
+import { ProductContribution, UpdateContribution, CONTEXT_UPDATE_STATE, SwitchProductQualityContribution, showReleaseNotesInEditor } from './update.js';
+import { WorkbenchUnattendedRestartParticipants } from './unattendedRestartParticipants.js';
+import { VoltOnboardingTryoutService } from './voltOnboardingTryouts.js';
+import { IOnboardingTryoutService } from '../../onboarding/common/onboardingTryout.js';
 import product from '../../../../platform/product/common/product.js';
 import { IUpdateService, StateType } from '../../../../platform/update/common/update.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../platform/instantiation/common/instantiation.js';
 import { isWeb, isWindows } from '../../../../base/common/platform.js';
 import { IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
 import { mnemonicButtonLabel } from '../../../../base/common/labels.js';
-import { ShowCurrentReleaseNotesActionId, ShowCurrentReleaseNotesFromCurrentFileActionId } from '../common/update.js';
+import { PostUpdateReleaseNotesSource, ShowCurrentReleaseNotesActionId, ShowCurrentReleaseNotesFromCurrentFileActionId } from '../common/update.js';
 import { IsWebContext } from '../../../../platform/contextkey/common/contextkeys.js';
 import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { IProductService } from '../../../../platform/product/common/productService.js';
 import { URI } from '../../../../base/common/uri.js';
-import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
 import { AgentUpdateButtonContribution } from '../../voltAgent/browser/update/agentUpdateButton.js';
+import { AccessibleViewRegistry } from '../../../../platform/accessibility/browser/accessibleViewRegistry.js';
+import { ReleaseNotesAccessibilityHelp } from './releaseNotesAccessibilityHelp.js';
 
-const workbench = Registry.as<IWorkbenchContributionsRegistry>(WorkbenchExtensions.Workbench);
+registerWorkbenchContribution2(ProductContribution.ID, ProductContribution, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(UpdateContribution.ID, UpdateContribution, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(SwitchProductQualityContribution.ID, SwitchProductQualityContribution, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(WorkbenchUnattendedRestartParticipants.ID, WorkbenchUnattendedRestartParticipants, WorkbenchPhase.BlockRestore);
 
-workbench.registerWorkbenchContribution(ProductContribution, LifecyclePhase.Restored);
-workbench.registerWorkbenchContribution(UpdateContribution, LifecyclePhase.Restored);
-workbench.registerWorkbenchContribution(SwitchProductQualityContribution, LifecyclePhase.Restored);
 // Volt: the update button and popover in the agent sidebar footer. The browser (web, phones) runs
-// the server's build and has nothing of its own to update.
+// the server's build and has nothing of its own to update. It stands in for VS Code's title bar
+// entry, post-update widget and outdated build reminder, which are not registered.
 if (!isWeb) {
-	workbench.registerWorkbenchContribution(AgentUpdateButtonContribution, LifecyclePhase.Restored);
+	registerWorkbenchContribution2(AgentUpdateButtonContribution.ID, AgentUpdateButtonContribution, WorkbenchPhase.AfterRestored);
 }
+
+// Volt: no feature try-outs in release notes (VS Code's need its chat setup), so none is ever offered.
+registerSingleton(IOnboardingTryoutService, VoltOnboardingTryoutService, InstantiationType.Delayed);
 
 // Release notes
 
-export class ShowCurrentReleaseNotesAction extends Action2 {
+AccessibleViewRegistry.register(new ReleaseNotesAccessibilityHelp());
+
+export class ShowReleaseNotesAction extends Action2 {
+
+	static readonly AVAILABLE = !!product.releaseNotesUrl;
 
 	constructor() {
 		super({
@@ -49,24 +62,23 @@ export class ShowCurrentReleaseNotesAction extends Action2 {
 			},
 			category: { value: product.nameShort, original: product.nameShort },
 			f1: true,
-			precondition: RELEASE_NOTES_URL,
 			menu: [{
 				id: MenuId.MenubarHelpMenu,
 				group: '1_welcome',
 				order: 5,
-				when: RELEASE_NOTES_URL,
 			}]
 		});
 	}
 
-	async run(accessor: ServicesAccessor): Promise<void> {
+	async run(accessor: ServicesAccessor, version?: string, source?: symbol): Promise<void> {
 		const instantiationService = accessor.get(IInstantiationService);
 		const productService = accessor.get(IProductService);
 		const openerService = accessor.get(IOpenerService);
+		// Volt's notes are tagged with Volt's version, not the VS Code version it is built on.
+		const targetVersion = version ?? productService.voltVersion ?? productService.version;
 
 		try {
-			// Volt's notes are tagged with Volt's version, not the VS Code version it is built on.
-			await showReleaseNotesInEditor(instantiationService, productService.voltVersion ?? productService.version, false);
+			await showReleaseNotesInEditor(instantiationService, targetVersion, false, source === PostUpdateReleaseNotesSource ? 'postUpdateWidget' : 'command');
 		} catch (err) {
 			if (productService.releaseNotesUrl) {
 				await openerService.open(URI.parse(productService.releaseNotesUrl));
@@ -103,7 +115,9 @@ export class ShowCurrentReleaseNotesFromCurrentFileAction extends Action2 {
 	}
 }
 
-registerAction2(ShowCurrentReleaseNotesAction);
+if (ShowReleaseNotesAction.AVAILABLE) {
+	registerAction2(ShowReleaseNotesAction);
+}
 registerAction2(ShowCurrentReleaseNotesFromCurrentFileAction);
 
 // Update
@@ -138,7 +152,7 @@ class DownloadUpdateAction extends Action2 {
 	}
 
 	async run(accessor: ServicesAccessor): Promise<void> {
-		await accessor.get(IUpdateService).downloadUpdate();
+		await accessor.get(IUpdateService).downloadUpdate(true);
 	}
 }
 
@@ -177,16 +191,17 @@ class RestartToUpdateAction extends Action2 {
 class DownloadAction extends Action2 {
 
 	static readonly ID = 'workbench.action.download';
+	static readonly AVAILABLE = !!product.downloadUrl;
 
 	constructor() {
 		super({
 			id: DownloadAction.ID,
 			title: localize2('openDownloadPage', "Download {0}", product.nameLong),
-			precondition: ContextKeyExpr.and(IsWebContext, DOWNLOAD_URL), // Only show when running in a web browser and a download url is available
+			precondition: IsWebContext, // Only show when running in a web browser
 			f1: true,
 			menu: [{
 				id: MenuId.StatusBarWindowIndicatorMenu,
-				when: ContextKeyExpr.and(IsWebContext, DOWNLOAD_URL)
+				when: IsWebContext
 			}]
 		});
 	}
@@ -201,7 +216,9 @@ class DownloadAction extends Action2 {
 	}
 }
 
-registerAction2(DownloadAction);
+if (DownloadAction.AVAILABLE) {
+	registerAction2(DownloadAction);
+}
 registerAction2(CheckForUpdateAction);
 registerAction2(DownloadUpdateAction);
 registerAction2(InstallUpdateAction);
@@ -212,7 +229,7 @@ if (isWindows) {
 		constructor() {
 			super({
 				id: '_update.applyupdate',
-				title: localize2('applyUpdate', 'Apply Update...'),
+				title: localize2('applyUpdate', 'Apply Update from File...'),
 				category: Categories.Developer,
 				f1: true,
 				precondition: CONTEXT_UPDATE_STATE.isEqualTo(StateType.Idle)
@@ -224,7 +241,7 @@ if (isWindows) {
 			const fileDialogService = accessor.get(IFileDialogService);
 
 			const updatePath = await fileDialogService.showOpenDialog({
-				title: localize('pickUpdate', "Apply Update"),
+				title: localize('pickUpdate', "Apply Update from File"),
 				filters: [{ name: 'Setup', extensions: ['exe'] }],
 				canSelectFiles: true,
 				openLabel: mnemonicButtonLabel(localize({ key: 'updateButton', comment: ['&& denotes a mnemonic'] }, "&&Update"))
@@ -240,3 +257,25 @@ if (isWindows) {
 
 	registerAction2(DeveloperApplyUpdateAction);
 }
+
+registerAction2(class ShowUpdateInfoAction extends Action2 {
+	constructor() {
+		super({
+			id: 'update.showUpdateInfo',
+			title: localize2('showUpdateInfo', "Show Update Info"),
+			category: Categories.Developer,
+			f1: true,
+			precondition: IsWebContext.negate(),
+		});
+	}
+
+	async run(accessor: ServicesAccessor): Promise<void> {
+		const commandService = accessor.get(ICommandService);
+		const quickInputService = accessor.get(IQuickInputService);
+		const markdown = await quickInputService.input({ prompt: localize('showUpdateInfo.prompt', "Enter markdown to render, or JSON with markdown/buttons (leave empty to load from URL)") });
+		if (markdown === undefined) {
+			return; // cancelled
+		}
+		await commandService.executeCommand('_update.showUpdateInfo', markdown || undefined);
+	}
+});

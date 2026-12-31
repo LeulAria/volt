@@ -4,8 +4,9 @@
  *--------------------------------------------------------------------------------------------*/
 
 import assert from 'assert';
+import { Emitter } from '../../../../../base/common/event.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
-import { AgentNavHistory, agentSidebarNavChrome, agentSidebarNavDragClearance } from '../../browser/chrome/agentNavHistory.js';
+import { AgentNavHistory, agentSidebarNavChrome, agentSidebarNavDragClearance, createEditorReveal } from '../../browser/chrome/agentNavHistory.js';
 
 suite('Agent navigation history', () => {
 
@@ -88,5 +89,23 @@ suite('Agent navigation history', () => {
 		await history.back();
 		assert.strictEqual(history.canForward, true);
 		assert.strictEqual(history.canBack, false);
+	});
+
+	test('a closed editor is let go and its place opened anew', async () => {
+		const onWillDispose = new Emitter<void>();
+		let disposed = false;
+		const editor = { onWillDispose: onWillDispose.event, isDisposed: () => disposed };
+		const calls: string[] = [];
+		const open = createEditorReveal(editor, async shown => { calls.push(shown === editor ? 'reveal' : 'other'); }, async () => { calls.push('reopen'); });
+
+		await open();
+		disposed = true;
+		onWillDispose.fire();
+		assert.strictEqual(onWillDispose.hasListeners(), false);
+		await open();
+		await createEditorReveal(editor, async () => { calls.push('reveal'); }, async () => { calls.push('reopen'); })();
+
+		assert.deepStrictEqual(calls, ['reveal', 'reopen', 'reopen']);
+		onWillDispose.dispose();
 	});
 });

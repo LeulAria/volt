@@ -218,6 +218,25 @@ export function resolveAcpAdapterBin(stdio: IVoltStdioService, adapter: IAcpAdap
 	return entry.bin;
 }
 
+/**
+ * Whether a global install of `adapter` at `version` is older than the version Volt pins. Only for an adapter
+ * Volt has a preload for (Claude's): it brings its own Claude Code, so an old global one would keep every chat
+ * on that old CLI whatever the pin says. False when either version is not a plain `x.y.z`.
+ */
+export function acpAdapterOutdated(adapter: IAcpAdapter, version: string | undefined): boolean {
+	if (!acpAdapterPreload(adapter.package)) {
+		return false;
+	}
+	const parse = (value: string | undefined) => /^(\d+)\.(\d+)\.(\d+)/.exec(value ?? '')?.slice(1).map(Number);
+	const found = parse(version);
+	const pinned = parse(adapter.package.slice(adapter.package.lastIndexOf('@') + 1));
+	if (!found || !pinned) {
+		return false;
+	}
+	const at = pinned.findIndex((part, i) => part !== found[i]);
+	return at >= 0 && found[at] < pinned[at];
+}
+
 /** Forgets a resolved adapter path (the file is gone: npx's cache was cleaned). */
 export function forgetAcpAdapterBin(stdio: IVoltStdioService, adapter: IAcpAdapter): void {
 	adapterBins.get(stdio)?.delete(adapter.package);
@@ -479,8 +498,16 @@ export async function listOpenCodeModels(stdio: IVoltStdioService, command = 'op
 	return parseOpenCodeModelLines(await runCli(stdio, command, ['models'], MODEL_LIST_TIMEOUT_MS) ?? '');
 }
 
+/** By id, the first of an id winning as a scan of `CLI_AGENTS` would: looked up for every provider of every session listed (84 ms of the agent server's profile as a scan). */
+const CLI_AGENTS_BY_ID = new Map<string, ICliAgentDefinition>();
+for (const def of CLI_AGENTS) {
+	if (!CLI_AGENTS_BY_ID.has(def.id)) {
+		CLI_AGENTS_BY_ID.set(def.id, def);
+	}
+}
+
 export function cliAgentDefinition(providerId: string): ICliAgentDefinition | undefined {
-	return CLI_AGENTS.find(def => def.id === providerId);
+	return CLI_AGENTS_BY_ID.get(providerId);
 }
 
 /**

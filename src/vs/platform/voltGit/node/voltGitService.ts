@@ -102,6 +102,10 @@ export class VoltGitService extends Disposable implements IVoltGitService {
 	/** Folder outside git → its private snapshot repo's git dir. */
 	private readonly shadows = new Map<string, string>();
 	private baseEnv: Promise<NodeJS.ProcessEnv> | undefined;
+	/** Reads in flight (see {@link read}), by folder and arguments. */
+	private readonly reads = new Map<string, { readonly epoch: number; readonly output: Promise<IGitOutput> }>();
+	/** Goes up when any other command starts or ends: a read from before is not shared after. */
+	private epoch = 0;
 
 	constructor(
 		private readonly resolveEnv: () => Promise<NodeJS.ProcessEnv>,
@@ -267,7 +271,7 @@ export class VoltGitService extends Disposable implements IVoltGitService {
 	}
 
 	async resolveRepo(folder: string): Promise<IVoltGitRepo | undefined> {
-		const out = await this.run({ cwd: folder, args: ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'], okCodes: [0, 128], plain: true });
+		const out = await this.read({ cwd: folder, args: ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir'], okCodes: [0, 128], plain: true });
 		if (out.exitCode !== 0) {
 			return undefined;
 		}
@@ -279,10 +283,12 @@ export class VoltGitService extends Disposable implements IVoltGitService {
 	}
 
 	async resolveSnapshotRepo(folder: string): Promise<IVoltGitSnapshotRepo | undefined> {
-		const repo = await this.resolveRepo(folder).catch(() => undefined);
-		if (repo) {
-			const prefix = await this.run({ cwd: folder, args: ['rev-parse', '--show-prefix'], plain: true });
-			return { ...repo, workTree: repo.repoRoot, indexFile: join(repo.gitDir, 'volt', 'snapshot.index'), shadow: false, folderPrefix: prefix.stdout.toString('utf8').trim() };
+		// The repository and the folder's prefix in one `rev-parse`: 2 git processes instead of 4
+		// (each command also costs HostGit's layout check).
+		const out = await this.read({ cwd: folder, args: ['rev-parse', '--show-toplevel', '--absolute-git-dir', '--git-common-dir', '--show-prefix'], okCodes: [0, 128], plain: true }).catch(() => undefined);
+		const [repoRoot, repoGitDir, commonDir, prefix = ''] = out?.exitCode === 0 ? out.stdout.toString('utf8').split('\n') : [];
+		if (repoRoot && repoGitDir && commonDir) {
+			return { repoRoot, gitDir: repoGitDir, commonDir: resolve(folder, commonDir), workTree: repoRoot, indexFile: join(repoGitDir, 'volt', 'snapshot.index'), shadow: false, folderPrefix: prefix.trim() };
 		}
 		const root = this.options.shadowRoot;
 		const workTree = resolve(folder);
@@ -443,19 +449,20 @@ export class VoltGitService extends Disposable implements IVoltGitService {
 
 	async diffSummary(request: { readonly repoRoot: string; readonly from: string; readonly to: string; readonly paths?: readonly string[]; readonly renames?: boolean }): Promise<IVoltGitDiffEntry[]> {
 		const args = ['-c', 'core.quotePath=false', 'diff', '--raw', '--numstat', '-z', request.renames === false ? '--no-renames' : '-M', '--no-abbrev', '--no-ext-diff', '--no-textconv', '--no-color', request.from, request.to, '--', ...(request.paths ?? [])];
-		const out = await this.run({ cwd: request.repoRoot, args });
+		// Between two commits named by full hash the answer does not move with the work tree or refs.
+		const out = await (FULL_SHA.test(request.from) && FULL_SHA.test(request.to) ? this.read({ cwd: request.repoRoot, args }) : this.run({ cwd: request.repoRoot, args }));
 		return parseDiffSummary(out.stdout.toString('utf8'));
 	}
 
 	async readBlob(request: { readonly repoRoot: string; readonly sha: string; readonly path?: string }): Promise<VSBuffer> {
 		if (request.path) {
 			// As checked out: line endings and smudge filters, so the text matches the file on disk.
-			const filtered = await this.run({ cwd: request.repoRoot, args: ['cat-file', '--filters', `--path=${request.path}`, request.sha], okCodes: [0, 128] });
+			const filtered = await this.read({ cwd: request.repoRoot, args: ['cat-file', '--filters', `--path=${request.path}`, request.sha], okCodes: [0, 128] });
 			if (filtered.exitCode === 0) {
 				return VSBuffer.wrap(filtered.stdout);
 			}
 		}
-		const out = await this.run({ cwd: request.repoRoot, args: ['cat-file', 'blob', request.sha] });
+		const out = await this.read({ cwd: request.repoRoot, args: ['cat-file', 'blob', request.sha] });
 		return VSBuffer.wrap(out.stdout);
 	}
 
@@ -493,7 +500,9 @@ export class VoltGitService extends Disposable implements IVoltGitService {
 	}
 
 	async listRefs(request: { readonly repoRoot: string; readonly prefix: string }): Promise<IVoltGitRef[]> {
-		const out = await this.run({ cwd: request.repoRoot, args: ['for-each-ref', '--format=%(objectname) %(refname)', request.prefix] });
+		// Volt's own refs are only written here, which {@link read} accounts for; other refs (branches) move under any git.
+		const run: IGitRun = { cwd: request.repoRoot, args: ['for-each-ref', '--format=%(objectname) %(refname)', request.prefix] };
+		const out = await (request.prefix.startsWith('refs/volt/') ? this.read(run) : this.run(run));
 		const refs: IVoltGitRef[] = [];
 		for (const line of out.stdout.toString('utf8').split('\n')) {
 			const space = line.indexOf(' ');
@@ -750,7 +759,40 @@ export class VoltGitService extends Disposable implements IVoltGitService {
 		return extra ? { ...base, ...extra } : base;
 	}
 
+	/**
+	 * A command that only reads, and reads nothing another git moves under it (the repository's
+	 * location, objects by hash, Volt's own refs): callers asking the same thing while it runs
+	 * share the one process. Each git costs two spawns (HostGit's layout check, then the command),
+	 * about 8 ms of blocked event loop each in the agent server. Nothing is kept once it settles,
+	 * and a read that started before another command of this service began or ended is not joined.
+	 */
+	private read(run: IGitRun): Promise<IGitOutput> {
+		const key = `${run.cwd}\0${run.plain ? '' : this.shadows.get(run.cwd) ?? ''}\0${run.timeoutMs ?? ''}\0${run.okCodes?.join(',') ?? ''}\0${run.args.join('\0')}`;
+		const running = this.reads.get(key);
+		if (running && running.epoch === this.epoch) {
+			return running.output;
+		}
+		const entry = { epoch: this.epoch, output: this.spawnGit(run) };
+		this.reads.set(key, entry);
+		const drop = () => {
+			if (this.reads.get(key) === entry) {
+				this.reads.delete(key);
+			}
+		};
+		entry.output.then(drop, drop);
+		return entry.output;
+	}
+
 	private async run(run: IGitRun): Promise<IGitOutput> {
+		this.epoch++;
+		try {
+			return await this.spawnGit(run);
+		} finally {
+			this.epoch++;
+		}
+	}
+
+	private async spawnGit(run: IGitRun): Promise<IGitOutput> {
 		const shadow = run.plain ? undefined : this.shadows.get(run.cwd);
 		const timeoutMs = run.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 		// HostGit (B-03): no fsmonitor, hook or `ext::` remote of the repository runs, and a
@@ -860,6 +902,8 @@ interface IRawEntry {
 }
 
 const ZERO_SHA = /^0+$/;
+/** A whole object name (SHA-1 or SHA-256), which always names the same object. */
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
 /**
  * Parses `git diff --raw --numstat -z -M --no-abbrev`: every raw record comes first

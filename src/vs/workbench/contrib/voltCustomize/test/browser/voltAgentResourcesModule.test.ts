@@ -20,6 +20,9 @@ import { VoltFeatureModuleService } from '../../browser/voltFeatureModuleService
 import { VOLT_FEATURE_MODULES } from '../../browser/voltFeatureModuleTable.js';
 import { VOLT_FEATURE_MANIFESTS } from '../../common/voltFeatureManifests.generated.js';
 import { IVoltFeatureService, VoltFeaturePart } from '../../common/voltFeatures.js';
+// The module's files, and the core ones they use, register icons, colors and commands once per window when
+// imported: import them with this file, so that is not counted as what the suite registers.
+import '../../../voltAgentResources/browser/voltAgentResources.module.js';
 import { AGENT_RESOURCES_EDITOR_ID, AGENT_RESOURCES_FEATURE_ID, AGENT_RESOURCES_INPUT_ID, OPEN_AGENT_RESOURCES_COMMAND_ID } from '../../../voltAgentResources/common/voltAgentResources.js';
 
 class FakeFeatures implements IVoltFeatureService {
@@ -65,11 +68,6 @@ suite('Volt Agent Resources module', () => {
 
 	const store = ensureNoDisposablesAreLeakedInTestSuite();
 	const entry = () => VOLT_FEATURE_MODULES.find(candidate => candidate.feature === AGENT_RESOURCES_FEATURE_ID)!;
-
-	// The module's files register icons and colors once per window when imported: import them first.
-	suiteSetup(async () => {
-		await entry().load();
-	});
 
 	function setup() {
 		const features = new FakeFeatures();

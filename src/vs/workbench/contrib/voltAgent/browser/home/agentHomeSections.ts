@@ -20,15 +20,17 @@ import { IEditorGroupsService } from '../../../../services/editor/common/editorG
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
 import { ITextEditorService } from '../../../../services/textfile/common/textEditorService.js';
 import { IPaneCompositePartService } from '../../../../services/panecomposite/browser/panecomposite.js';
-import { IAutomation, IAutomationService } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { IAutomation, IAutomationService, isActiveRun, nextRunOf } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { providerLabel } from '../../../../services/voltRuntime/common/automations/automationTriggers.js';
+import { formatNextCompact, formatScheduleWhen } from '../automations/automationFormat.js';
+import { clockIcon, providerIcon } from '../automations/automationIcons.js';
 import { createBrandIcon } from '../../../../services/voltRuntime/browser/providers/providerBrands.js';
 import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../voltUsage/common/voltUsage.js';
 import { usageNav, UsageNavView, usageNavViewKey } from '../../../voltUsage/common/voltUsageNav.js';
 import { NEW_AUTOMATION_COMMAND_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../automations/automationCommands.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
-import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../pullRequests/agentPullRequestCommands.js';
-import { onDidChangePullRequestsPageFolder, onDidChangePullRequestsSidePanel, pullRequestsPageFolder, pullRequestsSidePanel } from '../pullRequests/agentPullRequestsViewState.js';
-import { IVoltProject, IVoltProjectsService } from '../../../voltProjects/common/projects.js';
+import { onDidChangePullRequestsSidePanel, pullRequestsSidePanel } from '../pullRequests/agentPullRequestsViewState.js';
+import { AgentPullRequestsSectionList } from '../pullRequests/agentPullRequestsSectionList.js';
 import { trackLentPanesCollapsed } from '../review/agentChangesEditor.js';
 import { agentToolsSessionOnScreen, openFileInPageToolsOnScreen, openInAgentTools } from '../workspace/agentSurfaceHost.js';
 import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../editor/agentEditorInput.js';
@@ -67,6 +69,11 @@ interface IIconRowTemplate extends IAutomationTemplate {
 	readonly icon: HTMLElement;
 }
 
+/** An automation's row: its trigger's mark, its name and its next run; the row itself for its states. */
+interface IAutomationRowTemplate extends IIconRowTemplate {
+	readonly row: HTMLElement;
+}
+
 /**
  * The agent sidebar's sections. Pull Requests lists the projects (picking one shows its pull
  * requests on the page; an open pull request turns it into that project's list); Automations
@@ -98,7 +105,6 @@ export class AgentHomeSections extends Disposable {
 		@IEditorService private readonly editorService: IEditorService,
 		@ITextEditorService private readonly textEditorService: ITextEditorService,
 		@IEditorGroupsService private readonly editorGroupsService: IEditorGroupsService,
-		@IVoltProjectsService private readonly projects: IVoltProjectsService,
 	) {
 		super();
 		this.element = append(parent, $('.volt-agent-home-section.hidden'));
@@ -244,13 +250,27 @@ export class AgentHomeSections extends Disposable {
 		const listHost = append(this.body, $('.volt-agent-home-section-list'));
 		const list = store.add(this.instantiationService.createInstance(WorkbenchList<IAutomation>, 'VoltAgentHomeAutomations', listHost, { getHeight: () => 28, getTemplateId: () => 'automation' }, [{
 			templateId: 'automation',
-			renderTemplate: (row: HTMLElement): IAutomationTemplate => {
-				row.classList.add('volt-agent-home-section-row');
-				return { name: append(row, $('span.name')), state: append(row, $('span.state')) };
+			renderTemplate: (row: HTMLElement): IAutomationRowTemplate => {
+				row.classList.add('volt-agent-home-section-row', 'volt-agent-home-automation-row');
+				return { row, icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
 			},
-			renderElement: (automation: IAutomation, _index: number, template: IAutomationTemplate) => {
+			renderElement: (automation: IAutomation, _index: number, template: IAutomationRowTemplate) => {
+				// What starts it, as the Automations page marks it: a clock for a schedule, the event's mark, a bolt when only run by hand.
+				const provider = automation.triggers.find(trigger => trigger.provider === 'schedule')?.provider ?? automation.triggers[0]?.provider;
+				template.icon.replaceChildren(provider === 'schedule' ? clockIcon() : provider ? providerIcon(provider) : renderIcon(Codicon.zap));
+				setAgentTooltip(template.icon, provider ? providerLabel(provider) : localize('voltAgent.home.section.automationManual', "Manual"));
 				template.name.textContent = automation.name;
-				template.state.textContent = automation.enabled ? '' : localize('voltAgent.home.section.automationOff', "Off");
+				template.row.classList.toggle('off', !automation.enabled);
+				template.row.classList.toggle('live', automation.runs.some(isActiveRun));
+				// Its next run in a word ("9:00 AM", "Tomorrow"), or why there is none; the tooltip says it in full.
+				const now = Date.now();
+				const next = automation.enabled ? nextRunOf(automation) : undefined;
+				template.state.textContent = !automation.enabled
+					? localize('voltAgent.home.section.automationOff', "Off")
+					: next !== undefined
+						? formatNextCompact(next, now)
+						: automation.triggers.length ? localize('voltAgent.home.section.automationOnEvent', "On event") : localize('voltAgent.home.section.automationManual', "Manual");
+				setAgentTooltip(template.state, next !== undefined ? localize('voltAgent.home.section.automationNext', "Next run {0}", formatScheduleWhen(next, now)) : '');
 			},
 			disposeTemplate: () => { },
 		}], {
@@ -451,54 +471,10 @@ export class AgentHomeSections extends Disposable {
 		sync();
 	}
 
-	/** The projects' list in the Pull Requests section; the row of the project the page shows stays selected. */
+	/** The section's own list: search and filter over every project's pull requests (agentPullRequestsSectionList.ts). */
 	private showPullRequestProjects(): DisposableStore {
 		const store = new DisposableStore();
-		const list = store.add(this.instantiationService.createInstance(WorkbenchList<IVoltProject>, 'VoltAgentHomePullRequests', append(this.body, $('.volt-agent-home-section-list')), { getHeight: () => 28, getTemplateId: () => 'project' }, [{
-			templateId: 'project',
-			renderTemplate: (row: HTMLElement): IIconRowTemplate => {
-				row.classList.add('volt-agent-home-section-row');
-				return { icon: append(row, $('span.icon')), name: append(row, $('span.name')), state: append(row, $('span.state')) };
-			},
-			renderElement: (project: IVoltProject, _index: number, template: IIconRowTemplate) => {
-				template.icon.replaceChildren(renderIcon(Codicon.repo));
-				template.name.textContent = project.name;
-				template.state.textContent = '';
-			},
-			disposeTemplate: () => { },
-		}], {
-			identityProvider: { getId: (project: IVoltProject) => project.id },
-			multipleSelectionSupport: false,
-			accessibilityProvider: {
-				getAriaLabel: (project: IVoltProject) => `${project.name}, ${project.uri.fsPath}`,
-				getWidgetAriaLabel: () => localize('voltAgent.home.section.pullRequestsAria', "Projects"),
-			},
-		}));
-		store.add(toDisposable(() => list.getHTMLElement().parentElement?.remove()));
-		let rows: IVoltProject[] = [];
-		const select = () => {
-			const folder = pullRequestsPageFolder();
-			const index = folder ? rows.findIndex(project => project.uri.fsPath === folder) : -1;
-			list.setSelection(index >= 0 ? [index] : []);
-		};
-		const refresh = () => {
-			rows = this.projects.list().filter(project => project.uri.scheme === 'file' && project.state.kind !== 'cloning');
-			list.splice(0, list.length, rows);
-			select();
-			if (rows.length) {
-				this.empty.classList.add('hidden');
-			} else {
-				this.showEmpty(localize('voltAgent.home.section.noProjects', "No projects"));
-			}
-		};
-		store.add(this.projects.onDidChange(refresh));
-		store.add(onDidChangePullRequestsPageFolder(select));
-		store.add(list.onDidOpen(e => {
-			if (e.element) {
-				void this.commandService.executeCommand(OPEN_PULL_REQUESTS_PAGE_COMMAND_ID, { folder: e.element.uri.fsPath });
-			}
-		}));
-		refresh();
+		const list = store.add(this.instantiationService.createInstance(AgentPullRequestsSectionList, this.body));
 		this.layoutContent = () => list.layout(this.body.clientHeight, this.body.clientWidth);
 		this.layoutContent();
 		return store;

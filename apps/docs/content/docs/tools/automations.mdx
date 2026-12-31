@@ -15,7 +15,7 @@ nightly check or a first look at every new Sentry issue.
 
 ## Open Automations
 
-- Click the **Automations** icon in the sidebar's icon column. The automations list replaces the chat list.
+- Click the **Automations** icon in the sidebar's icon column. The automations list replaces the chat list: each row shows what starts it (a clock for a schedule, or the event's logo), its name, and its next run (**Off** when it is turned off). A blue dot marks one that is running now.
 - Or click **+** in the right panel's tab bar and choose **Automations** to open it beside a chat. Shortcut:
   <kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd> (Windows and Linux: <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd>).
 
@@ -77,13 +77,17 @@ Under **Tools**, add what the run may use.
 
 ### Save and switch it on
 
-Click **Save** or press <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>); the button shows **Saved**. Turn the
-**Active** switch on. Until then the calendar shows "Inactive: switch it on to run".
+Click **Save** or press <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>). A new automation then opens on its
+**Run History** tab, where its runs will appear; **Settings** is the tab beside it. Turn the **Active** switch on. Until
+then the calendar shows "Inactive: switch it on to run".
 
 </Step>
 </Steps>
 
 **More actions** has **Duplicate**, **Copy as JSON** and **Delete**.
+
+An automation you saved before always opens on **Run History**, the first tab. Edit it on **Settings**; the title bar
+then reads the automation's name and **Settings**, and the name takes you back to **Run History**.
 
 ## Example: a Monday summary of last week's work
 
@@ -91,7 +95,7 @@ Click **Save** or press <kbd>⌘</kbd><kbd>S</kbd> (<kbd>Ctrl</kbd><kbd>S</kbd>)
 | --- | --- |
 | **Name** | Monday summary |
 | **Select repository** | Your app's repository |
-| **Add Trigger** | **Every day** at 08:30, with only Monday picked |
+| **Add Trigger** | **Every day** at 8:30 AM, with only Monday picked |
 | **Mode** | **Ask**, so it cannot edit files |
 | **Tools** | **Memories**, **Send to Slack** |
 
@@ -133,9 +137,28 @@ provider, so check them against a real webhook first.
 | --- | --- |
 | Every few minutes | **Repeat every**, from the **Minutes** and **Hours** lists (1 minute to 12 hours), or **Custom**: `7`, `90 min` or `2h` (minutes by default, 1 minute to 7 days). |
 | Every hour | **Every hour** at a **Minute**. |
-| Every day | **Every day** at a **Time**, on the **Days** you pick. |
+| Every day | **Every day** at a **Time**, on the **Days** you pick. The time opens three wheels: the hour (1 to 12), the minute and AM or PM. |
 | Cron | A cron expression, or one of the **Cron presets**. |
 | Once | **Once on** a **Date** and **Time**. It does not run again after that. |
+
+### Pick a time
+
+A time chip, such as **9:00 AM** in "Every day at 9:00 AM", opens a picker with three columns that scroll and snap: the
+hour, the minute and AM/PM. The time in the middle band is the one picked, and the panel's header reads it out ("Runs at
+9:30 PM"). Scroll a column, click a time in it, or use the keyboard:
+
+| Key | Action |
+| --- | --- |
+| <kbd>↑</kbd> <kbd>↓</kbd> | One hour, minute or half of the day up or down |
+| <kbd>Page Up</kbd> <kbd>Page Down</kbd> | Five at a time |
+| <kbd>←</kbd> <kbd>→</kbd> | The column before or after |
+| A digit, <kbd>A</kbd>, <kbd>P</kbd> | Type an hour or minute (`1` then `1` is 11), or pick AM or PM |
+| <kbd>Enter</kbd> | Set the time |
+| <kbd>Esc</kbd> | Leave it as it was |
+
+**Set** keeps the time, and so does a click outside the panel; **Cancel** leaves it. For example, to move a daily report
+from 9:00 AM to 5:45 PM: click **9:00 AM**, type `5`, press <kbd>→</kbd>, type `45`, press <kbd>→</kbd>, press <kbd>P</kbd>
+and <kbd>Enter</kbd>. A one-time schedule's time field opens the same wheels.
 
 A cron expression has five fields: minute, hour, day-of-month, month and day-of-week.
 
@@ -215,11 +238,16 @@ Snippets add a common sentence:
 | --- | --- |
 | **List** | Every automation with its trigger, tools, status and a Next Run column. |
 | **Day** | A lane per automation, with runs coloured by result. |
-| **Week** | An hour grid. |
+| **Week** | An hour grid, with a line at the current time and today's column tinted. |
 | **Month** | A six-week grid, with weekly and monthly cron schedules on the right days. A busy day shows how many more runs it has. |
 
 - Click an empty time to schedule a new automation, a template, or another time for an existing one.
 - Click a run to open it.
+
+In **Week**, each block is a run or a planned slot in its automation's colour: a dot for how it went (a ring while it is
+only planned), the time, then the name. Point at a block for its card: what happened or is planned, the automation's
+**Schedule**, **Next run** and **Last result**, and **Open** and **Run Now**. For example, point at Tuesday's red block of
+"Run npm test" to see the failure, then click **Run Now** on the card to try again without leaving the calendar.
 
 A run is **Scheduled**, **Queued**, **Running**, **Succeeded**, **Failed**, **Stopped**, **Skipped** or **Waiting for a
 usage limit**. "Opened PR" marks a run that opened a pull request.
@@ -252,7 +280,8 @@ Each run is a chat, so you can read what the agent did and reply to it.
 | **Stop run**, **Stop All Runs** | Stop one run, or all of them. |
 
 The columns are **Automation**, **Trigger**, **Triggered**, **Tools**, **Status** and **Duration**. Click a run to open
-its chat. A failed run also shows in **Needs you** on the [Fleet](/docs/tools/fleet) page.
+its chat. The chat's title bar shows where it came from, for example **Automations / Run npm test / Dec 30, 9:00 AM**:
+**Automations** goes back to the list and the automation's name to its **Run History**. A failed run also shows in **Needs you** on the [Fleet](/docs/tools/fleet) page.
 
 ## Standing orders
 

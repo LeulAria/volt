@@ -168,7 +168,8 @@ class Renderer implements IListRenderer<IAgentResource, ITemplate> {
 		setAgentTooltip(template.tile, agentResourceSourceText(item));
 		template.name.textContent = this.options.name?.(item) ?? agentResourceName(item);
 		template.path.textContent = path;
-		setAgentTooltip(template.path, item.resource.fsPath);
+		// No hover with the full path: the row says where it is, and its menu reveals or copies it.
+		setAgentTooltip(template.path, undefined);
 		template.chips.replaceChildren();
 		renderAgentResourceChips(template.chips, [...(this.options.showScope ? [agentResourceScopeChip(item)] : []), ...agentResourceChips(item), ...(this.options.chips?.(item) ?? [])]);
 		const detail = this.options.detail ? this.options.detail(item) : (item.description || (item.status.kind !== 'ok' ? item.status.message : undefined) || item.kind);

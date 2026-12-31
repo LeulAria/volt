@@ -266,7 +266,7 @@ suite('Volt trackers: Jira', () => {
 		assert.deepStrictEqual(session.sent('POST /rest/api/3/search/jql')[0].body, {
 			jql: 'project = "PROJ" AND statusCategory in ("To Do", "In Progress") ORDER BY updated DESC',
 			maxResults: 100,
-			fields: ['summary', 'status', 'assignee', 'priority', 'labels', 'issuetype', 'parent', 'duedate', 'created', 'updated', 'project', SPRINT],
+			fields: ['summary', 'status', 'assignee', 'reporter', 'priority', 'labels', 'issuetype', 'parent', 'duedate', 'created', 'updated', 'project', 'components', 'fixVersions', SPRINT],
 			nextPageToken: 'tok-1',
 		});
 		assert.deepStrictEqual([page.cursor, page.total, page.items.length], ['tok-2', undefined, 2]);
@@ -314,7 +314,7 @@ suite('Volt trackers: Jira', () => {
 		const page = await tracker.issues(session, { connectionId: 'jira:jira.acme.dev', containerId: 'PROJ', cursor: '50', limit: 25 });
 		assert.deepStrictEqual(session.sent('GET /rest/api/2/search')[0].query, {
 			jql: 'project = "PROJ" AND statusCategory in ("To Do", "In Progress") ORDER BY updated DESC', startAt: 50, maxResults: 25,
-			fields: `summary,status,assignee,priority,labels,issuetype,parent,duedate,created,updated,project,${SPRINT},${EPIC_LINK}`,
+			fields: `summary,status,assignee,reporter,priority,labels,issuetype,parent,duedate,created,updated,project,components,fixVersions,${SPRINT},${EPIC_LINK}`,
 		});
 		assert.deepStrictEqual([page.cursor, page.total], ['51', 75]);
 		assert.deepStrictEqual(page.items[0].groupings, [{ kind: 'epic', id: 'PROJ-1', name: 'PROJ-1' }, { kind: 'sprint', id: '7', name: 'Sprint 3' }]);
@@ -346,7 +346,7 @@ suite('Volt trackers: Jira', () => {
 	test('an issue in full: transitions are the statuses it can move to', async () => {
 		const session = new FakeJira(detailAnswers());
 		const issue = await tracker.issue(session, { ...ref, id: 'proj-12' });
-		assert.strictEqual(session.sent('GET /rest/api/3/issue/PROJ-12')[0].query?.fields, `summary,status,assignee,priority,labels,issuetype,parent,duedate,created,updated,project,description,reporter,comment,subtasks,${SPRINT}`);
+		assert.strictEqual(session.sent('GET /rest/api/3/issue/PROJ-12')[0].query?.fields, `summary,status,assignee,reporter,priority,labels,issuetype,parent,duedate,created,updated,project,components,fixVersions,description,comment,subtasks,${SPRINT}`);
 		assert.strictEqual(issue.body, 'It fails on Safari.');
 		assert.strictEqual(issue.author, 'Grace Hopper');
 		assert.deepStrictEqual(issue.comments, [{ author: 'Ada Lovelace', at: Date.parse('2026-12-02T10:00:00.000+0000'), body: 'On it.' }]);

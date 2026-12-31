@@ -3,9 +3,11 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { Emitter, Event } from '../../../base/common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
 import { IInstantiationService } from '../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../platform/log/common/log.js';
+import { withResultJson } from '../../../platform/voltAgentServer/common/protocolServer.js';
 import { ISessionChangeEvent, ISessionState, reconcile, SessionPatcher, SessionTopicData } from '../../../platform/voltAgentServer/common/sessionPatch.js';
 import { toWire } from '../../../platform/voltAgentServer/common/wire.js';
 import type { IAgentAssistantMessage, IAgentMessage, IAgentUserMessage } from '../../../workbench/contrib/voltAgent/browser/editor/agentEditor.js';
@@ -55,8 +57,31 @@ export function changeDelay(render: boolean, shown: boolean, lastFlush: number |
  * is compared at a turn's start and end, on a client's request, and at least this often.
  */
 const WHOLE_DIFF_INTERVAL_MS = 5000;
-/** Chats a client opened stay loaded on the server; idle ones beyond this are let go. */
-const MAX_HELD = 48;
+/**
+ * Showing a chat again right after it was compared, with no change since, skips comparing it: that
+ * serialized the whole transcript each time a window went back and forth between two chats. After
+ * this long it is compared anyway, which would catch a change nobody announced.
+ */
+const UNCHANGED_TRUST_MS = 60_000;
+/**
+ * Chats a client opened stay loaded on the server; idle ones (no client has them open, no run)
+ * beyond this are let go. Each loaded chat is its whole transcript in memory, and one that is let
+ * go loads again from history when a client opens it.
+ */
+const MAX_HELD = 12;
+/**
+ * A chat with nothing to do is let go after this long, however few are loaded. A window keeps chats
+ * open in the background for hours; the server only needs one loaded while it runs, changes or is
+ * read, and loading it again takes some 30 ms. Its holders stay on record (see {@link ServerSessionHost.holders}).
+ */
+const UNLOAD_OPEN_AFTER_MS = 5 * 60_000;
+/** The same for a chat no client has open any more: back and forth between two chats stays instant. */
+const UNLOAD_CLOSED_AFTER_MS = 30_000;
+
+/** When a loaded chat may be let go: never while it runs, sooner once no client has it open. */
+export function unloadTime(running: boolean, open: boolean, lastUsed: number): number | undefined {
+	return running ? undefined : lastUsed + (open ? UNLOAD_OPEN_AFTER_MS : UNLOAD_CLOSED_AFTER_MS);
+}
 
 interface ITracked {
 	readonly input: AgentEditorInput;
@@ -65,7 +90,8 @@ interface ITracked {
 }
 
 interface IHeld {
-	readonly input: AgentEditorInput;
+	/** Undefined once let go: the next operation on the chat loads it again. */
+	input: AgentEditorInput | undefined;
 	/** Connections that have the chat open. */
 	readonly holders: Set<number>;
 	lastUsed: number;
@@ -79,7 +105,12 @@ interface IHeld {
  */
 export class ServerSessionHost extends Disposable {
 
+	/**
+	 * Each holds a JSON copy of every message of its chat, so it lives only while the chat is loaded;
+	 * {@link revs} keeps where a let-go chat's revisions stood.
+	 */
 	private readonly patchers = new Map<string, SessionPatcher>();
+	private readonly revs = new Map<string, number>();
 	private readonly tracked = new Map<string, ITracked>();
 	private readonly held = new Map<string, IHeld>();
 	private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -92,9 +123,16 @@ export class ServerSessionHost extends Disposable {
 	private readonly wholeDiffAt = new Map<string, number>();
 	/** Per connection that said so (`session.watch`): the chats it shows. */
 	private readonly watching = new Map<number, ReadonlySet<string>>();
+	/** Chats that have not changed since their whole transcript was last compared (see {@link UNCHANGED_TRUST_MS}). */
+	private readonly unchanged = new Set<string>();
 	/** Per connection: the chats it has open (`session.open` without a `session.close` yet). */
 	private readonly opened = new Map<number, Set<string>>();
 	private connections: ReadonlySet<number> = new Set();
+	private unloadTimer: ReturnType<typeof setTimeout> | undefined;
+
+	private readonly _onDidLeaveGarbage = this._register(new Emitter<void>());
+	/** Transcripts were let go, or read for a client: what was parsed and sent is several times their size. */
+	readonly onDidLeaveGarbage: Event<void> = this._onDidLeaveGarbage.event;
 
 	/**
 	 * `publish` sends session events: patches in their compact form, with `full` building the
@@ -114,8 +152,9 @@ export class ServerSessionHost extends Disposable {
 			for (const tracked of this.tracked.values()) {
 				tracked.store.dispose();
 			}
+			clearTimeout(this.unloadTimer);
 			for (const held of this.held.values()) {
-				held.input.dispose();
+				held.input?.dispose();
 			}
 		}));
 	}
@@ -147,6 +186,7 @@ export class ServerSessionHost extends Disposable {
 			if (this.tracked.get(sessionId) === tracked) {
 				this.flush(sessionId);
 				this.tracked.delete(sessionId);
+				this.release(sessionId);
 				this.flushedAt.delete(sessionId);
 				this.renderFlushedAt.delete(sessionId);
 				this.renderPending.delete(sessionId);
@@ -176,6 +216,11 @@ export class ServerSessionHost extends Disposable {
 	}
 
 	private schedule(sessionId: string, render = true): void {
+		this.unchanged.delete(sessionId);
+		const held = this.held.get(sessionId);
+		if (held) {
+			held.lastUsed = Date.now();
+		}
 		if (render) {
 			this.renderPending.add(sessionId);
 		}
@@ -224,9 +269,10 @@ export class ServerSessionHost extends Disposable {
 
 	/**
 	 * Sends what changed in the chat's transcript since the last patch. A `streaming` flush compares
-	 * only the current turn, unless the whole transcript was last compared a while ago.
+	 * only the current turn, unless the whole transcript was last compared a while ago. Returns the
+	 * patcher when it now holds every message of the transcript as it is (a whole comparison ran).
 	 */
-	private flush(sessionId: string, streaming = false): void {
+	private flush(sessionId: string, streaming = false): SessionPatcher | undefined {
 		this.flushedAt.set(sessionId, Date.now());
 		if (this.renderPending.delete(sessionId)) {
 			this.renderFlushedAt.set(sessionId, Date.now());
@@ -238,31 +284,56 @@ export class ServerSessionHost extends Disposable {
 		}
 		const tracked = this.current(sessionId);
 		if (!tracked?.loaded) {
-			return;
+			return undefined;
 		}
 		const input = tracked.input;
 		// Tool arguments streamed since the last patch are parsed once, here (the window does it per frame).
 		input.controller.flushStreamedInput?.();
+		// A patcher made here has just read every message: comparing them again (a second
+		// serialization of the whole transcript on a chat's first open) cannot find a change.
+		const fresh = !this.patchers.has(sessionId);
 		const patcher = this.patcherFor(sessionId, input.messages);
 		const now = Date.now();
 		const whole = !streaming || now - (this.wholeDiffAt.get(sessionId) ?? 0) >= WHOLE_DIFF_INTERVAL_MS;
 		if (whole) {
 			this.wholeDiffAt.set(sessionId, now);
 		}
-		const patches = patcher.diffPatches(input.messages, { contextUsed: input.contextUsed, contextWindow: input.contextWindow }, whole ? 0 : currentTurnStart(input.messages));
+		const patches = patcher.diffPatches(input.messages, { contextUsed: input.contextUsed, contextWindow: input.contextWindow }, fresh ? input.messages.length : whole ? 0 : currentTurnStart(input.messages));
 		if (patches) {
 			this.publish({ type: 'patch', ...patches.compact }, () => ({ type: 'patch', ...patches.full }));
 		}
+		if (fresh) {
+			this.wholeDiffAt.set(sessionId, now);
+		}
+		if (fresh || whole) {
+			this.unchanged.add(sessionId);
+			return patcher;
+		}
+		return undefined;
 	}
 
 	private patcherFor(sessionId: string, messages: readonly IAgentMessage[]): SessionPatcher {
 		let patcher = this.patchers.get(sessionId);
 		if (!patcher) {
-			patcher = new SessionPatcher(sessionId, sessionMessageToWire);
+			patcher = new SessionPatcher(sessionId, sessionMessageToWire, this.revs.get(sessionId));
 			patcher.reset(messages);
 			this.patchers.set(sessionId, patcher);
 		}
 		return patcher;
+	}
+
+	/**
+	 * The chat was let go: drop its JSON copy and keep only its revision. A day of chats otherwise
+	 * kept every transcript the server ever loaded as JSON strings in its heap.
+	 */
+	private release(sessionId: string): void {
+		const patcher = this.patchers.get(sessionId);
+		if (patcher) {
+			this.revs.set(sessionId, patcher.rev);
+			this.patchers.delete(sessionId);
+		}
+		this.wholeDiffAt.delete(sessionId);
+		this.unchanged.delete(sessionId);
 	}
 
 	private wireMessages(messages: readonly IAgentMessage[]): unknown[] {
@@ -276,9 +347,17 @@ export class ServerSessionHost extends Disposable {
 		let tracked = this.current(sessionId);
 		if (!tracked) {
 			const input = this.instantiationService.createInstance(AgentEditorInput, AgentEditorInput.uriForSession(sessionId));
-			this.held.set(sessionId, { input, holders: new Set(), lastUsed: Date.now() });
+			const held = this.held.get(sessionId);
+			if (held) {
+				held.input?.dispose();
+				held.input = input;
+				held.lastUsed = Date.now();
+			} else {
+				this.held.set(sessionId, { input, holders: new Set(), lastUsed: Date.now() });
+			}
 			tracked = this.current(sessionId);
 		}
+		this.scheduleUnload();
 		const input = tracked?.input ?? AgentEditorInput.acquire(sessionId, this.instantiationService);
 		await input.ensureLoaded();
 		return input;
@@ -288,6 +367,7 @@ export class ServerSessionHost extends Disposable {
 	async open(sessionId: string, connectionId: number): Promise<ISessionState> {
 		this.markOpened(connectionId, sessionId, true);
 		const input = await this.inputFor(sessionId);
+		this._onDidLeaveGarbage.fire();
 		const held = this.held.get(sessionId);
 		if (held) {
 			held.holders.add(connectionId);
@@ -295,17 +375,25 @@ export class ServerSessionHost extends Disposable {
 		}
 		this.trim();
 		// Bring every client to the current state first; then this one starts at the same revision.
-		this.flush(sessionId);
+		const current = this.patchers.get(sessionId);
+		const trusted = current && this.unchanged.has(sessionId) && !input.controller.isRunning && Date.now() - (this.wholeDiffAt.get(sessionId) ?? 0) < UNCHANGED_TRUST_MS;
+		const synced = trusted ? current : this.flush(sessionId);
+		const fresh = !synced && !this.patchers.has(sessionId);
 		const patcher = this.patcherFor(sessionId, input.messages);
 		const last = input.messages.at(-1);
-		return {
-			id: sessionId,
-			rev: patcher.rev,
-			messages: this.wireMessages(input.messages),
+		const rest = {
 			...(input.contextUsed !== undefined ? { contextUsed: input.contextUsed } : {}),
 			...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
 			running: last?.kind === 'agent' && !!last.activity?.streaming,
 		};
+		const state: ISessionState = { id: sessionId, rev: patcher.rev, messages: this.wireMessages(input.messages), ...rest };
+		if (synced !== patcher && !fresh) {
+			return state;
+		}
+		// The patcher holds each message's JSON as of this moment: the reply is put together from
+		// those instead of serializing the transcript once more (see withResultJson).
+		const head = JSON.stringify({ id: sessionId, rev: patcher.rev });
+		return withResultJson(state, `${head.slice(0, -1)},"messages":${patcher.sentJson()},${JSON.stringify(rest).slice(1)}`);
 	}
 
 	/** The connections that have the chat open now. */
@@ -396,13 +484,58 @@ export class ServerSessionHost extends Disposable {
 
 	/** Lets go of chats nobody holds, oldest first, beyond the cap; never one that is running. */
 	private trim(): void {
-		const idle = [...this.held.entries()]
-			.filter(([, held]) => !held.holders.size && !held.input.controller.isRunning)
+		const loaded = [...this.held].filter(([, held]) => held.input);
+		const idle = loaded
+			.filter(([, held]) => !held.holders.size && !held.input!.controller.isRunning)
 			.sort((a, b) => a[1].lastUsed - b[1].lastUsed);
-		while (this.held.size > MAX_HELD && idle.length) {
-			const [sessionId, held] = idle.shift()!;
+		for (let i = 0; i < loaded.length - MAX_HELD && i < idle.length; i++) {
+			this.unload(idle[i][0], idle[i][1]);
+		}
+		this.scheduleUnload();
+	}
+
+	private unload(sessionId: string, held: IHeld): void {
+		const input = held.input;
+		held.input = undefined;
+		if (!held.holders.size) {
 			this.held.delete(sessionId);
-			held.input.dispose();
+		}
+		if (input) {
+			input.dispose();
+			this._onDidLeaveGarbage.fire();
+		}
+	}
+
+	/** When an idle chat may go; `undefined` for one at work, which is looked at again later. */
+	private unloadAt(held: IHeld): number | undefined {
+		return unloadTime(!!held.input?.controller.isRunning, held.holders.size > 0, held.lastUsed);
+	}
+
+	/** One timer, for the chat that may go first; none while no chat is loaded. */
+	private scheduleUnload(): void {
+		if (this._store.isDisposed) {
+			return;
+		}
+		clearTimeout(this.unloadTimer);
+		this.unloadTimer = undefined;
+		const now = Date.now();
+		let next = Infinity;
+		for (const held of this.held.values()) {
+			if (held.input) {
+				next = Math.min(next, this.unloadAt(held) ?? now + UNLOAD_OPEN_AFTER_MS);
+			}
+		}
+		if (next !== Infinity) {
+			this.unloadTimer = setTimeout(() => {
+				this.unloadTimer = undefined;
+				const at = Date.now();
+				for (const [sessionId, held] of [...this.held]) {
+					if (held.input && (this.unloadAt(held) ?? Infinity) <= at) {
+						this.unload(sessionId, held);
+					}
+				}
+				this.scheduleUnload();
+			}, Math.max(0, next - now));
 		}
 	}
 

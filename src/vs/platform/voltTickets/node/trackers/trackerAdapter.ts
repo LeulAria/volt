@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { IVoltTicketRef, VoltTicketProvider } from '../../common/voltTickets.js';
+import { IVoltTicketRef, VoltTicketProvider, youtrackBasePath } from '../../common/voltTickets.js';
 import {
 	IVoltTrackerAccount, IVoltTrackerContainer, IVoltTrackerContainerMeta, IVoltTrackerGrouping, IVoltTrackerIssue, IVoltTrackerIssueChange, IVoltTrackerIssueDetail,
 	IVoltTrackerIssueDraft, IVoltTrackerIssueQuery, IVoltTrackerPage, IVoltTrackerWorkspace, VoltTrackerGroupingKind, VoltTrackerRelationKind,
@@ -75,7 +75,7 @@ export interface ITrackerResponse<T = unknown> {
 export interface ITrackerSession {
 	readonly connectionId: string;
 	readonly host: string;
-	/** `https://api.github.com`, `https://gitlab.com/api/v4`, `https://api.linear.app/graphql`, `https://acme.atlassian.net`, `https://api.trello.com/1`. */
+	/** `https://api.github.com`, `https://gitlab.com/api/v4`, `https://api.linear.app/graphql`, `https://acme.atlassian.net`, `https://api.trello.com/1`, `https://sentry.io/api/0`: see {@link trackerApiBase}. */
 	readonly apiBase: string;
 	/** The account the connection was made with, once known. */
 	readonly account?: IVoltTrackerAccount;
@@ -95,6 +95,11 @@ export function trackerApiBase(provider: VoltTicketProvider, host: string): stri
 		case 'linear': return 'https://api.linear.app/graphql';
 		case 'jira': return `https://${host}`;
 		case 'trello': return 'https://api.trello.com/1';
+		case 'sentry': return `https://${host}/api/0`;
+		case 'asana': return 'https://app.asana.com/api/1.0';
+		case 'clickup': return 'https://api.clickup.com/api/v2';
+		case 'shortcut': return 'https://api.app.shortcut.com/api/v3';
+		case 'youtrack': return `https://${host}${youtrackBasePath(host)}/api`;
 		// api.merge.dev, or api-eu.merge.dev / api-ap.merge.dev for an account in those regions.
 		case 'merge': return `https://${host}/api/ticketing/v1`;
 	}

@@ -380,6 +380,7 @@ export class MergeTracker implements ITrackerAdapter {
 			priority: priority(ticket.priority),
 			assignees: assigneeUsers.map(item => item.name),
 			assigneeUsers,
+			...defined({ creator: user(ticket.creator) ?? names.users.get(idOf(ticket.creator)) }),
 			labels: labelItems.map(item => item.name),
 			labelItems,
 			container,

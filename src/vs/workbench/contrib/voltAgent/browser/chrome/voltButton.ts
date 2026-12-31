@@ -23,6 +23,7 @@ const VOLT_BUTTON_STYLES: IButtonStyles = {
 	buttonSecondaryBackground: undefined,
 	buttonSecondaryHoverBackground: undefined,
 	buttonSecondaryForeground: undefined,
+	buttonSecondaryBorder: undefined,
 	buttonBorder: undefined,
 };
 

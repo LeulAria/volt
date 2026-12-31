@@ -13,6 +13,7 @@ import type { IOrchState } from '../../../../services/voltRuntime/common/orchest
 import { canonicalProjectRoot, uriFromStoredRoot } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { isUsageLimitText } from '../../../../services/voltRuntime/common/acpNotices.js';
 import { AGENT_INBOX_GROUPS, AgentInboxGroup, IAgentInboxEntry } from '../../common/agentInbox.js';
+import { agentSourceLabel } from '../../../../../platform/voltEditorImport/common/agentSessions.js';
 import { AgentHomeSessionShelf, sessionHomeShelf } from '../../common/agentSessionStatus.js';
 import { combineDayAndTime, MINUTES_PER_DAY } from '../ui/dateTime/voltDateTime.js';
 import dayjs from '../ui/vendor/dayjs.js';
@@ -92,7 +93,7 @@ export type AgentHomeElement =
 	/** A "then by" header inside a group: the chats of one status, date range, environment or user group there. `key` is its rows' group key. */
 	| { readonly type: 'subgroup'; readonly key: string; readonly label: string; readonly count: number; readonly nested: boolean; /** Its id in the level (`done`, a user group's id, {@link AGENT_HOME_NO_GROUP_ID}), and the level. */ readonly id: string; readonly by: Exclude<AgentHomeSubGrouping, 'none'>; /** Indent steps (8px each) past a group's own rows: a folder in a folder, and what is inside it. */ readonly shift?: number; /** On a ticket's row among a status group's chats: what its second line says. */ readonly ticket?: { readonly project?: string; readonly updatedAt: number } }
 	| { readonly type: 'more'; readonly groupKey: string; readonly hidden: number; readonly nested: boolean; readonly tail?: boolean; readonly loose?: boolean; readonly shift?: number }
-	/** A ticket's group: the ticket itself, first in the group; opens the ticket page through one of its chats (`sessionId`). */
+	/** A ticket's group: the ticket itself, first in the group; opens the ticket in Fleet through one of its chats (`sessionId`). */
 	/**
 	 * Under a chat's row, what it has to open (folded until the user opens the chat's row): each pull request,
 	 * opening its page; its changes waiting for review, opening the review.
@@ -730,7 +731,9 @@ function buildHomeTree(
 	if (byGroup) {
 		// Its groups are listed above.
 	} else if (flat) {
-		const buckets = flatBucketNodes(view.grouping, sort(unpinned), now, options);
+		// The chats that list where their ticket stands, from the shelves too (those on the Working shelf are listed there).
+		const atTicket = [...ticketHomes.keys()].filter(session => !folded.has(session) && !unpinned.includes(session));
+		const buckets = flatBucketNodes(view.grouping, sort([...unpinned, ...atTicket]), now, options, ticketHomes);
 		// Status order: Draft, Pinned, Needs Attention, Working, Done, then Settled and Snooze. Unsent drafts lead,
 		// above Pinned: they are what the user is in the middle of writing.
 		const bucketWithId = (id: string) => shelvesAsBuckets ? buckets.filter(node => node.element.type === 'bucket' && node.element.id === id) : [];
@@ -1482,16 +1485,16 @@ export function agentHomeAddStart(element: AgentHomeElement):
 	}
 }
 
-export type AgentHomeStatusBadgeKind = 'input' | 'working' | 'woke' | 'done' | 'draft' | 'limited' | 'failed' | 'interrupted' | 'stopped';
+export type AgentHomeStatusBadgeKind = 'input' | 'working' | 'woke' | 'done' | 'draft' | 'limited' | 'failed' | 'interrupted' | 'stopped' | 'imported';
 
 export interface IAgentHomeStatusBadge {
 	readonly kind: AgentHomeStatusBadgeKind;
 	readonly label: string;
 }
 
-/** Active tabs carry a status badge after their age; Settled and Snoozed tabs do not. */
+/** Active tabs carry a status badge after their age; Settled and Snoozed tabs do not, until an imported one was opened once. */
 export function sessionShowsStatusBadge(session: IAgentSessionMeta, view: IAgentHomeViewState): boolean {
-	return view.show.has('status') && sessionHomeShelf(session) === 'active';
+	return view.show.has('status') && (sessionHomeShelf(session) === 'active' || !!session.importNew);
 }
 
 /**
@@ -1522,6 +1525,10 @@ export function sessionStatusBadge(session: IAgentSessionMeta, now: number, live
 	// Back from a timed snooze and not opened yet. A run that started since says Working instead.
 	if (session.wokeAt !== undefined && session.status !== 'running') {
 		return { kind: 'woke', label: localize('voltAgent.home.badge.woke', "Woke") };
+	}
+	// Imported and not opened yet: the app it came from, instead of a state it had there.
+	if (session.importNew && session.importedFrom && session.status !== 'running') {
+		return { kind: 'imported', label: agentSourceLabel(session.importedFrom.source) ?? localize('voltAgent.home.badge.imported', "Imported") };
 	}
 	switch (session.status) {
 		case 'running':

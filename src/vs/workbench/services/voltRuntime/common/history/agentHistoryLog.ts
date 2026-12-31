@@ -16,6 +16,7 @@ import {
 	IAgentHistoryIndex,
 	IAgentHistoryListOptions,
 	IAgentForkOrigin,
+	IAgentImportOrigin,
 	IAgentSessionHeader,
 	IAgentSessionMeta,
 	IAgentSessionSearchOptions,
@@ -26,6 +27,7 @@ import {
 } from './agentHistory.js';
 
 const NEWLINE = 0x0a;
+const BYTE_ORDER_MARK = 0xfeff;
 const MAX_TITLE_LENGTH = 56;
 const MAX_PREVIEW_LENGTH = 200;
 /** Two lines of a sidebar row. */
@@ -64,42 +66,37 @@ export interface IDecodedLog {
  * tail is overwritten rather than kept.
  */
 export function decodeLog(bytes: Uint8Array): IDecodedLog {
-	const decoder = new TextDecoder();
 	const entries: AgentHistoryEntry[] = [];
 	let header: IAgentSessionHeader | undefined;
-	let validBytes = 0;
-	let damaged = false;
+	// Bytes after the last newline are a torn write.
+	const validBytes = bytes.lastIndexOf(NEWLINE) + 1;
+	let damaged = validBytes < bytes.length;
 	let recordCount = 0;
-	let lineStart = 0;
-	for (let i = 0; i < bytes.length; i++) {
-		if (bytes[i] !== NEWLINE) {
-			continue;
-		}
-		const lineEnd = i;
-		if (lineEnd > lineStart) {
-			const line = decoder.decode(bytes.subarray(lineStart, lineEnd));
-			const record = parseRecord(line);
-			if (record) {
-				recordCount++;
-				if (record.type === 'header') {
-					header ??= record;
-				} else if (header) {
-					entries.push(record);
+	if (validBytes > 0) {
+		// Decoded once and cut at '\n' (a newline byte is never part of a longer UTF-8 sequence):
+		// a byte loop with one TextDecoder.decode per line was half the agent server's allocations.
+		// ignoreBOM keeps a BOM in the text; one at the start of a line is dropped below, as a
+		// decode per line did.
+		const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(validBytes === bytes.length ? bytes : bytes.subarray(0, validBytes));
+		let lineStart = 0;
+		for (let lineEnd = text.indexOf('\n'); lineEnd >= 0; lineEnd = text.indexOf('\n', lineStart)) {
+			if (lineEnd > lineStart) {
+				const record = parseRecord(text.substring(text.charCodeAt(lineStart) === BYTE_ORDER_MARK ? lineStart + 1 : lineStart, lineEnd));
+				if (record) {
+					recordCount++;
+					if (record.type === 'header') {
+						header ??= record;
+					} else if (header) {
+						entries.push(record);
+					}
+				} else {
+					// Later valid lines are still read, and the broken line stays inside the
+					// retained prefix; compaction removes it.
+					damaged = true;
 				}
-				validBytes = i + 1;
-			} else {
-				damaged = true;
-				// Keep advancing so later valid lines are still read, but the
-				// broken line stays inside the retained prefix; compaction removes it.
-				validBytes = i + 1;
 			}
-		} else {
-			validBytes = i + 1;
+			lineStart = lineEnd + 1;
 		}
-		lineStart = i + 1;
-	}
-	if (lineStart < bytes.length) {
-		damaged = true;
 	}
 	return { header, entries, validBytes, damaged, recordCount };
 }
@@ -149,6 +146,7 @@ export function foldTranscript(header: IAgentSessionHeader, entries: readonly Ag
 	let worktreePath: string | undefined;
 	let worktreeBranch: string | undefined;
 	let forkOf: IAgentForkOrigin | undefined;
+	let importedFrom: IAgentImportOrigin | undefined;
 	for (const entry of entries) {
 		switch (entry.type) {
 			case 'user': {
@@ -198,6 +196,9 @@ export function foldTranscript(header: IAgentSessionHeader, entries: readonly Ag
 				if (entry.forkOf) {
 					forkOf = entry.forkOf;
 				}
+				if (entry.importedFrom) {
+					importedFrom = entry.importedFrom;
+				}
 				break;
 		}
 	}
@@ -208,13 +209,13 @@ export function foldTranscript(header: IAgentSessionHeader, entries: readonly Ag
 			folded.push({ id, user: turn.user, assistant: turn.assistant });
 		}
 	}
-	return { header, turns: folded, title, ...(agentTitle ? { agentTitle } : {}), mode, model, worktreePath, worktreeBranch, ...(forkOf ? { forkOf } : {}) };
+	return { header, turns: folded, title, ...(agentTitle ? { agentTitle } : {}), mode, model, worktreePath, worktreeBranch, ...(forkOf ? { forkOf } : {}), ...(importedFrom ? { importedFrom } : {}) };
 }
 
 /** Records needed to reproduce a transcript without superseded entries. */
 export function compactRecords(transcript: IAgentSessionTranscript): AgentHistoryRecord[] {
 	const records: AgentHistoryRecord[] = [transcript.header];
-	if (transcript.title !== undefined || transcript.agentTitle || transcript.mode !== undefined || transcript.model !== undefined || transcript.worktreePath !== undefined || transcript.worktreeBranch || transcript.forkOf) {
+	if (transcript.title !== undefined || transcript.agentTitle || transcript.mode !== undefined || transcript.model !== undefined || transcript.worktreePath !== undefined || transcript.worktreeBranch || transcript.forkOf || transcript.importedFrom) {
 		records.push({
 			type: 'meta',
 			at: transcript.header.createdAt,
@@ -225,6 +226,7 @@ export function compactRecords(transcript: IAgentSessionTranscript): AgentHistor
 			...(transcript.worktreePath !== undefined ? { worktreePath: transcript.worktreePath } : {}),
 			...(transcript.worktreeBranch ? { worktreeBranch: transcript.worktreeBranch } : {}),
 			...(transcript.forkOf ? { forkOf: transcript.forkOf } : {}),
+			...(transcript.importedFrom ? { importedFrom: transcript.importedFrom } : {}),
 		});
 	}
 	for (const turn of transcript.turns) {
@@ -397,6 +399,8 @@ export function deriveMeta(transcript: IAgentSessionTranscript, previous?: Parti
 		worktreePath: transcript.worktreePath !== undefined ? transcript.worktreePath || undefined : previous?.worktreePath,
 		worktreeBranch: transcript.worktreePath === '' ? undefined : transcript.worktreeBranch || previous?.worktreeBranch,
 		forkOf: transcript.forkOf ?? previous?.forkOf,
+		importedFrom: transcript.importedFrom ?? previous?.importedFrom,
+		importNew: previous?.importNew,
 		parentId: transcript.header.parentId ?? previous?.parentId,
 		subagent: transcript.header.subagent || previous?.subagent || undefined,
 		machine: previous?.machine,

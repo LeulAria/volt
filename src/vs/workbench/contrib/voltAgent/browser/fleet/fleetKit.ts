@@ -279,7 +279,8 @@ export function createFleetChipBar<T extends string>(parent: HTMLElement, store:
 	const pillsHost = append(row, $('span.volt-fleet-kit-pills'));
 	const clear = append(row, $('button.volt-fleet-kit-clear')) as HTMLButtonElement;
 	clear.type = 'button';
-	clear.textContent = localize('voltFleetKit.clear', "Clear");
+	clear.appendChild(renderIcon(Codicon.close));
+	append(clear, $('span.label')).textContent = localize('voltFleetKit.clear', "Clear");
 	store.add(addDisposableListener(clear, EventType.CLICK, () => options.onClear()));
 	const count = append(element, $('span.volt-fleet-kit-count'));
 	const pillStore = store.add(new DisposableStore());

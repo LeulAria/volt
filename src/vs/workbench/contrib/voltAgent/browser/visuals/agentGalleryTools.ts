@@ -237,6 +237,12 @@ export function parseMockupsArgs(args: Record<string, unknown>): IParsedMockups 
 
 function mockupStrings(): IMockupStrings {
 	return {
+		grid: localize('voltMockups.grid', "Grid"),
+		compare: localize('voltMockups.compare', "Compare"),
+		focus: localize('voltMockups.focus', "Focus"),
+		swap: localize('voltMockups.swap', "Swap Sides"),
+		theme: localize('voltMockups.theme', "Theme"),
+		size: localize('voltMockups.size', "Preview size"),
 		light: localize('voltMockups.light', "Light"),
 		dark: localize('voltMockups.dark', "Dark"),
 		both: localize('voltMockups.both', "Both"),

@@ -7,12 +7,10 @@ import { getActiveWindow } from '../../../../base/browser/dom.js';
 import { Color } from '../../../../base/common/color.js';
 import { BugIndicatingError } from '../../../../base/common/errors.js';
 import { Emitter } from '../../../../base/common/event.js';
+import { IReference, MutableDisposable } from '../../../../base/common/lifecycle.js';
 import { CursorColumns } from '../../../common/core/cursorColumns.js';
-import type { IViewLineTokens } from '../../../common/tokens/lineTokens.js';
-import { type ViewConfigurationChangedEvent, type ViewDecorationsChangedEvent, type ViewLineMappingChangedEvent, type ViewLinesChangedEvent, type ViewLinesDeletedEvent, type ViewLinesInsertedEvent, type ViewScrollChangedEvent, type ViewThemeChangedEvent, type ViewTokensChangedEvent, type ViewZonesChangedEvent } from '../../../common/viewEvents.js';
+import type { ViewConfigurationChangedEvent, ViewDecorationsChangedEvent, ViewFlushedEvent, ViewLineMappingChangedEvent, ViewLinesChangedEvent, ViewLinesDeletedEvent, ViewLinesInsertedEvent, ViewThemeChangedEvent, ViewTokensChangedEvent, ViewZonesChangedEvent } from '../../../common/viewEvents.js';
 import type { ViewportData } from '../../../common/viewLayout/viewLinesViewportData.js';
-import type { ViewLineRenderingData } from '../../../common/viewModel.js';
-import { InlineDecoration } from '../../../common/viewModel/inlineDecorations.js';
 import type { ViewContext } from '../../../common/viewModel/viewContext.js';
 import type { ViewLineOptions } from '../../viewParts/viewLines/viewLineOptions.js';
 import type { ITextureAtlasPageGlyph } from '../atlas/atlas.js';
@@ -20,16 +18,10 @@ import { createContentSegmenter, type IContentSegmenter } from '../contentSegmen
 import { BindingId } from '../gpu.js';
 import { GPULifecycle } from '../gpuDisposable.js';
 import { quadVertices } from '../gpuUtils.js';
-import { GlyphRasterizer } from '../raster/glyphRasterizer.js';
+import { GlyphRasterizer, SUB_PIXEL_POSITIONS } from '../raster/glyphRasterizer.js';
 import { ViewGpuContext } from '../viewGpuContext.js';
 import { BaseRenderStrategy } from './baseRenderStrategy.js';
 import { fullFileRenderStrategyWgsl } from './fullFileRenderStrategy.wgsl.js';
-
-const enum Constants {
-	IndicesPerCell = 6,
-	CellBindBufferCapacityIncrement = 32,
-	CellBindBufferInitialCapacity = 63, // Will be rounded up to nearest increment
-}
 
 const enum CellBufferInfo {
 	FloatsPerEntry = 6,
@@ -42,8 +34,24 @@ const enum CellBufferInfo {
 	TextureIndex = 5,
 }
 
+/** Glyphs the buffers hold at first: a screen of code has 1,500 to 4,000. They double when it is not enough. */
+const INITIAL_CELL_CAPACITY = 4096;
+
+/** What an inline decoration's class changes about the glyphs it covers. */
+interface IDecorationStyle {
+	color?: number;
+	bold?: boolean;
+	opacity?: number;
+	strikethrough?: boolean;
+	strikethroughThickness?: number;
+	strikethroughColor?: number;
+}
+
 /**
- * A render strategy that uploads the content of the entire viewport every frame.
+ * Draws the glyphs of the viewport's lines. The glyphs are packed one after the other (no cell per
+ * column), so the buffers, the upload and the instances drawn grow with the text on the screen and not
+ * with the widest line there may be. A frame that only scrolls within the lines of the last one writes
+ * the scroll offset and nothing else.
  */
 export class ViewportRenderStrategy extends BaseRenderStrategy {
 	/**
@@ -54,25 +62,31 @@ export class ViewportRenderStrategy extends BaseRenderStrategy {
 	readonly type = 'viewport';
 	readonly wgsl: string = fullFileRenderStrategyWgsl;
 
-	private _cellBindBufferLineCapacity = Constants.CellBindBufferInitialCapacity;
-	private _cellBindBuffer!: GPUBuffer;
+	private readonly _cellBuffer = this._register(new MutableDisposable<IReference<GPUBuffer>>());
+	private _cells = new Float32Array(INITIAL_CELL_CAPACITY * CellBufferInfo.FloatsPerEntry);
+	/** The last frame's glyphs: lines that are still on screen are copied from here, not packed again. */
+	private _previousCells = new Float32Array(INITIAL_CELL_CAPACITY * CellBufferInfo.FloatsPerEntry);
+	/** Where each line starts in {@link _cells}, and the end of the last one. */
+	private _lineOffsets: number[] = [];
+	private _previousLineOffsets: number[] = [];
+	private _cellCount = 0;
 
-	/**
-	 * The cell value buffers, these hold the cells and their glyphs. It's double buffers such that
-	 * the thread doesn't block when one is being uploaded to the GPU.
-	 */
-	private _cellValueBuffers!: [ArrayBuffer, ArrayBuffer];
-	private _activeDoubleBufferIndex: 0 | 1 = 0;
+	private readonly _scrollOffsetBindBuffer: GPUBuffer;
+	private readonly _scrollOffset = new Float32Array(2);
 
-	private _visibleObjectCount: number = 0;
+	/** The packed glyphs are those of these lines, as they are now. */
+	private _upToDate = false;
+	private _startLineNumber = 0;
+	private _endLineNumber = 0;
+	private _bigNumbersDelta = 0;
+	private _options: ViewLineOptions | undefined;
 
-	private _scrollOffsetBindBuffer: GPUBuffer;
-	private _scrollOffsetValueBuffer: Float32Array;
-	private _scrollInitialized: boolean = false;
+	/** By `inlineClassName`; what a class looks like changes with the theme only. */
+	private readonly _decorationStyles = new Map<string, IDecorationStyle>();
 
 	get bindGroupEntries(): GPUBindGroupEntry[] {
 		return [
-			{ binding: BindingId.Cells, resource: { buffer: this._cellBindBuffer } },
+			{ binding: BindingId.Cells, resource: { buffer: this._cellBuffer.value!.object } },
 			{ binding: BindingId.ScrollOffset, resource: { buffer: this._scrollOffsetBindBuffer } }
 		];
 	}
@@ -88,285 +102,254 @@ export class ViewportRenderStrategy extends BaseRenderStrategy {
 	) {
 		super(context, viewGpuContext, device, glyphRasterizer);
 
-		this._rebuildCellBuffer(this._cellBindBufferLineCapacity);
-
-		const scrollOffsetBufferSize = 2;
+		this._createCellBuffer();
 		this._scrollOffsetBindBuffer = this._register(GPULifecycle.createBuffer(this._device, {
 			label: 'Monaco scroll offset buffer',
-			size: scrollOffsetBufferSize * Float32Array.BYTES_PER_ELEMENT,
+			size: this._scrollOffset.byteLength,
 			usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
 		})).object;
-		this._scrollOffsetValueBuffer = new Float32Array(scrollOffsetBufferSize);
 	}
 
-	private _rebuildCellBuffer(lineCount: number) {
-		this._cellBindBuffer?.destroy();
-
-		// Increase in chunks so resizing a window by hand doesn't keep allocating and throwing away
-		const lineCountWithIncrement = (Math.floor(lineCount / Constants.CellBindBufferCapacityIncrement) + 1) * Constants.CellBindBufferCapacityIncrement;
-
-		const bufferSize = lineCountWithIncrement * ViewportRenderStrategy.maxSupportedColumns * Constants.IndicesPerCell * Float32Array.BYTES_PER_ELEMENT;
-		this._cellBindBuffer = this._register(GPULifecycle.createBuffer(this._device, {
-			label: 'Monaco full file cell buffer',
-			size: bufferSize,
+	private _createCellBuffer(): void {
+		// The size of the glyphs' array, which only grows
+		this._cellBuffer.value = GPULifecycle.createBuffer(this._device, {
+			label: 'Monaco viewport cell buffer',
+			size: this._cells.byteLength,
 			usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
-		})).object;
-		this._cellValueBuffers = [
-			new ArrayBuffer(bufferSize),
-			new ArrayBuffer(bufferSize),
-		];
-		this._cellBindBufferLineCapacity = lineCountWithIncrement;
-
+		});
 		this._onDidChangeBindGroupEntries.fire();
 	}
 
 	// #region Event handlers
 
-	// The primary job of these handlers is to:
-	// 1. Invalidate the up to date line cache, which will cause the line to be re-rendered when
-	//    it's _within the viewport_.
-	// 2. Pass relevant events on to the render function so it can force certain line ranges to be
-	//    re-rendered even if they're not in the viewport. For example when a view zone is added,
-	//    there are lines that used to be visible but are no longer, so those ranges must be
-	//    cleared and uploaded to the GPU.
+	// Anything that may change a glyph or where a line is makes the next frame pack the lines again.
+	// Scrolling does not: the frame compares the lines it shows with those packed.
 
-	public override onConfigurationChanged(e: ViewConfigurationChangedEvent): boolean {
+	private _invalidate(): boolean {
+		this._upToDate = false;
 		return true;
 	}
 
-	public override onDecorationsChanged(e: ViewDecorationsChangedEvent): boolean {
-		return true;
-	}
-
-	public override onTokensChanged(e: ViewTokensChangedEvent): boolean {
-		return true;
-	}
-
-	public override onLinesDeleted(e: ViewLinesDeletedEvent): boolean {
-		return true;
-	}
-
-	public override onLinesInserted(e: ViewLinesInsertedEvent): boolean {
-		return true;
-	}
-
-	public override onLinesChanged(e: ViewLinesChangedEvent): boolean {
-		return true;
-	}
-
-	public override onScrollChanged(e?: ViewScrollChangedEvent): boolean {
-		const dpr = getActiveWindow().devicePixelRatio;
-		this._scrollOffsetValueBuffer[0] = (e?.scrollLeft ?? this._context.viewLayout.getCurrentScrollLeft()) * dpr;
-		this._scrollOffsetValueBuffer[1] = (e?.scrollTop ?? this._context.viewLayout.getCurrentScrollTop()) * dpr;
-		this._device.queue.writeBuffer(this._scrollOffsetBindBuffer, 0, this._scrollOffsetValueBuffer as Float32Array<ArrayBuffer>);
-		return true;
-	}
-
+	public override onConfigurationChanged(e: ViewConfigurationChangedEvent): boolean { return this._invalidate(); }
+	public override onDecorationsChanged(e: ViewDecorationsChangedEvent): boolean { return this._invalidate(); }
+	public override onFlushed(e: ViewFlushedEvent): boolean { return this._invalidate(); }
+	public override onTokensChanged(e: ViewTokensChangedEvent): boolean { return this._invalidate(); }
+	public override onLinesDeleted(e: ViewLinesDeletedEvent): boolean { return this._invalidate(); }
+	public override onLinesInserted(e: ViewLinesInsertedEvent): boolean { return this._invalidate(); }
+	public override onLinesChanged(e: ViewLinesChangedEvent): boolean { return this._invalidate(); }
+	public override onLineMappingChanged(e: ViewLineMappingChangedEvent): boolean { return this._invalidate(); }
+	public override onZonesChanged(e: ViewZonesChangedEvent): boolean { return this._invalidate(); }
 	public override onThemeChanged(e: ViewThemeChangedEvent): boolean {
-		return true;
-	}
-
-	public override onLineMappingChanged(e: ViewLineMappingChangedEvent): boolean {
-		return true;
-	}
-
-	public override onZonesChanged(e: ViewZonesChangedEvent): boolean {
-		return true;
+		this._decorationStyles.clear();
+		return this._invalidate();
 	}
 
 	// #endregion
 
-	reset() {
-		for (const bufferIndex of [0, 1]) {
-			// Zero out buffer and upload to GPU to prevent stale rows from rendering
-			const buffer = new Float32Array(this._cellValueBuffers[bufferIndex]);
-			buffer.fill(0, 0, buffer.length);
-			this._device.queue.writeBuffer(this._cellBindBuffer, 0, buffer.buffer, 0, buffer.byteLength);
-		}
+	reset(): void {
+		this._invalidate();
 	}
 
 	update(viewportData: ViewportData, viewLineOptions: ViewLineOptions): number {
-		// IMPORTANT: This is a hot function. Variables are pre-allocated and shared within the
-		// loop. This is done so we don't need to trust the JIT compiler to do this optimization to
-		// avoid potential additional blocking time in garbage collector which is a common cause of
-		// dropped frames.
-
-		let chars = '';
-		let segment: string | undefined;
-		let charWidth = 0;
-		let y = 0;
-		let x = 0;
-		let absoluteOffsetX = 0;
-		let absoluteOffsetY = 0;
-		let tabXOffset = 0;
-		let glyph: Readonly<ITextureAtlasPageGlyph>;
-		let cellIndex = 0;
-
-		let tokenStartIndex = 0;
-		let tokenEndIndex = 0;
-		let tokenMetadata = 0;
-
-		let decorationStyleSetBold: boolean | undefined;
-		let decorationStyleSetColor: number | undefined;
-		let decorationStyleSetOpacity: number | undefined;
-
-		let lineData: ViewLineRenderingData;
-		let decoration: InlineDecoration;
-		let fillStartIndex = 0;
-		let fillEndIndex = 0;
-
-		let tokens: IViewLineTokens;
-
 		const dpr = getActiveWindow().devicePixelRatio;
-		let contentSegmenter: IContentSegmenter;
 
-		if (!this._scrollInitialized) {
-			this.onScrollChanged();
-			this._scrollInitialized = true;
+		// Offsets in the viewport data are relative to `bigNumbersDelta`, so that they stay small
+		// (and exact as 32 bit floats) deep into a long file: the scroll offset is, too.
+		const scrollLeft = this._context.viewLayout.getCurrentScrollLeft() * dpr;
+		const scrollTop = (this._context.viewLayout.getCurrentScrollTop() - viewportData.bigNumbersDelta) * dpr;
+		this._scrollOffset[0] = scrollLeft;
+		this._scrollOffset[1] = scrollTop;
+		this._device.queue.writeBuffer(this._scrollOffsetBindBuffer, 0, this._scrollOffset);
+
+		const sameLines = this._upToDate && viewportData.bigNumbersDelta === this._bigNumbersDelta && !!this._options?.equals(viewLineOptions);
+		if (!sameLines || viewportData.startLineNumber !== this._startLineNumber || viewportData.endLineNumber !== this._endLineNumber) {
+			// Set first: rasterizing a glyph can empty a full atlas, which asks for another pass.
+			this._upToDate = true;
+			this._pack(viewportData, viewLineOptions, dpr, sameLines);
+			if (!this._upToDate) {
+				this._upToDate = true;
+				this._pack(viewportData, viewLineOptions, dpr, false);
+			}
+			this._startLineNumber = viewportData.startLineNumber;
+			this._endLineNumber = viewportData.endLineNumber;
+			this._bigNumbersDelta = viewportData.bigNumbersDelta;
+			this._options = viewLineOptions;
+			if (this._cells.byteLength > this._cellBuffer.value!.object.size) {
+				this._createCellBuffer();
+			}
+			if (this._cellCount > 0) {
+				this._device.queue.writeBuffer(this._cellBuffer.value!.object, 0, this._cells, 0, this._cellCount * CellBufferInfo.FloatsPerEntry);
+			}
 		}
+		return this._cellCount;
+	}
 
-		// Zero out cell buffer or rebuild if needed
-		if (this._cellBindBufferLineCapacity < viewportData.endLineNumber - viewportData.startLineNumber + 1) {
-			this._rebuildCellBuffer(viewportData.endLineNumber - viewportData.startLineNumber + 1);
-		}
-		const cellBuffer = new Float32Array(this._cellValueBuffers[this._activeDoubleBufferIndex]);
-		cellBuffer.fill(0);
+	/** `reuse`: the lines packed for the last frame are as they were, so those still shown are copied. */
+	private _pack(viewportData: ViewportData, viewLineOptions: ViewLineOptions, dpr: number, reuse: boolean): void {
+		// IMPORTANT: This is a hot function: no allocation per glyph.
+		const atlas = this._viewGpuContext.atlas;
+		const rasterizer = this.glyphRasterizer;
+		const spaceWidth = viewLineOptions.spaceWidth * dpr;
+		const lineHeight = viewportData.lineHeight * dpr;
+		const noDecorationStyleSetId = ViewGpuContext.decorationStyleCache.getOrCreateEntry(undefined, undefined, undefined, undefined, undefined, undefined);
+		const previousCells = this._cells;
+		const previousLineOffsets = this._lineOffsets;
+		let cells = this._previousCells;
+		const lineOffsets = this._previousLineOffsets;
+		this._previousCells = previousCells;
+		this._previousLineOffsets = previousLineOffsets;
+		this._cells = cells;
+		this._lineOffsets = lineOffsets;
+		lineOffsets.length = 0;
+		let offset = 0;
 
-		const lineIndexCount = ViewportRenderStrategy.maxSupportedColumns * Constants.IndicesPerCell;
+		for (let y = viewportData.startLineNumber; y <= viewportData.endLineNumber; y++) {
 
-		for (y = viewportData.startLineNumber; y <= viewportData.endLineNumber; y++) {
+			lineOffsets.push(offset);
+
+			if (reuse && y >= this._startLineNumber && y <= this._endLineNumber) {
+				const start = previousLineOffsets[y - this._startLineNumber];
+				const end = previousLineOffsets[y - this._startLineNumber + 1];
+				if (offset + end - start > cells.length) {
+					cells = this._cells = grow(cells, offset, offset + end - start);
+				}
+				cells.set(previousCells.subarray(start, end), offset);
+				offset += end - start;
+				continue;
+			}
 
 			// Only attempt to render lines that the GPU renderer can handle
 			if (!this._viewGpuContext.canRender(viewLineOptions, viewportData, y)) {
 				continue;
 			}
 
-			lineData = viewportData.getViewLineRenderingData(y);
-			tabXOffset = 0;
+			const lineData = viewportData.getViewLineRenderingData(y);
+			const lineTop = viewportData.relativeVerticalOffset[y - viewportData.startLineNumber] * dpr;
+			const content = lineData.content;
+			const monospace = lineData.isBasicASCII && viewLineOptions.useMonospaceOptimizations;
+			const contentSegmenter: IContentSegmenter | undefined = monospace ? undefined : createContentSegmenter(lineData, viewLineOptions);
+			const decorations = lineData.inlineDecorations;
+			const tokens = lineData.tokens;
 
-			contentSegmenter = createContentSegmenter(lineData, viewLineOptions);
-			charWidth = viewLineOptions.spaceWidth * dpr;
-			absoluteOffsetX = 0;
+			// A line has at most a glyph per column
+			const needed = offset + Math.min(content.length, ViewportRenderStrategy.maxSupportedColumns) * CellBufferInfo.FloatsPerEntry;
+			if (needed > cells.length) {
+				cells = this._cells = grow(cells, offset, needed);
+			}
 
-			tokens = lineData.tokens;
-			tokenStartIndex = lineData.minColumn - 1;
-			tokenEndIndex = 0;
+			let charWidth = spaceWidth;
+			let tabXOffset = 0;
+			let absoluteOffsetX = (lineData.minColumn - 1) * charWidth;
+			let tokenStartIndex = lineData.minColumn - 1;
+
 			for (let tokenIndex = 0, tokensLen = tokens.getCount(); tokenIndex < tokensLen; tokenIndex++) {
-				tokenEndIndex = tokens.getEndOffset(tokenIndex);
+				const tokenEndIndex = Math.min(tokens.getEndOffset(tokenIndex), ViewportRenderStrategy.maxSupportedColumns);
 				if (tokenEndIndex <= tokenStartIndex) {
 					// The faux indent part of the line should have no token type
 					continue;
 				}
 
-				tokenMetadata = tokens.getMetadata(tokenIndex);
+				const tokenMetadata = tokens.getMetadata(tokenIndex);
+				let glyphsStyleSetId = noDecorationStyleSetId;
+				let glyphs = atlas.getAsciiGlyphs(rasterizer, tokenMetadata, glyphsStyleSetId);
 
-				for (x = tokenStartIndex; x < tokenEndIndex; x++) {
-					// Only render lines that do not exceed maximum columns
-					if (x > ViewportRenderStrategy.maxSupportedColumns) {
-						break;
-					}
-					segment = contentSegmenter.getSegmentAtIndex(x);
-					if (segment === undefined) {
+				for (let x = tokenStartIndex; x < tokenEndIndex; x++) {
+					const chars = monospace ? content[x] : contentSegmenter!.getSegmentAtIndex(x);
+					if (chars === undefined) {
 						continue;
 					}
-					chars = segment;
 
-					if (!(lineData.isBasicASCII && viewLineOptions.useMonospaceOptimizations)) {
-						charWidth = this.glyphRasterizer.getTextMetrics(chars).width;
+					if (chars === '\t') {
+						// Find the pixel offset between the current position and the next tab stop
+						const offsetBefore = x + tabXOffset;
+						tabXOffset = CursorColumns.nextRenderTabStop(x + tabXOffset, lineData.tabSize);
+						absoluteOffsetX += spaceWidth * (tabXOffset - offsetBefore);
+						// Convert back to offset excluding x and the current character
+						tabXOffset -= x + 1;
+						continue;
 					}
 
-					decorationStyleSetColor = undefined;
-					decorationStyleSetBold = undefined;
-					decorationStyleSetOpacity = undefined;
+					if (!monospace) {
+						charWidth = rasterizer.getTextMetrics(chars).width;
+					}
 
-					// Apply supported inline decoration styles to the cell metadata
-					for (decoration of lineData.inlineDecorations) {
-						// This is Range.strictContainsPosition except it works at the cell level,
-						// it's also inlined to avoid overhead.
-						if (
-							(y < decoration.range.startLineNumber || y > decoration.range.endLineNumber) ||
-							(y === decoration.range.startLineNumber && x < decoration.range.startColumn - 1) ||
-							(y === decoration.range.endLineNumber && x >= decoration.range.endColumn - 1)
-						) {
-							continue;
-						}
+					if (chars === ' ') {
+						absoluteOffsetX += charWidth;
+						continue;
+					}
 
-						const rules = ViewGpuContext.decorationCssRuleExtractor.getStyleRules(this._viewGpuContext.canvas.domNode, decoration.inlineClassName);
-						for (const rule of rules) {
-							for (const r of rule.style) {
-								const value = rule.styleMap.get(r)?.toString() ?? '';
-								switch (r) {
-									case 'color': {
-										// TODO: This parsing and error handling should move into canRender so fallback
-										//       to DOM works
-										const parsedColor = Color.Format.CSS.parse(value);
-										if (!parsedColor) {
-											throw new BugIndicatingError('Invalid color format ' + value);
-										}
-										decorationStyleSetColor = parsedColor.toNumber32Bit();
-										break;
-									}
-									case 'font-weight': {
-										const parsedValue = parseCssFontWeight(value);
-										if (parsedValue >= 400) {
-											decorationStyleSetBold = true;
-											// TODO: Set bold (https://github.com/microsoft/vscode/issues/237584)
-										} else {
-											decorationStyleSetBold = false;
-											// TODO: Set normal (https://github.com/microsoft/vscode/issues/237584)
-										}
-										break;
-									}
-									case 'opacity': {
-										const parsedValue = parseCssOpacity(value);
-										decorationStyleSetOpacity = parsedValue;
-										break;
-									}
-									default: throw new BugIndicatingError('Unexpected inline decoration style');
-								}
+					let decorationStyleSetId = noDecorationStyleSetId;
+					if (decorations.length > 0) {
+						let color: number | undefined;
+						let bold: boolean | undefined;
+						let opacity: number | undefined;
+						let strikethrough: boolean | undefined;
+						let strikethroughThickness: number | undefined;
+						let strikethroughColor: number | undefined;
+						let decorated = false;
+						for (let i = 0; i < decorations.length; i++) {
+							// This is Range.strictContainsPosition except it works at the cell level,
+							// it's also inlined to avoid overhead.
+							const range = decorations[i].range;
+							if (
+								(y < range.startLineNumber || y > range.endLineNumber) ||
+								(y === range.startLineNumber && x < range.startColumn - 1) ||
+								(y === range.endLineNumber && x >= range.endColumn - 1)
+							) {
+								continue;
 							}
+							const style = this._getDecorationStyle(decorations[i].inlineClassName);
+							decorated = true;
+							color = style.color ?? color;
+							bold = style.bold ?? bold;
+							opacity = style.opacity ?? opacity;
+							strikethrough = style.strikethrough ?? strikethrough;
+							strikethroughThickness = style.strikethroughThickness ?? strikethroughThickness;
+							strikethroughColor = style.strikethroughColor ?? strikethroughColor;
+						}
+						if (decorated) {
+							decorationStyleSetId = ViewGpuContext.decorationStyleCache.getOrCreateEntry(color, bold, opacity, strikethrough, strikethroughThickness, strikethroughColor);
 						}
 					}
 
-					if (chars === ' ' || chars === '\t') {
-						// Zero out glyph to ensure it doesn't get rendered
-						cellIndex = ((y - 1) * ViewportRenderStrategy.maxSupportedColumns + x) * Constants.IndicesPerCell;
-						cellBuffer.fill(0, cellIndex, cellIndex + CellBufferInfo.FloatsPerEntry);
-						// Adjust xOffset for tab stops
-						if (chars === '\t') {
-							// Find the pixel offset between the current position and the next tab stop
-							const offsetBefore = x + tabXOffset;
-							tabXOffset = CursorColumns.nextRenderTabStop(x + tabXOffset, lineData.tabSize);
-							absoluteOffsetX += charWidth * (tabXOffset - offsetBefore);
-							// Convert back to offset excluding x and the current character
-							tabXOffset -= x + 1;
-						} else {
-							absoluteOffsetX += charWidth;
+					// Half a step more, so that the position used is the nearest one (as Skia does)
+					const glyphX = absoluteOffsetX + 0.5 / SUB_PIXEL_POSITIONS;
+					const glyphColumn = Math.floor(glyphX);
+					let glyph: Readonly<ITextureAtlasPageGlyph> | undefined;
+					const code = chars.length === 1 ? chars.charCodeAt(0) : 128;
+					if (code < 128) {
+						if (decorationStyleSetId !== glyphsStyleSetId) {
+							glyphsStyleSetId = decorationStyleSetId;
+							glyphs = atlas.getAsciiGlyphs(rasterizer, tokenMetadata, decorationStyleSetId);
 						}
-						continue;
+						const index = code * SUB_PIXEL_POSITIONS + Math.floor((glyphX - glyphColumn) * SUB_PIXEL_POSITIONS);
+						glyph = glyphs[index];
+						if (!glyph) {
+							glyph = atlas.getGlyph(rasterizer, chars, tokenMetadata, decorationStyleSetId, glyphX);
+							// Rasterizing may have emptied the atlas, and this table with it
+							glyphs = atlas.getAsciiGlyphs(rasterizer, tokenMetadata, decorationStyleSetId);
+							glyphs[index] = glyph;
+						}
+					} else {
+						glyph = atlas.getGlyph(rasterizer, chars, tokenMetadata, decorationStyleSetId, glyphX);
 					}
 
-					const decorationStyleSetId = ViewGpuContext.decorationStyleCache.getOrCreateEntry(decorationStyleSetColor, decorationStyleSetBold, decorationStyleSetOpacity);
-					glyph = this._viewGpuContext.atlas.getGlyph(this.glyphRasterizer, chars, tokenMetadata, decorationStyleSetId, absoluteOffsetX);
-
-					absoluteOffsetY = Math.round(
+					cells[offset + CellBufferInfo.Offset_X] = glyphColumn;
+					cells[offset + CellBufferInfo.Offset_Y] = Math.round(
 						// Top of layout box (includes line height)
-						viewportData.relativeVerticalOffset[y - viewportData.startLineNumber] * dpr +
+						lineTop +
 
 						// Delta from top of layout box (includes line height) to top of the inline box (no line height)
-						Math.floor((viewportData.lineHeight * dpr - (glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent)) / 2) +
+						Math.floor((lineHeight - (glyph.fontBoundingBoxAscent + glyph.fontBoundingBoxDescent)) / 2) +
 
 						// Delta from top of inline box (no line height) to top of glyph origin. If the glyph was drawn
 						// with a top baseline for example, this ends up drawing the glyph correctly using the alphabetical
 						// baseline.
 						glyph.fontBoundingBoxAscent
 					);
-
-					cellIndex = ((y - viewportData.startLineNumber) * ViewportRenderStrategy.maxSupportedColumns + x) * Constants.IndicesPerCell;
-					cellBuffer[cellIndex + CellBufferInfo.Offset_X] = Math.floor(absoluteOffsetX);
-					cellBuffer[cellIndex + CellBufferInfo.Offset_Y] = absoluteOffsetY;
-					cellBuffer[cellIndex + CellBufferInfo.GlyphIndex] = glyph.glyphIndex;
-					cellBuffer[cellIndex + CellBufferInfo.TextureIndex] = glyph.pageIndex;
+					cells[offset + CellBufferInfo.GlyphIndex] = glyph.glyphIndex;
+					cells[offset + CellBufferInfo.TextureIndex] = glyph.pageIndex;
+					offset += CellBufferInfo.FloatsPerEntry;
 
 					// Adjust the x pixel offset for the next character
 					absoluteOffsetX += charWidth;
@@ -374,37 +357,84 @@ export class ViewportRenderStrategy extends BaseRenderStrategy {
 
 				tokenStartIndex = tokenEndIndex;
 			}
-
-			// Clear to end of line
-			fillStartIndex = ((y - viewportData.startLineNumber) * ViewportRenderStrategy.maxSupportedColumns + tokenEndIndex) * Constants.IndicesPerCell;
-			fillEndIndex = ((y - viewportData.startLineNumber) * ViewportRenderStrategy.maxSupportedColumns) * Constants.IndicesPerCell;
-			cellBuffer.fill(0, fillStartIndex, fillEndIndex);
 		}
 
-		const visibleObjectCount = (viewportData.endLineNumber - viewportData.startLineNumber + 1) * lineIndexCount;
+		lineOffsets.push(offset);
+		this._cellCount = offset / CellBufferInfo.FloatsPerEntry;
+	}
 
-		// This render strategy always uploads the whole viewport
-		this._device.queue.writeBuffer(
-			this._cellBindBuffer,
-			0,
-			cellBuffer.buffer,
-			0,
-			(viewportData.endLineNumber - viewportData.startLineNumber) * lineIndexCount * Float32Array.BYTES_PER_ELEMENT
-		);
+	private _getDecorationStyle(inlineClassName: string): IDecorationStyle {
+		let result = this._decorationStyles.get(inlineClassName);
+		if (!result) {
+			result = this._readDecorationStyle(inlineClassName);
+			this._decorationStyles.set(inlineClassName, result);
+		}
+		return result;
+	}
 
-		this._activeDoubleBufferIndex = this._activeDoubleBufferIndex ? 0 : 1;
-
-		this._visibleObjectCount = visibleObjectCount;
-
-		return visibleObjectCount;
+	/** Reads what `canRender` accepted: only the properties it allows can occur here. */
+	private _readDecorationStyle(inlineClassName: string): IDecorationStyle {
+		const result: IDecorationStyle = {};
+		const canvas = this._viewGpuContext.canvas.domNode;
+		for (const rule of ViewGpuContext.decorationCssRuleExtractor.getStyleRules(canvas, inlineClassName)) {
+			for (const property of rule.style) {
+				const value = rule.styleMap.get(property)?.toString() ?? '';
+				switch (property) {
+					case 'color': {
+						const parsedColor = Color.Format.CSS.parse(ViewGpuContext.resolveCssColor(canvas, value));
+						if (!parsedColor) {
+							throw new BugIndicatingError('Invalid color format ' + value);
+						}
+						result.color = parsedColor.toNumber32Bit();
+						break;
+					}
+					case 'font-weight':
+						result.bold = parseCssFontWeight(value) >= 600;
+						break;
+					case 'opacity':
+						result.opacity = parseCssOpacity(value);
+						break;
+					case 'text-decoration':
+					case 'text-decoration-line':
+						if (value === 'line-through') {
+							result.strikethrough = true;
+						}
+						break;
+					case 'text-decoration-thickness': {
+						const match = value.match(/^(\d+(?:\.\d+)?)px$/);
+						if (match) {
+							result.strikethroughThickness = parseFloat(match[1]);
+						}
+						break;
+					}
+					case 'text-decoration-color': {
+						const parsedColor = Color.Format.CSS.parse(ViewGpuContext.resolveCssColor(canvas, value));
+						if (parsedColor) {
+							result.strikethroughColor = parsedColor.toNumber32Bit();
+						}
+						break;
+					}
+					case 'text-decoration-style':
+						// These are validated in canRender and use default behavior
+						break;
+					default: throw new BugIndicatingError('Unexpected inline decoration style');
+				}
+			}
+		}
+		return result;
 	}
 
 	draw(pass: GPURenderPassEncoder, viewportData: ViewportData): void {
-		if (this._visibleObjectCount <= 0) {
-			throw new BugIndicatingError('Attempt to draw 0 objects');
+		if (this._cellCount > 0) {
+			pass.draw(quadVertices.length / 2, this._cellCount);
 		}
-		pass.draw(quadVertices.length / 2, this._visibleObjectCount);
 	}
+}
+
+function grow(cells: Float32Array<ArrayBuffer>, used: number, needed: number): Float32Array<ArrayBuffer> {
+	const grown = new Float32Array(Math.max(needed, cells.length * 2));
+	grown.set(cells.subarray(0, used));
+	return grown;
 }
 
 function parseCssFontWeight(value: string) {

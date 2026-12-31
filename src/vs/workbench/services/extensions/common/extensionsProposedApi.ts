@@ -17,6 +17,7 @@ import { Extensions, IExtensionFeatureMarkdownRenderer, IExtensionFeaturesRegist
 import { IMarkdownString, MarkdownString } from '../../../../base/common/htmlContent.js';
 import { Mutable } from '../../../../base/common/types.js';
 import { VOLT_OPEN_API_PROPOSALS } from '../../../../platform/voltPlugins/common/voltApiProposals.js';
+import { extensionsAllowedAnyApiProposal } from './extensionsProposedApiExceptions.js';
 
 export class ExtensionsProposedApi {
 
@@ -78,6 +79,11 @@ export class ExtensionsProposedApi {
 		}
 
 
+		if (extensionsAllowedAnyApiProposal.has(key)) {
+			// hard-coded exception: the extension uses the proposals it declares
+			return;
+		}
+
 		if (this._productEnabledExtensions.has(key)) {
 			// NOTE that proposals that are listed in product.json override whatever is declared in the extension
 			// itself. This is needed for us to know what proposals are used "in the wild". Merging product.json-proposals
@@ -90,7 +96,7 @@ export class ExtensionsProposedApi {
 			const extensionSet = new Set(extension.enabledApiProposals);
 			const diff = new Set([...extensionSet].filter(a => !productSet.has(a)));
 			if (diff.size > 0) {
-				this._logService.error(`Extension '${key}' appears in product.json but enables LESS API proposals than the extension wants.\npackage.json (LOSES): ${[...extensionSet].join(', ')}\nproduct.json (WINS): ${[...productSet].join(', ')}`);
+				this._logService.error(`Extension '${key}' appears in product.json but enables LESS API proposals than the extension wants.\npackage.json (LOSES): ${[...extensionSet].join('\n')}\nproduct.json (WINS): ${[...productSet].join('\n')}\nDELTA: ${[...diff].join('\n')}`);
 
 				if (this._environmentService.isExtensionDevelopment) {
 					this._logService.error(`Proceeding with EXTRA proposals (${[...diff].join(', ')}) because extension is in development mode. Still, this EXTENSION WILL BE BROKEN unless product.json is updated.`);

@@ -602,7 +602,7 @@ class WorkflowTemplateService extends Disposable implements IWorkflowTemplateSer
 	}
 
 	private async fetchText(url: string, token: CancellationToken, headers?: Record<string, string>): Promise<string> {
-		const context = await this.requestService.request({ type: 'GET', url, headers: { 'User-Agent': 'Volt', ...headers }, timeout: 20000 }, token);
+		const context = await this.requestService.request({ callSite: 'volt.workflowTemplateService', type: 'GET', url, headers: { 'User-Agent': 'Volt', ...headers }, timeout: 20000 }, token);
 		const status = context.res.statusCode ?? 0;
 		if (status < 200 || status >= 300) {
 			if (status === 403 && context.res.headers['x-ratelimit-remaining'] === '0') {

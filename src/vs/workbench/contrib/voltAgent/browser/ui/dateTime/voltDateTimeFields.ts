@@ -27,6 +27,7 @@ import {
 	timeSlots,
 	weekdayLabels,
 } from './voltDateTime.js';
+import { formatTime12, VoltTimeWheel } from './voltTimeWheel.js';
 
 let popoverIds = 0;
 
@@ -368,6 +369,11 @@ export interface IVoltTimeFieldOptions {
 	readonly value: number;
 	/** Minutes between the times listed; typing can still set any minute. */
 	readonly step?: number;
+	/**
+	 * Hour, minute and AM/PM wheels under the field instead of a list of times, and the field reads
+	 * on a 12-hour clock. The wheels set the time as they settle.
+	 */
+	readonly wheel?: boolean;
 	readonly ariaLabel: string;
 	readonly locale?: string;
 }
@@ -390,6 +396,7 @@ export class VoltTimeField extends VoltPopoverField {
 	/** The highlighted time in the open list. */
 	private active: number | undefined;
 	private readonly listStore = this._register(new DisposableStore());
+	private wheel: VoltTimeWheel | undefined;
 
 	constructor(parent: HTMLElement, private readonly options: IVoltTimeFieldOptions) {
 		super(parent, 'time');
@@ -436,6 +443,10 @@ export class VoltTimeField extends VoltPopoverField {
 			if (!this.isOpen) {
 				this.openList();
 			}
+			if (this.wheel) {
+				this.wheel.setValue(typed);
+				return;
+			}
 			this.highlight(this.nearestSlot(typed), true);
 		}));
 		this._register(addDisposableListener(this.input, EventType.KEY_DOWN, e => this.onInputKey(e)));
@@ -455,7 +466,7 @@ export class VoltTimeField extends VoltPopoverField {
 	/** Times before `minutes` turn unpickable in the list (the day is today); undefined lifts it. */
 	setMin(minutes: number | undefined): void {
 		this.min = minutes;
-		if (this.isOpen) {
+		if (this.isOpen && !this.wheel) {
 			this.renderList();
 		}
 	}
@@ -470,8 +481,12 @@ export class VoltTimeField extends VoltPopoverField {
 		}
 	}
 
+	private label(minutes: number): string {
+		return this.options.wheel ? formatTime12(minutes, this.options.locale) : formatTimeLabel(minutes, this.options.locale);
+	}
+
 	private syncInput(): void {
-		this.input.value = formatTimeLabel(this.minutes, this.options.locale);
+		this.input.value = this.label(this.minutes);
 		this.input.classList.remove('invalid');
 	}
 
@@ -492,12 +507,17 @@ export class VoltTimeField extends VoltPopoverField {
 
 	protected override onDidClosePopover(): void {
 		this.listStore.clear();
+		this.wheel = undefined;
 		this.active = undefined;
 		this.input.setAttribute('aria-expanded', 'false');
 		this.input.removeAttribute('aria-activedescendant');
 	}
 
 	private openList(): void {
+		if (this.options.wheel) {
+			this.openWheel();
+			return;
+		}
 		const popover = this.openPopover('times', 'listbox');
 		popover.setAttribute('aria-label', this.options.ariaLabel);
 		this.input.setAttribute('aria-expanded', 'true');
@@ -505,6 +525,22 @@ export class VoltTimeField extends VoltPopoverField {
 		this.renderList();
 		this.placePopover();
 		this.highlight(this.nearestSlot(this.minutes), true, 'center');
+	}
+
+	private openWheel(focus = false): void {
+		const popover = this.openPopover('wheel', 'dialog');
+		popover.setAttribute('aria-label', this.options.ariaLabel);
+		this.input.setAttribute('aria-expanded', 'true');
+		this.input.setAttribute('aria-controls', popover.id);
+		const wheel = this.wheel = this.listStore.add(new VoltTimeWheel(popover, { value: this.minutes, ariaLabel: this.options.ariaLabel, locale: this.options.locale }));
+		this.listStore.add(wheel.onDidChange(minutes => this.setValue(minutes)));
+		this.listStore.add(wheel.onDidSubmit(() => this.pick(wheel.value)));
+		this.placePopover();
+		// Scroll positions stick once the columns are laid out.
+		wheel.setValue(this.minutes);
+		if (focus) {
+			wheel.focus();
+		}
 	}
 
 	private slots(): number[] {
@@ -598,6 +634,14 @@ export class VoltTimeField extends VoltPopoverField {
 			case 'ArrowDown':
 			case 'ArrowUp': {
 				e.preventDefault();
+				if (this.options.wheel) {
+					if (!this.isOpen) {
+						this.openWheel(true);
+					} else {
+						this.wheel?.focus();
+					}
+					return;
+				}
 				if (!this.isOpen) {
 					this.openList();
 					return;
@@ -616,7 +660,7 @@ export class VoltTimeField extends VoltPopoverField {
 			case 'Enter': {
 				// What was typed wins over the highlight: "9:07" means 9:07, not the 9:15 row.
 				const typed = parseTimeInput(this.input.value);
-				const typedChanged = typed !== undefined && this.input.value !== formatTimeLabel(this.minutes, this.options.locale);
+				const typedChanged = typed !== undefined && this.input.value !== this.label(this.minutes);
 				if (this.isOpen || typedChanged || typed === undefined) {
 					e.preventDefault();
 					e.stopPropagation();

@@ -113,6 +113,7 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		@IProductService private readonly productService: IProductService,
 	) {
 		super();
+		this.renderResult = channelResultRenderer(history);
 		this._register(orchestrator.onDidChange(change => this.touch([...change.threads.map(id => this.rootOf(id)), ...change.tasks.map(id => orchestrator.getState().tasks[id]?.rootId)])));
 		this._register(runtime.onDidChangeQuestions(id => this.touch([this.rootOf(id)])));
 		this._register(runtime.onDidChangeAccess(() => this.touch(this.waiting())));
@@ -270,7 +271,7 @@ class ServerChannelChats extends Disposable implements IChannelChats {
 		return buildVoltOpenUrl({ kind: 'session', id: chatId, ...(turnId ? { turn: turnId } : {}), env: this.environmentId }, scheme);
 	}
 
-	readonly renderResult = channelResultRenderer(this.history);
+	readonly renderResult: ChannelResultRenderer;
 }
 
 export interface IServerChannelsOptions {

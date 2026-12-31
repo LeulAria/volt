@@ -21,6 +21,8 @@ import { accessibleViewIsShown, accessibleViewCurrentProviderId, AccessibilityVe
 import { TerminalHistoryCommandId } from '../../history/common/terminal.history.js';
 import { TerminalSuggestCommandId } from '../../suggest/common/terminal.suggest.js';
 import { TerminalSuggestSettingId } from '../../suggest/common/terminalSuggestConfiguration.js';
+import { HasSpeechProvider } from '../../../speech/common/speechService.js';
+import { AppearanceCustomizationSettings } from '../../../../browser/appearanceCustomization/appearanceCustomizationModel.js';
 
 export const enum ClassName {
 	Active = 'active',
@@ -62,6 +64,11 @@ export class TerminalAccessibilityHelpProvider extends Disposable implements IAc
 			localize('openDetectedLink', 'The Open Detected Link command<keybinding:{0}> enables screen readers to easily open links found in the terminal.', TerminalLinksCommandId.OpenDetectedLink),
 			localize('newWithProfile', 'The Create New Terminal (With Profile) command<keybinding:{0}> allows for easy terminal creation using a specific profile.', TerminalCommandId.NewWithProfile),
 			localize('focusAfterRun', 'Configure what gets focused after running selected text in the terminal with `{0}`.', TerminalSettingId.FocusAfterRun),
+			this._configurationService.getValue(AppearanceCustomizationSettings.ENABLED) !== true
+				? localize('iconPicker', "Change Icon opens a searchable icon grid. Enter a name or search term to filter, then press Down Arrow to enter the grid. Arrow keys move between icons, Home and End move to the first and last icon, and Up Arrow from the top row returns to search. Tab and Shift+Tab move between search, the Reset to Default action after it, and the grid. Press Enter to choose an icon or reset the default terminal icon without changing its color. Escape cancels without changing the icon.")
+				: this._configurationService.getValue(AppearanceCustomizationSettings.LAYOUT) === 'separate'
+					? localize('customizeSeparate', "A terminal tab's VS Code context menu has Change Color and Change Icon items. Right Arrow or Enter on one opens its choices beside the menu: color swatches, or a searchable icon grid. Choices apply immediately, Reset to Default clears only that property, and Escape returns to the menu. Use Rename... on a focused tab<keybinding:{0}> to change the name. Native menu items and the Terminal: Change Color and Terminal: Change Icon commands open the same choices on their own, and Escape closes them.", TerminalCommandId.RenameActiveTab)
+					: localize('customizeCombined', "A terminal tab's VS Code context menu has an Appearance item. Right Arrow or Enter on it opens a Color row and an Icon row beside the menu; Up and Down Arrow move between the rows and Left and Right Arrow within a row. Choices apply immediately. Each row ends with Reset to Default, which clears only that property, and the Icon row with More Icons, which shows a searchable icon grid. Escape returns to the menu. Use Rename... on a focused tab<keybinding:{0}> to change the name. Native menu items and the Terminal: Change Color and Terminal: Change Icon commands open the same choices on their own, and Escape closes them.", TerminalCommandId.RenameActiveTab),
 		];
 
 		if (!this._configurationService.getValue(TerminalAccessibilitySettingId.AccessibleViewFocusOnCommandExecution)) {
@@ -69,7 +76,7 @@ export class TerminalAccessibilityHelpProvider extends Disposable implements IAc
 		}
 
 		if (this._configurationService.getValue(TerminalSuggestSettingId.Enabled)) {
-			content.push(localize('suggestTrigger', 'The terminal request completions command can be invoked manually<keybinding:{0}>, but also appears while typing.', TerminalSuggestCommandId.RequestCompletions));
+			content.push(localize('suggestTrigger', 'The terminal request completions command can be invoked manually<keybinding:{0}>, but also appears while typing.', TerminalSuggestCommandId.TriggerSuggest));
 			content.push(localize('suggest', 'When the terminal suggest widget is focused:'));
 			content.push(localize('suggestCommands', '- Accept the suggestion<keybinding:{0}> and configure suggest settings<keybinding:{1}>.', TerminalSuggestCommandId.AcceptSelectedSuggestion, TerminalSuggestCommandId.ConfigureSettings));
 			content.push(localize('suggestCommandsMore', '- Toggle between the widget and terminal<keybinding:{0}> and toggle details focus<keybinding:{1}> to learn more about the suggestion.', TerminalSuggestCommandId.ToggleDetails, TerminalSuggestCommandId.ToggleDetailsFocus));
@@ -79,6 +86,10 @@ export class TerminalAccessibilityHelpProvider extends Disposable implements IAc
 
 		if (this._instance.shellType === WindowsShellType.CommandPrompt) {
 			content.push(localize('commandPromptMigration', "Consider using powershell instead of command prompt for an improved experience"));
+		}
+
+		if (HasSpeechProvider.getValue(this._contextKeyService)) {
+			content.push(localize('terminalDictation', 'Start or stop dictation in the terminal<keybinding:{0}>.', TerminalCommandId.StartVoice));
 		}
 
 		if (this._hasShellIntegration) {

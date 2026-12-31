@@ -39,6 +39,7 @@ import { EditorInput } from '../../../common/editor/editorInput.js';
 import { IEditorGroup } from '../../../services/editor/common/editorGroupsService.js';
 import { IEditorService } from '../../../services/editor/common/editorService.js';
 import { IHttpRequestSpec } from '../../../services/voltRuntime/common/ide/httpFile.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbContext, IVoltCrumbSource } from '../../voltAgent/browser/chrome/voltBreadcrumbs.js';
 import { createVoltButton, voltButtonClasses } from '../../voltAgent/browser/chrome/voltButton.js';
 import { IVoltMenuSection, showVoltMenu } from '../../voltAgent/browser/ui/menu/voltMenu.js';
 import { openInAgentTools } from '../../voltAgent/browser/workspace/agentSurfaceHost.js';
@@ -275,9 +276,12 @@ const MAX_SIDEBAR = 480;
  * collection's or environment's page) in front. Below 640px the left side folds away behind its
  * toggle and opens over the content.
  */
-export class VoltHttpClientEditor extends EditorPane {
+export class VoltHttpClientEditor extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = VOLT_HTTP_EDITOR_ID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private root!: HTMLElement;
 	private sideHost!: HTMLElement;
@@ -613,6 +617,7 @@ export class VoltHttpClientEditor extends EditorPane {
 		} else {
 			// Its element stays (a press on it may be the start of a drag): only the marks move.
 			this.markActiveTab();
+			this._onDidChangeCrumbs.fire();
 		}
 		if (changed) {
 			this.showActive();
@@ -747,7 +752,50 @@ export class VoltHttpClientEditor extends EditorPane {
 		this.removeTab(tab);
 	}
 
+	/** The project, Volt Client, then the tab in front, with every open tab in its picker. */
+	voltCrumbs(context: IVoltCrumbContext): readonly IVoltCrumb[] {
+		const crumbs: IVoltCrumb[] = context.project ? [context.project] : [];
+		crumbs.push({ id: 'http', label: localize('voltHttp.crumb', "Volt Client"), icon: Codicon.globe });
+		const input = this.client;
+		const active = input?.tabs[input.active];
+		if (input && active) {
+			crumbs.push({
+				id: 'http:tab',
+				label: this.tabLabel(active),
+				choices: () => input.tabs.map((tab): IVoltCrumbChoice => {
+					const request = tab.kind === 'request' ? currentHttpRequest(this.collections, tab.state) : undefined;
+					return {
+						id: tabKey(tab),
+						label: this.tabLabel(tab),
+						description: request ? httpRequestBadge(request) : undefined,
+						icon: tab.kind === 'request' ? Codicon.globe : tab.kind === 'collection' ? Codicon.library : tab.kind === 'tool' ? Codicon.tools : Codicon.symbolVariable,
+						current: tab === input.tabs[input.active],
+						run: () => this.activate(tab),
+					};
+				}),
+			});
+		}
+		return crumbs;
+	}
+
+	private tabLabel(tab: HttpClientTab): string {
+		if (tab.kind === 'request') {
+			const request = currentHttpRequest(this.collections, tab.state);
+			return request ? httpRequestLabel(request) : localize('voltHttp.tabGone', "Deleted request");
+		}
+		if (tab.kind === 'collection') {
+			const entry = this.collections.get(tab.state.collection);
+			const folder = tab.state.folderId && entry ? findHttpItem(entry.collection, tab.state.folderId)?.item : undefined;
+			return folder?.name ?? (entry?.collection.format === 'postman' ? entry.collection.name : basename(tab.state.collection));
+		}
+		if (tab.kind === 'tool') {
+			return this.toolFiles(tab.tool).nameOf(tab.state.uri) ?? basename(tab.state.uri).replace(/\.volt-[a-z]+\.json$/i, '');
+		}
+		return tab.state.name || localize('voltHttp.environment', "Environment");
+	}
+
 	private renderTabStrip(): void {
+		this._onDidChangeCrumbs.fire();
 		this.stripStore.clear();
 		clearNode(this.tabList);
 		const input = this.client;
@@ -761,26 +809,22 @@ export class VoltHttpClientEditor extends EditorPane {
 			el.classList.toggle('active', index === input.active);
 			el.tabIndex = 0;
 			el.draggable = true;
-			let label: string;
+			const label = this.tabLabel(tab);
 			let dirty = false;
 			if (tab.kind === 'request') {
 				const request = currentHttpRequest(this.collections, tab.state);
 				const method = append(el, $('span.volt-http-row-method'));
 				method.textContent = request ? httpRequestBadge(request) : '';
 				method.dataset.method = request ? httpRequestBadgeKey(request) : '';
-				label = request ? httpRequestLabel(request) : localize('voltHttp.tabGone', "Deleted request");
 				dirty = isHttpRequestDirty(this.collections, tab.state);
 				el.classList.toggle('gone', !request);
 			} else if (tab.kind === 'collection') {
 				const entry = this.collections.get(tab.state.collection);
-				const folder = tab.state.folderId && entry ? findHttpItem(entry.collection, tab.state.folderId)?.item : undefined;
 				append(el, $('span.volt-http-open-tab-icon')).appendChild(renderIcon(tab.state.folderId ? Codicon.folder : entry?.collection.format === 'http' ? Codicon.file : Codicon.library));
-				label = folder?.name ?? (entry?.collection.format === 'postman' ? entry.collection.name : basename(tab.state.collection));
 			} else if (tab.kind === 'tool') {
 				const tool = HTTP_TOOLS.find(item => item.kind === tab.tool)!;
 				append(el, $('span.volt-http-open-tab-icon')).appendChild(renderHttpToolIcon(tool.icon));
 				const named = this.toolFiles(tab.tool).nameOf(tab.state.uri);
-				label = named ?? basename(tab.state.uri).replace(/\.volt-[a-z]+\.json$/i, '');
 				// A restored tab whose file nobody has read yet shows its file name: list the tool's files once, for their names.
 				if (named === undefined && !this.toolNamesAsked.has(tab.tool)) {
 					this.toolNamesAsked.add(tab.tool);
@@ -788,7 +832,6 @@ export class VoltHttpClientEditor extends EditorPane {
 				}
 			} else {
 				append(el, $('span.volt-http-open-tab-icon')).appendChild(renderIcon(Codicon.symbolVariable));
-				label = tab.state.name || localize('voltHttp.environment', "Environment");
 			}
 			append(el, $('span.volt-http-open-tab-label')).textContent = label;
 			setAgentTooltip(el, label);

@@ -78,8 +78,12 @@ const env = {
   VOLT_AGENT_SERVER_LAUNCHD: "0",
 };
 delete env.ELECTRON_RUN_AS_NODE;
+// Electron 45 builds name the binary after the product; older ones kept "Electron".
+const binary = [".build/electron/VOLT.app/Contents/MacOS/VOLT", ".build/electron/VOLT.app/Contents/MacOS/Electron"]
+  .map((path) => join(repo, path))
+  .find((path) => existsSync(path));
 const child = spawn(
-  join(repo, ".build/electron/VOLT.app/Contents/MacOS/Electron"),
+  binary ?? join(repo, ".build/electron/VOLT.app/Contents/MacOS/VOLT"),
   [
     ".",
     "--disable-extension=vscode.vscode-api-tests",

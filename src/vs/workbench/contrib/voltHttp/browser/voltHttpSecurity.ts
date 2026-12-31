@@ -686,7 +686,7 @@ export class VoltHttpSecurity extends Disposable implements IVoltHttpSecurity {
 		}
 		const method = request.method.toUpperCase();
 		try {
-			const context = await this.transport.request({ type: method, url: httpRequestUrl(request.url), headers, ...(method !== 'GET' && method !== 'HEAD' && request.body !== undefined ? { data: request.body } : {}), timeout: timeoutMs, followRedirects: 0, disableCache: true }, token);
+			const context = await this.transport.request({ callSite: 'volt.voltHttpSecurity', type: method, url: httpRequestUrl(request.url), headers, ...(method !== 'GET' && method !== 'HEAD' && request.body !== undefined ? { data: request.body } : {}), timeout: timeoutMs, followRedirects: 0, disableCache: true }, token);
 			if (!context.res.statusCode) {
 				return { request, error: 'The server answered with a redirect this window cannot read.' };
 			}

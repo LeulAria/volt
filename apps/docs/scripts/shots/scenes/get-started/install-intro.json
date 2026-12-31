@@ -1,0 +1,51 @@
+[
+  {
+    "size": [
+      1440,
+      900
+    ]
+  },
+  {
+    "palette": "Volt: Show Intro"
+  },
+  {
+    "waitFor": "!!document.querySelector('.volt-intro-reel.landed')"
+  },
+  {
+    "waitFor": "document.querySelector('.volt-intro-step > .volt-button')?.getAnimations({ subtree: true }).every(animation => animation.playState === 'finished')"
+  },
+  {
+    "move": [
+      1420,
+      880
+    ]
+  },
+  {
+    "shot": "/tmp/vd/raw/get-started/install-intro.png"
+  },
+  {
+    "click": "Get started"
+  },
+  {
+    "waitFor": "!!document.querySelector('.volt-intro-status button:enabled')",
+    "timeout": 20000
+  },
+  {
+    "move": [1420, 880]
+  },
+  {
+    "shot": "/tmp/vd/raw/get-started/install-intro-agents.png"
+  },
+  {
+    "eval": "(() => { const intro = document.querySelector('.volt-intro'); for (let i = 0; i < 2; i++) { intro.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', keyCode: 39, bubbles: true })); } return 1; })()"
+  },
+  {
+    "wait": 2500
+  },
+  {
+    "shot": "/tmp/vd/raw/get-started/install-intro-2.png"
+  },
+  {
+    "key": "Escape"
+  }
+]

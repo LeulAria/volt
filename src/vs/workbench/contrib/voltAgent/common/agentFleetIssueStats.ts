@@ -21,6 +21,8 @@ export interface IFleetIssueFacts {
 	readonly assignees: readonly string[];
 	readonly labels: readonly string[];
 	readonly updatedAt?: number;
+	/** The tracker's priority, or the one kept on this computer where the tracker has none. */
+	readonly priority?: { readonly id: string; readonly name: string };
 	readonly tracker?: {
 		readonly assigneeUsers: readonly { readonly id: string; readonly name: string; readonly login?: string }[];
 		readonly priority?: { readonly id: string; readonly name: string };
@@ -106,7 +108,7 @@ export function matchesFleetIssueFilters(issue: IFleetIssueFacts, where: { reado
 		&& any(filters.places, [where.place])
 		&& any(filters.labels, issue.labels)
 		&& any(filters.assignees, issue.assignees.length ? issue.assignees : [''])
-		&& any(filters.priorities, [issue.tracker?.priority?.name]);
+		&& any(filters.priorities, [(issue.priority ?? issue.tracker?.priority)?.name]);
 }
 
 /** Whether a done issue still belongs in the list. The week before is loaded only to be counted. */

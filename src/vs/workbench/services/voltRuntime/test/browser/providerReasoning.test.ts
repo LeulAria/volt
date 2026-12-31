@@ -5,6 +5,7 @@
 
 import assert from 'assert';
 import { bufferToStream, VSBuffer } from '../../../../../base/common/buffer.js';
+import { Event } from '../../../../../base/common/event.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { IRequestContext, IRequestOptions } from '../../../../../base/parts/request/common/request.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
@@ -40,6 +41,7 @@ function fakeRequests(routes: readonly IRoute[]): { service: IRequestService; se
 	const sent: IRequestOptions[] = [];
 	const service = {
 		_serviceBrand: undefined,
+		onDidCompleteRequest: Event.None,
 		async request(options: IRequestOptions): Promise<IRequestContext> {
 			sent.push(options);
 			const route = routes.find(candidate => candidate.match(options.url ?? ''));

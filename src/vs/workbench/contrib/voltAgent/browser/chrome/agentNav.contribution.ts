@@ -27,7 +27,7 @@ import { AgentEditorInput } from '../editor/agentEditorInput.js';
 import { VoltSettingsEditorInput } from '../../../voltSettings/browser/voltSettingsEditorInput.js';
 import { findAgentPanelGroup, openAgentPanel } from '../workspace/agentPanels.js';
 import { formatAgentTooltipShortcut, setAgentTooltip } from './agentTooltip.js';
-import { AgentNavHistory, agentSidebarNavDragClearance } from './agentNavHistory.js';
+import { AgentNavHistory, agentSidebarNavDragClearance, createEditorReveal } from './agentNavHistory.js';
 
 export const AGENT_NAV_BACK_COMMAND_ID = 'workbench.action.voltAgent.goBack';
 export const AGENT_NAV_FORWARD_COMMAND_ID = 'workbench.action.voltAgent.goForward';
@@ -207,7 +207,7 @@ class AgentNavContribution extends Disposable {
 		}
 		this.history.push({
 			key: navKey(editor),
-			open: () => this.reveal(editor),
+			open: createEditorReveal(editor, editor => this.reveal(editor), this.reopener(editor)),
 		});
 		this.paint();
 	}
@@ -224,15 +224,19 @@ class AgentNavContribution extends Disposable {
 		return pane.group.id === findAgentPanelGroup(this.editorGroupsService.mainPart).id;
 	}
 
-	private async reveal(editor: EditorInput): Promise<void> {
-		if (editor.isDisposed()) {
-			if (editor instanceof AgentEditorInput) {
-				await openAgentPanel(this.editorGroupsService, this.instantiationService, editor.sessionId, { preserveFocus: true });
-			} else if (editor instanceof VoltSettingsEditorInput) {
-				await this.editorService.openEditor(this.instantiationService.createInstance(VoltSettingsEditorInput), { pinned: true, preserveFocus: true });
-			}
-			return;
+	/** Opens the editor's place again once the editor itself is closed. Must not refer to the editor. */
+	private reopener(editor: EditorInput): () => Promise<void> {
+		if (editor instanceof AgentEditorInput) {
+			const sessionId = editor.sessionId;
+			return async () => { await openAgentPanel(this.editorGroupsService, this.instantiationService, sessionId, { preserveFocus: true }); };
 		}
+		if (editor instanceof VoltSettingsEditorInput) {
+			return async () => { await this.editorService.openEditor(this.instantiationService.createInstance(VoltSettingsEditorInput), { pinned: true, preserveFocus: true }); };
+		}
+		return async () => { };
+	}
+
+	private async reveal(editor: EditorInput): Promise<void> {
 		for (const group of this.editorGroupsService.mainPart.getGroups(GroupsOrder.MOST_RECENTLY_ACTIVE)) {
 			if (group.contains(editor)) {
 				await group.openEditor(editor, { pinned: true, preserveFocus: true });

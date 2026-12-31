@@ -1,31 +1,103 @@
 ---
 title: Tickets and issues
 description: >-
-  Connect Linear, Jira, GitHub, GitLab or Trello to Volt, browse issues, start an agent on an issue, link a ticket to a
-  chat, and split one ticket between several agents.
+  Connect Linear, Jira, GitHub, GitLab, Sentry, Asana, ClickUp, Shortcut, Trello or YouTrack to Volt, browse issues,
+  start an agent on an issue, link a ticket to a chat, and split one ticket between several agents.
 icon: Ticket
-keywords: [linear, jira, github issues, gitlab, trello, issue tracker, start agent on issue, spin off chat]
+keywords:
+  [
+    linear,
+    jira,
+    github issues,
+    gitlab,
+    sentry,
+    asana,
+    clickup,
+    shortcut,
+    youtrack,
+    trello,
+    issue tracker,
+    connect tracker,
+    api token,
+    start agent on issue,
+    spin off chat,
+  ]
 ---
 
-Connect your issue tracker and start agents on tickets. The chat knows the ticket, and the ticket's page shows its
+Connect your tracker and start agents on tickets. The chat knows the ticket, and the ticket's page shows its
 chats, branches and pull requests.
 
 <Callout type="info" title="New">
   New in Volt 0.0.8.
 </Callout>
 
-## Connect an issue tracker
+## Connect a tracker
 
-Run **Volt: Connect Issue Tracker** from the command palette, or choose **Connect an issue tracker** on the Issues tab.
+Run **Volt: Connect Issue Tracker** from the command palette. It opens where the command palette opens: a search line
+over the trackers, each with its logo. **Connect a Tracker** on [Fleet](/docs/tools/fleet#tracker)'s **Tracker** tab
+opens **Settings > Integrations**, where each tracker has a **Connect** button that opens its form directly. Type to narrow the list, then press <kbd>Enter</kbd>. The gear at the right of the line
+opens **Settings > Integrations**.
 
-| Tracker | How you sign in |
-| --- | --- |
-| Linear | **Sign in with browser** (Linear asks you to approve Volt), or a personal **API key** from Linear Settings > Security & access > Personal API keys. |
-| Jira | Your site's address, your Atlassian account's email and an API token from id.atlassian.com > Security > API tokens. On a Jira server, a personal access token from your Jira profile. |
-| GitHub | **Use GitHub CLI login** (the account `gh` is signed in to on this computer; Volt keeps no token), or a personal **Access token**, also for GitHub Enterprise Server. |
-| GitLab | An access token, or the GitLab CLI. |
-| Trello | An API key and token. |
-| Merge | A Merge API key and a linked account's token. |
+<Screenshot src="/docs/shots/tools/tickets.webp" alt="The Connect a tracker list in the command palette's place: a search line, then Linear, Jira, GitHub Issues, GitLab Issues, Sentry, Asana, ClickUp, Shortcut, Trello, YouTrack and Merge, each with its logo and what it signs in with" caption="Every tracker, with its logo and what it signs in with." />
+
+Picking one shows its form in the same place. The top line has the tracker's logo and name, and the tracker's own
+address at the right: click it to sign in there first. Each thing to enter is a row, with what to enter under its box
+and the page where that value is made as a link. Links open in your browser, and the form stays open while you are
+there. Press <kbd>Enter</kbd> or **Connect** when the rows are filled, <kbd>Esc</kbd> to leave.
+
+<Screenshot src="/docs/shots/tools/tickets-2.webp" alt="The Connect Jira form: the Jira logo and the site's address at the top, rows for Jira site, Atlassian account email and API token, a link to id.atlassian.com/manage-profile/security/api-tokens under the token, and Connect at the bottom" caption="A form: one row per value, with a link to the page that makes it." />
+
+| Tracker | What you enter | Where you make it |
+| --- | --- | --- |
+| Linear | A personal **API key**. With a Volt app registered for Linear, **Sign in with browser** as well. | [linear.app/settings/account/security](https://linear.app/settings/account/security) |
+| Jira | Your **Jira site**, your **Atlassian account email** and an **API token**. A Jira server of your own takes a **Personal access token** alone. | [id.atlassian.com/manage-profile/security/api-tokens](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| GitHub Issues | **GitHub CLI login** (the account `gh` is signed in to on this computer; Volt keeps no token), or an **Access token** with the `repo` scope, also for GitHub Enterprise Server. | [github.com/settings/tokens](https://github.com/settings/tokens) |
+| GitLab Issues | The **GitLab server** and a **Personal access token** with the `api` scope, or **GitLab CLI login**. | Your GitLab's **Preferences > Access tokens** |
+| Sentry | The **Sentry server** (keep `sentry.io` unless you host it) and a **Personal token** with the scopes `org:read`, `project:read`, `member:read`, `event:read` and `event:write` (`event:admin` to delete issues from Volt). | [sentry.io/settings/account/api/auth-tokens](https://sentry.io/settings/account/api/auth-tokens/) |
+| Asana | A **Personal access token**. | [app.asana.com/0/my-apps](https://app.asana.com/0/my-apps) |
+| ClickUp | A **Personal API token**. | [app.clickup.com/settings/apps](https://app.clickup.com/settings/apps) |
+| Shortcut | An **API token**. It belongs to one workspace. | [app.shortcut.com/settings/account/api-tokens](https://app.shortcut.com/settings/account/api-tokens) |
+| Trello | An **API key**, then a **Token** made for that key. The token's link appears once the key is in. | [trello.com/power-ups/admin](https://trello.com/power-ups/admin) |
+| YouTrack | Your **YouTrack site** and a **Permanent token** with the YouTrack scope. | Your YouTrack profile, under **Account Security** |
+| Merge | The **Merge API server**, your **Merge API key** and a **Linked account token**. Each linked account (Zendesk, Azure DevOps and more) is its own connection. | [app.merge.dev/keys](https://app.merge.dev/keys) |
+
+What you enter goes to Volt's background process, which keeps it in the system keychain. The window only ever sees who
+is connected. A value the tracker refuses is cleared from its box, and the reason shows under the rows.
+
+When the tracker accepts it, the top line reads "Jira connected" with the account's name. **Choose Projects** (or
+Teams, Repositories, Boards, Lists: the name follows the tracker) picks what Volt lists; **Done** leaves that for later.
+
+<Callout type="warn" title="Preview">
+  Sentry, Asana, ClickUp, Shortcut and YouTrack are new. They are built from each tracker's API reference and checked
+  against recorded answers, not yet against live accounts.
+</Callout>
+
+### What each tracker brings
+
+| Tracker | Issues live in | Besides reading and commenting |
+| --- | --- | --- |
+| Linear | Teams | Status, assignee, labels, priority, due date, sub-issues, relations, create, delete. |
+| Jira | Projects | Status by workflow, assignee, labels, priority, due date, epics and sprints, relations, create, delete. |
+| GitHub Issues | Repositories | Open and closed, assignees, labels, milestones, sub-issues, create. No delete: it closes as not planned. |
+| GitLab Issues | Projects | Open and closed, assignees, labels, milestones, due date, relations, create, delete. |
+| Sentry | Projects | **Unresolved**, **Resolved** or **Archived**; one assignee; priority; delete. An issue is an error Sentry grouped, so none is created by hand. Its description is the error, where it was raised, how often, and the top stack frames. |
+| Asana | Projects | A task's section is its status; assignee, tags, due date, subtasks, dependencies, create, delete. No priority. |
+| ClickUp | Lists | The list's statuses, several assignees, tags, priority, due date, subtasks, dependencies and links, create, delete. |
+| Shortcut | Teams | Workflow states, several owners, labels, deadline, epics and iterations, story links, create, delete. A pull request is added as an external link. No priority. |
+| Trello | Boards | A card's list is its status; members, labels, due date, create, delete. |
+| YouTrack | Projects | State, Priority and Assignee from the project's own fields; tags, subtasks, relations, create, delete. |
+| Merge | Collections | Status, assignees, priority, due date, create. Tags are read only. |
+
+#### Example: let an agent fix a Sentry error
+
+Your shop's checkout throws a `TypeError` in production and Sentry has grouped it as `SHOPFRONT-3F`.
+
+1. Run **Volt: Connect Issue Tracker** and type `sen`. Press <kbd>Enter</kbd> on **Sentry**.
+2. Click the link under **Personal token**, create a token with the scopes the row lists, and paste it. Press
+   <kbd>Enter</kbd>.
+3. Click **Choose Projects** and tick `shopfront`.
+4. On Fleet's **Tracker** tab, open `SHOPFRONT-3F` and click **Start Agent**. The chat starts with the error, where it
+   was raised and its top stack frames.
 
 ### Manage connections
 
@@ -33,36 +105,42 @@ Run **Volt: Connect Issue Tracker** from the command palette, or choose **Connec
 | --- | --- |
 | **Volt: Connect Issue Tracker** | Adds a connection. |
 | **Volt: Issue Tracker Integrations** | Lists your connections. |
-| **Volt: Choose Projects to Show in Issues** | Picks which projects, teams or boards of a tracker show in Issues. |
+| **Volt: Choose Projects to Show in Tracker** | Picks which projects, teams or boards of a tracker Volt lists. |
 | **Volt: Refresh Issues** | Reads the trackers again. |
 | **Volt: Disconnect Issue Tracker** | Removes a connection. |
 
+**Settings > Integrations** lists every tracker under **Issue Trackers** with its logo and a status pill: **Not connected**,
+**Connected** or **Needs attention**. A tracker you have not connected has a **Connect** button on the right. A connected one
+shows each account with how it signs in and when it last synced, and the account's actions as buttons under it:
+**Choose Projects** (or Repositories, Boards: the name follows the tracker), **Reconnect** when the sign-in expired,
+**Check** and **Disconnect**. Trackers that take more than one connection have **Add Server**, **Add Site** or **Add Linked
+Account** on the right.
+
+#### Example: add a second Jira site
+
+Your company moved part of its work to a new Jira site.
+
+1. Open **Settings > Integrations**. Jira shows **Connected** with your first site under it.
+2. Click **Add Site**. The Jira form opens: enter the new site's address, your email and an API token.
+3. A second account appears under Jira. Click its **Choose Projects** to pick which of its projects Volt lists.
+
 A connection is **Connected**, **Sign-in expired**, **Rate limited** (with until when), **Unreachable**, **Not working**
-or **Not checked yet**. The **Issue Trackers** status entry shows each account, its last sync and the last change Volt
-made on the tracker.
+or **Not checked yet**.
 
 ## Browse issues
 
-[Fleet](/docs/tools/fleet#issues)'s **Issues** tab lists the issues of every connected tracker and where each stands
-with its agent; Fleet describes its filters, board and keys. For one project, team or board, run **Volt: Open Issues**
-and pick it on the left of the Issues page.
+[Fleet](/docs/tools/fleet#tracker)'s **Tracker** tab lists the issues of every connected tracker and where each stands
+with its agent, as a [table](/docs/tools/fleet#the-table) you can sort, a list or a board. Its
+[**New Issue**](/docs/tools/fleet#new-issue) box reads `p1`-`p4`, `#label` and `@person` from the title line; Fleet
+describes its filters, board and keys. **Ask about your issues** opens the
+[Ask panel](/docs/tools/fleet#ask-about-the-fleet).
 
-| Control | What it does |
-| --- | --- |
-| **Filter issues** | Narrows the list as you type. |
-| **List**, **Board** | Shows issues as a list, or as a board with a column per status. |
-| **Group by** | Groups the list. |
-| **Sort by** | **Updated**, **Created** or **Priority**. |
-| **Filters** | **Anyone**, **Assigned to Me** or **Unassigned**; **Open** or **All, Including Closed**. |
-| New issue | Type a title and press <kbd>Enter</kbd>. With **Start agent** on, a chat opens with the new issue. |
-| **Refresh** | Reads the tracker again. |
-
-A row says "An agent is working on it" or "An agent is waiting on you", and counts its agent sessions. **Ask about your
-issues** opens the [Ask panel](/docs/tools/fleet#ask-about-the-fleet).
+Issues are browsed in this one place: Volt has no separate Issues page and no tracker item in the status bar.
+**Volt: Open Issues**, a ticket link and a chat's ticket all open Fleet on the **Tracker** tab.
 
 ## Start an agent on a ticket
 
-Click an issue to open its page, then use one of these:
+Click an issue on the **Tracker** tab to open it, then use one of these:
 
 | Button | What it does |
 | --- | --- |
@@ -77,25 +155,180 @@ Click an issue to open its page, then use one of these:
 | --- | --- |
 | Description and comments | The ticket's text, who opened it, and its comments. Earlier comments stay on the tracker. |
 | **Details** | **Status**, **Assignees**, **Priority**, **Labels**, **Due date**, **Type**, **Part of** and **Sub-issues**, with how many are done. |
-| **Chats** | The chats on this ticket, or "No agent works on this ticket yet". |
-| **Pull Requests** | Pull requests of this ticket's chats. |
 | **Branches** | Branches of this ticket's chats, with **Copy branch name** and **Create Branch**. |
-| **Progress** | Where the work stands. |
 
 Click a field to change it: status, assignee (**Assign to me**), priority, labels or due date (`YYYY-MM-DD`; empty
 clears it). A field you cannot change says to connect the tracker first. The page's menu has **Open in** the tracker and
 **Copy Link**.
 
-### Progress
+Under the title, the steps **Backlog**, **Agent**, **Test**, **Review**, **Pull request** and **Done** show where the issue stands.
+Click a step to read what it means for this issue; click it again to go back to the current one. Beside **Start Agent**,
+the **More Actions** button (**⋯**) has the rest of the issue's actions.
 
-| State | Meaning |
+### The work panel
+
+The right side of the page shows the work done on the issue, by every agent that worked on it. Hide or show it with
+**Toggle Work Panel** in the page's bar, and drag its edge to resize it. Volt remembers both, and hides the panel by
+itself when the page is narrower than 900 pixels.
+
+<Screenshot src="/docs/shots/tools/tickets-4.webp" alt="The issue page's work panel on its Context tab: the line 3 agents, 3 decisions, 5 files, a Filter context field, then entries under Today and Yesterday, such as the decision Soft-delete units that items still use opened to show why and the file it changed" caption="The Context tab: what every agent on the issue decided and did, newest first." />
+
+| Tab | What it shows |
 | --- | --- |
-| **Not started** | No agent works on it. |
-| **In progress** | No pull request yet. |
-| **In review** | A pull request is open. |
-| **Merged** | Close the ticket when it is shipped. |
+| **Agents** | The chats on this ticket, each with its model, when it last moved and what it has spent. The heading has their sum. For a ticket with sub-issues, each sub-issue that has agents, then **Total with sub-issues**. Click a chat to open it. |
+| **Context** | One history of the work, compiled from every chat on the ticket and grouped by day. Agents' own lines come first: decisions, findings, blockers, steps and hand-offs they record (see [What agents record](#what-agents-record)). Between them, in a quieter colour, is what Volt saw: an agent started, finished or failed, a pull request opened or merged, a file was produced. Click a line to open its reason and files. |
+| **Artifacts** | What the work produced, grouped by kind: **Pull requests** (with their lines added and removed), **Code changes**, **Documents**, **Images**, **Video**, **Audio** and **Other files**. Click one to open it. |
 
-The page also says when a chat is waiting on you or has a reply you have not read, with **Open Chat**.
+The line above the Context list sums it up, for example "3 agents · 2 pull requests · 14 decisions · 6 files".
+Type in **Filter context** to find words, or click the filter button beside it to narrow the list by chat, by time
+(**Last 24 hours**, **Last 7 days**, **Last 30 days**) or by kind. The list then says how many lines show, such as "3 of 17", and
+**Clear** shows them all again.
+
+On **Artifacts**, type in **Filter artifacts** to find a file or pull request by name, or click the filter button
+beside it and check the kinds to show, such as **Code changes** or **Images**. The menu lists only the kinds the work
+has, each with how many there are. While a filter is on, the button is filled and a line under the field says how many
+show, such as "1 of 8", with **Clear**.
+
+You don't have to open the page to see where the work stands. With an issue picked in the list, the panel beside it
+has a **Work** card under **Start Agent**: how many agents, pull requests, decisions and files there are, and the newest
+line an agent recorded. **View Context** and **Artifacts** open the issue's page with the work panel on that tab, and
+the history button at the top of the panel does the same as **View Context**.
+
+#### Example: catch up on an issue three agents worked on
+
+"Crud for unit" had one agent add the model, a second write the API and a third start the admin form.
+
+1. Open the issue as a page. The panel opens on **Context**.
+2. Click the filter button beside **Filter context** and choose **Kinds > Decisions**. Three lines are left: store units in their own table, soft-delete units that
+   items still use, and reuse the category form.
+3. Click "Soft-delete units that items still use" to read why and see that it changed `src/routes/units.ts`.
+4. Open **Artifacts** to see every file the work touched.
+
+### What a ticket cost
+
+On the work panel's **Agents** tab, each agent's row ends with what that chat has spent, in dollars, from the same
+figures as the [Usage](/docs/agents/usage) page. The **Agents** heading shows the sum for the ticket.
+
+A ticket with sub-issues adds them up: **Sub-issues** lists every sub-issue that has agents, with its own total
+(including anything under it), and **Total with sub-issues** is the whole of it. A chat linked to both a ticket and its
+sub-issue is counted once. A figure followed by `+` is a minimum: one of the agents used a model with no known price.
+
+The sum covers the chats linked to the ticket now. A chat you delete or unlink leaves it.
+
+#### Example: see what a feature cost
+
+`WEB-12` "Export orders as CSV" was split into three sub-issues, each worked by its own agents.
+
+1. Open `WEB-12` on the **Tracker** tab, then the **Agents** tab of its work panel.
+2. **Agents** reads "2 · $3.10": the two chats that planned and reviewed the split.
+3. **Sub-issues** lists `WEB-13` with "3 agents $6.10" and `WEB-14` with "1 agent $3.20".
+4. **Total with sub-issues** reads "6 agents $12.40".
+
+### Assignees
+
+The **Assignees** picker shows each person with their avatar: their picture from GitHub or the tracker when it has one,
+else their initials on a colour that stays the same for that person. **Assign to me** shows yours. Type to search by name
+or login. The **Assignees** row on the page shows the same avatars.
+
+### Create a branch
+
+**Create Branch** on the **Branch** row asks for the name in the same input as Source Control's **Create Branch...**. It is
+filled with the ticket's branch name (`volt.tickets.branchTemplate` after your branch prefix, `volt.git.branchPrefix`), with the part after the prefix
+selected, so you can keep it or type over it. The input says when the name is taken or git would refuse it, and when spaces
+will become dashes. Press <kbd>Enter</kbd> to make the branch and check it out.
+
+The branch is made in the ticket's own project: the project whose repository the issue belongs to, else the one Volt
+remembers for its team, project or board, else the only project. With several projects and no match, Volt asks which one
+and remembers it. If you have uncommitted changes, Volt asks first: they come along to the new branch, and nothing is
+stashed or discarded.
+
+### Example: start work on a bug by hand
+
+You want to fix "Crud for category" yourself before you give the rest to an agent.
+
+1. Open the issue and click the **Assignees** value. Choose **Assign to me**: your avatar shows on the row.
+2. Click **Create Branch**. The input shows `volt/feature/12-crud-for-category` with `feature/12-crud-for-category`
+   selected.
+3. Press <kbd>Enter</kbd>. Volt checks out the new branch in the repository of the issue and says
+   "Checked out volt/feature/12-crud-for-category for #12."
+
+## Triggers: start agents by themselves
+
+A trigger asks a tracker on a timer and starts an agent on each open issue that newly matches a filter. Label an
+issue `agent` in Linear, and a chat is working on it a few minutes later. Every trigger is off until you turn it on.
+
+Open **Settings > Integrations > Triggers**. Each connected tracker has a row with its trigger in a line, a switch,
+and **Configure**. **Volt: Configure Tracker Trigger** opens the same form from the command palette.
+
+<Screenshot src="/docs/shots/tools/tickets-3.webp" alt="The Linear Trigger form in the command palette's place: Ask Linear every 5 min, Take issues Assigned to me, With the labels agent, small, rows for priority, type and title, When one matches Start the agent, At the same time 2 agents, Issues that match now Leave them, and Turn On at the bottom beside Edit in settings.json" caption="A trigger: what to take, how often to ask, and what to do with a match." />
+
+| Row | What it sets |
+| --- | --- |
+| **Ask ... every** | How often Volt asks the tracker, from 1 minute to 1 hour. Volt asks only while it is open. |
+| **Take issues** | **Assigned to me**, **Assigned to nobody**, or **Whoever they are assigned to**. |
+| **With the labels** | Labels the issue must all have. |
+| **With the priority** | Only these priorities, by their name in the tracker. Empty takes any. |
+| **Of the type** | Only these issue types, such as Bug. |
+| **Title has** | Words that must all be in the title. |
+| **When one matches** | **Start the agent**, or **Draft the chat** (the task waits in the composer until you send it). |
+| **At the same time** | How many agents the trigger may have working. More matches wait for the next poll. |
+| **Issues that match now** | **Leave them** (only issues that come to match later are started), or **Start on them too**. |
+| **Work in** | **The issue's own project**, or one project for everything this tracker sends. |
+
+What a trigger does and does not do:
+
+- Only open issues match: one already in progress, done or canceled is left alone.
+- An issue is started once, even after a restart, and never when a chat is already linked to it.
+- It watches the same places the **Tracker** tab lists: the projects, teams or boards you chose for the tracker, or
+  what is assigned to you when you chose none.
+- An issue whose project Volt cannot tell waits, and the row says which one. Start it once by hand, or set **Work in**.
+- The chat runs like any other new chat, with your default model and access. An agent that has to ask for a permission
+  waits for you in the Inbox.
+- **Volt: Poll Tracker Triggers Now** asks at once instead of at the next tick.
+
+### In settings.json
+
+Triggers are one setting, `volt.tickets.triggers`, with an entry per tracker. **Edit in settings.json** in the form
+opens it; the editor completes and checks every field. It is a user setting: a workspace's settings cannot turn a
+trigger on.
+
+```json
+"volt.tickets.triggers": {
+  "linear": {
+    "enabled": true,
+    "pollInterval": 120,
+    "filter": { "assignee": "me", "labels": ["agent"], "priorities": ["Urgent", "High"] },
+    "maxRunning": 2
+  },
+  "sentry": {
+    "enabled": true,
+    "filter": { "assignee": "anyone", "text": "TypeError" },
+    "start": "draft"
+  }
+}
+```
+
+| Field | Values | Default |
+| --- | --- | --- |
+| `enabled` | `true`, `false` | `false` |
+| `pollInterval` | Seconds between polls, 60 to 86400 | `300` |
+| `filter.assignee` | `me`, `anyone`, `unassigned` | `me` |
+| `filter.labels`, `filter.priorities`, `filter.types` | Lists of names | empty |
+| `filter.text` | Words in the title | empty |
+| `start` | `run`, `draft` | `run` |
+| `maxRunning` | 1 to 10 | `2` |
+| `startExisting` | `true`, `false` | `false` |
+| `project` | A project's folder | the issue's own project |
+
+### Example: let the label hand issues to agents
+
+You triage Linear every morning and want the small bugs fixed without opening each one.
+
+1. Open **Settings > Integrations**. On Linear's row under **Triggers**, click **Configure**.
+2. Set **With the labels** to `agent` and **At the same time** to **2 agents**. Click **Turn On**.
+3. In Linear, label three bugs `agent`.
+4. Within five minutes Volt says "Started an agent on ENG-41 from the Linear trigger" twice. The third bug starts when
+   one of the first two finishes.
 
 ## Link a ticket to a chat
 
@@ -106,7 +339,7 @@ The ticket shows on the chat, and the agent can read it with the `read_ticket` t
 
 | Action | What it does |
 | --- | --- |
-| Open the ticket | Opens the issue page in Volt. |
+| Open the ticket | Opens the issue on Fleet's **Tracker** tab. |
 | **Open in Tracker** | Opens it in the tracker's own site. |
 | **Read Again** | Reads the ticket again, after it changed. |
 | **Copy Branch Name** | Copies a branch name for the ticket. |
@@ -115,6 +348,33 @@ The ticket shows on the chat, and the agent can read it with the `read_ticket` t
 
 Related commands: **Volt: Unlink Ticket from Chat**, **Volt: Open Chat's Ticket in Tracker** and **Volt: Go to
 Ticket...**.
+
+## What agents record
+
+Agents keep a short history of the work on a ticket with the `log_ticket` tool. Volt tells every agent on a ticket to
+record what matters when it happens, one line each, and to skip small steps.
+
+| Kind | What it says |
+| --- | --- |
+| `decision` | What was chosen, and why. This is the default. |
+| `finding` | Something learned about the code or the problem. |
+| `blocker` | What stops the work. |
+| `step` | A finished part of the work. |
+| `handoff` | What the next agent should pick up. |
+
+A line can carry a few sentences of detail and the files it is about. For example, an agent on `ENG-42` records:
+
+```text
+decision: Stream the CSV export instead of building it in memory
+Large accounts have over 200,000 orders, and building the file first ran out of memory.
+Files: src/api/orders/export.ts
+```
+
+You see these lines in the **Context** tab of the issue's page, from every chat on the ticket. When another agent calls
+`read_ticket`, it gets the latest 12 with the ticket, so it starts from what was already decided.
+
+The log is kept by Volt on your computer. `log_ticket` never writes to the tracker, so Volt doesn't ask you first. An
+agent whose chat has no ticket has to link one, or name the ticket, before it can record anything.
 
 ## Split a ticket between chats
 
@@ -151,11 +411,11 @@ Build only the export button for this ticket. Expect GET /api/orders/export to r
 and mock it until the endpoint is merged.
 ```
 
-Each chat shows the other with its state. The ticket's page lists both branches and both pull requests.
+Each chat shows the other with its state. The issue lists both branches and both pull requests.
 
 ## Example: from a bug report to a pull request
 
-1. On the **Issues** tab, set **Filters** to **Assigned to Me** and **Sort by** to **Priority**.
+1. Open Fleet's **Tracker** tab and find the most urgent issue assigned to you.
 2. Open the top issue, "Dates are one day off for users in Sydney", and choose **Start Agent**.
 3. The chat knows the ticket, so say how to work, not what the bug is:
 
@@ -164,13 +424,13 @@ Write a failing test that shows the bug from the ticket first. Then fix it. If t
 mistake exists elsewhere, list the places, but don't change them.
 ```
 
-4. Review the changes and choose **Commit, Push & PR**. The issue page moves to **In review** and lists the pull request.
-5. After the merge it reads **Merged**. Set the **Status** to done once the fix is live.
+4. Review the changes and choose **Commit, Push & PR**. The issue moves to the **Review** step and lists the pull request.
+5. After the merge, set the **Status** to done once the fix is live.
 
 ## Next steps
 
 <Cards>
-  <Card title="Fleet" href="/docs/tools/fleet" description="See every agent, and the Issues tab." />
+  <Card title="Fleet" href="/docs/tools/fleet" description="See every agent, and the Tracker tab." />
   <Card title="Commits and pull requests" href="/docs/workspace/commits-and-pull-requests" description="Turn a chat's work into a pull request." />
   <Card title="Worktrees and run groups" href="/docs/agents/worktrees-and-run-groups" description="Give each chat on a ticket its own branch." />
   <Card title="Credentials" href="/docs/security/credentials" description="How Volt keeps tokens and keys." />

@@ -14,6 +14,7 @@ import { absolutePageUrl } from '../../browser/visuals/headlessActDriver.js';
 import { formatScreensReport, IScreensPlan, MAX_SHOTS, parseScreensArgs, pickNavLinks, resolveScreenUrl, shotFileName, shotVariants } from '../../browser/visuals/screensPlan.js';
 
 const MOCKUP_STRINGS: IMockupStrings = {
+	grid: 'Grid', compare: 'Compare', focus: 'Focus', swap: 'Swap', theme: 'Theme', size: 'Size',
 	light: 'Light', dark: 'Dark', both: 'Both', open: 'Open', openOption: 'Open option {0}: {1}', choose: 'Choose', chooseOption: 'Choose {0}', chosen: 'Chosen', refine: 'Refine',
 	select: 'Select', recommended: 'Recommended', allOptions: 'All options', previous: 'Previous', next: 'Next', fullscreen: 'Full screen', notesPlaceholder: 'Notes',
 	selectedCount: '{0} selected', combineCount: 'Combine {0}', clear: 'Clear', chooseMessage: 'I choose option {0} "{1}" from "{2}".',
@@ -31,11 +32,12 @@ const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0
 interface IGalleryWindow {
 	readonly __sent: string[];
 	readonly __prompts: string[];
+	readonly __context: string;
 }
 
 /** Loads a gallery page in a frame, with a `window.volt` that records what the page asks of the chat. */
 async function load(html: string): Promise<{ readonly frame: HTMLIFrameElement; readonly doc: Document; readonly win: IGalleryWindow }> {
-	const stub = '<script>window.__sent=[];window.__prompts=[];window.volt={theme:"dark",send:function(t){window.__sent.push(t)},prompt:function(t){window.__prompts.push(t)},setContext:function(){},fullscreen:function(){},open:function(){}};</script>';
+	const stub = '<script>window.__sent=[];window.__prompts=[];window.volt={theme:"dark",send:function(t){window.__sent.push(t)},prompt:function(t){window.__prompts.push(t)},setContext:function(t){window.__context=t},fullscreen:function(){},open:function(){}};</script>';
 	const frame = mainWindow.document.createElement('iframe');
 	frame.style.width = '728px';
 	frame.style.height = '900px';
@@ -122,17 +124,102 @@ suite('Agent galleries', () => {
 			assert.ok(!html.includes('</script><b>x</b>'), 'option markup cannot end the data script');
 			const { frame, doc, win } = await load(html);
 			try {
-				assert.deepStrictEqual(Array.from(doc.querySelectorAll('.mk-letter')).map(node => node.textContent), ['A', 'B']);
+				assert.deepStrictEqual(Array.from(doc.querySelectorAll('.mk-pick .mk-letter')).map(node => node.textContent), ['A', 'B']);
 				assert.strictEqual(doc.querySelectorAll('.mk-card iframe').length, 2, 'one frame per option in the starting look');
 				assert.ok(doc.querySelector<HTMLIFrameElement>('.mk-card iframe')!.srcdoc.includes('class="dark"'), 'it starts in the chat\'s look');
-				doc.querySelectorAll<HTMLButtonElement>('.mk-actions .vg-btn.primary')[1].click();
+				doc.querySelector<HTMLInputElement>('[aria-label="Select A: Calm"]')!.click();
+				assert.match(win.__context, /A "Calm"/);
+				const choose = doc.querySelector<HTMLButtonElement>('[aria-label="Choose B"]')!;
+				choose.click();
 				assert.deepStrictEqual([...win.__sent], ['I choose option B "Playful" from "Empty states".']);
+				assert.ok(choose.disabled);
+				assert.strictEqual(win.__context, '');
+				assert.ok(doc.querySelector<HTMLElement>('.mk-tray')!.hidden);
 				assert.ok(doc.querySelectorAll('.mk-card')[1].classList.contains('chosen'));
-				doc.querySelectorAll<HTMLButtonElement>('.mk-actions .vg-btn:not(.primary)')[0].click();
+				doc.querySelector<HTMLButtonElement>('[aria-label="Refine A: Calm"]')!.click();
 				assert.deepStrictEqual([...win.__prompts], ['Refine option A "Calm" from "Empty states": ']);
 				doc.querySelector<HTMLButtonElement>('.mk-open')!.click();
 				assert.ok(doc.querySelector('.mk-detail'), 'Open shows the option full size');
-				assert.ok(doc.querySelector<HTMLElement>('.vg-grid')!.hidden);
+				assert.strictEqual(doc.querySelectorAll('.mk-strip .mk-card').length, 2);
+			} finally {
+				frame.remove();
+			}
+		});
+
+		test('compare starts with the selection and cycles one side without reloading the other', async () => {
+			const { frame, doc, win } = await load(buildMockupsPage({
+				title: 'Actions', theme: 'dark', strings: MOCKUP_STRINGS,
+				viewports: [{ kind: 'component', label: 'Component', width: 320, height: 120 }],
+				options: ['A', 'B', 'C'].map(id => ({ id, label: id, html: id })),
+			}));
+			try {
+				const visible = () => Array.from(doc.querySelectorAll<HTMLElement>('.mk-card:not([hidden])'), card => card.dataset.option);
+				const [compare, grid, focus] = doc.querySelectorAll<HTMLButtonElement>('.mk-tab');
+				const pickSide = (side: string, option: string) => {
+					doc.querySelector<HTMLButtonElement>(`[data-option="${side}"] .mk-side .volt-dropdown`)!.click();
+					Array.from(doc.querySelectorAll<HTMLElement>('.volt-menu-row')).find(row => row.querySelector('.volt-menu-label')!.textContent === option)!.click();
+				};
+				const order = () => visible().sort((a, b) => Number(doc.querySelector<HTMLElement>(`[data-option="${a}"]`)!.style.order) - Number(doc.querySelector<HTMLElement>(`[data-option="${b}"]`)!.style.order));
+				assert.deepStrictEqual(visible(), ['A', 'B'], 'it opens comparing');
+				grid.click();
+				const boxes = doc.querySelectorAll<HTMLInputElement>('.mk-pick input');
+				const original = doc.querySelector('iframe')!.contentDocument;
+				boxes[0].click();
+				boxes[2].click();
+				compare.click();
+				assert.deepStrictEqual(visible(), ['A', 'C']);
+				pickSide('C', 'B');
+				assert.deepStrictEqual(visible(), ['A', 'B']);
+				assert.ok(!doc.querySelector('.volt-menu'));
+				assert.strictEqual(doc.activeElement, doc.querySelector('[data-option="B"] .volt-dropdown'));
+				pickSide('B', 'A');
+				assert.deepStrictEqual(order(), ['B', 'A'], 'the other side\'s option trades places');
+				doc.querySelector<HTMLButtonElement>('[aria-label="Swap"]')!.click();
+				assert.deepStrictEqual(order(), ['A', 'B']);
+				focus.click();
+				assert.strictEqual(doc.querySelector('.mk-strip .current')?.getAttribute('data-option'), 'A');
+				grid.click();
+				assert.deepStrictEqual(visible(), ['A', 'B', 'C']);
+				assert.strictEqual(doc.querySelector('iframe')!.contentDocument, original);
+				assert.strictEqual(doc.querySelectorAll('.mk-pick :checked').length, 2);
+				assert.strictEqual(win.__sent.length, 0);
+				compare.click();
+				Array.from(doc.querySelectorAll<HTMLButtonElement>('.mk-bar .volt-button')).find(button => button.textContent === 'Combine A + C')!.click();
+				assert.deepStrictEqual([...win.__sent], ['Combine options A "A", C "C" from "Actions" into one design.']);
+			} finally {
+				frame.remove();
+			}
+		});
+
+		test('keyboard selection combines options, and notes stay with their preview', async () => {
+			const { frame, doc, win } = await load(buildMockupsPage({
+				title: 'Actions', theme: 'both', recommended: 'A', strings: MOCKUP_STRINGS,
+				viewports: [{ kind: 'component', label: 'Component', width: 300, height: 120 }],
+				options: [{ id: 'A', label: 'Link', html: 'Go' }, { id: 'B', label: 'Button', html: 'Go' }],
+			}));
+			try {
+				const [a, b] = doc.querySelectorAll<HTMLButtonElement>('.mk-open');
+				const press = (key: string) => doc.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+				doc.querySelectorAll<HTMLButtonElement>('.mk-tab')[1].click();
+				a.focus();
+				press(' ');
+				press('ArrowRight');
+				assert.strictEqual(doc.activeElement, b);
+				press(' ');
+				doc.querySelector<HTMLButtonElement>('.mk-tray .volt-button-primary')!.click();
+				assert.deepStrictEqual([...win.__sent], ['Combine options A "Link", B "Button" from "Actions" into one design.']);
+				assert.strictEqual(win.__context, '');
+				assert.strictEqual(doc.querySelectorAll('.mk-pick :checked').length, 0);
+				a.click();
+				const notes = () => doc.querySelector<HTMLInputElement>('.mk-notes')!;
+				notes().value = 'Keep the arrow';
+				notes().dispatchEvent(new Event('input'));
+				press('ArrowRight');
+				assert.strictEqual(notes().value, '');
+				press('ArrowLeft');
+				assert.strictEqual(notes().value, 'Keep the arrow');
+				press('Escape');
+				assert.strictEqual(doc.activeElement, a);
 			} finally {
 				frame.remove();
 			}

@@ -21,14 +21,14 @@ import { IQuickInputService, IQuickPickItem } from '../../../../../platform/quic
 import { CommandInvalidationReason, ICommandDetectionCapability, IMarkProperties, ITerminalCapabilityStore, ITerminalCommand, TerminalCapability } from '../../../../../platform/terminal/common/capabilities/capabilities.js';
 import { TerminalSettingId, type IDecorationAddon } from '../../../../../platform/terminal/common/terminal.js';
 import { IThemeService } from '../../../../../platform/theme/common/themeService.js';
-import { terminalDecorationError, terminalDecorationIncomplete, terminalDecorationMark, terminalDecorationSuccess } from '../terminalIcons.js';
-import { DecorationSelector, getTerminalDecorationHoverContent, updateLayout } from './decorationStyles.js';
+import { terminalDecorationMark } from '../terminalIcons.js';
+import { DecorationSelector, getTerminalCommandDecorationState, getTerminalDecorationHoverContent, updateLayout } from './decorationStyles.js';
 import { TERMINAL_COMMAND_DECORATION_DEFAULT_BACKGROUND_COLOR, TERMINAL_COMMAND_DECORATION_ERROR_BACKGROUND_COLOR, TERMINAL_COMMAND_DECORATION_SUCCESS_BACKGROUND_COLOR } from '../../common/terminalColorRegistry.js';
-import { ILifecycleService } from '../../../../services/lifecycle/common/lifecycle.js';
 import { IHoverService } from '../../../../../platform/hover/browser/hover.js';
 import { MarkdownString } from '../../../../../base/common/htmlContent.js';
+import { isString } from '../../../../../base/common/types.js';
 
-interface IDisposableDecoration { decoration: IDecoration; disposables: IDisposable[]; exitCode?: number; markProperties?: IMarkProperties }
+interface IDisposableDecoration { decoration: IDecoration; disposables: IDisposable[]; command?: ITerminalCommand; markProperties?: IMarkProperties }
 
 export class DecorationAddon extends Disposable implements ITerminalAddon, IDecorationAddon {
 	protected _terminal: Terminal | undefined;
@@ -52,7 +52,6 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 		@IThemeService private readonly _themeService: IThemeService,
 		@IOpenerService private readonly _openerService: IOpenerService,
 		@IQuickInputService private readonly _quickInputService: IQuickInputService,
-		@ILifecycleService lifecycleService: ILifecycleService,
 		@ICommandService private readonly _commandService: ICommandService,
 		@IAccessibilitySignalService private readonly _accessibilitySignalService: IAccessibilitySignalService,
 		@INotificationService private readonly _notificationService: INotificationService,
@@ -72,9 +71,8 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 		}));
 		this._register(this._themeService.onDidColorThemeChange(() => this._refreshStyles(true)));
 		this._updateDecorationVisibility();
-		this._register(this._capabilities.onDidAddCapabilityType(c => this._createCapabilityDisposables(c)));
-		this._register(this._capabilities.onDidRemoveCapabilityType(c => this._removeCapabilityDisposables(c)));
-		this._register(lifecycleService.onWillShutdown(() => this._disposeAllDecorations()));
+		this._register(this._capabilities.onDidAddCapability(c => this._createCapabilityDisposables(c.id)));
+		this._register(this._capabilities.onDidRemoveCapability(c => this._removeCapabilityDisposables(c.id)));
 	}
 
 	private _createCapabilityDisposables(c: TerminalCapability): void {
@@ -136,6 +134,7 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 	}
 
 	private _updateGutterDecorationVisibility(): void {
+		// eslint-disable-next-line eslint-js/no-restricted-syntax
 		const commandDecorationElements = this._terminal?.element?.querySelectorAll(DecorationSelector.CommandDecoration);
 		if (commandDecorationElements) {
 			for (const commandDecorationElement of commandDecorationElements) {
@@ -162,7 +161,7 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 	private _refreshStyles(refreshOverviewRulerColors?: boolean): void {
 		if (refreshOverviewRulerColors) {
 			for (const decoration of this._decorations.values()) {
-				const color = this._getDecorationCssColor(decoration)?.toString() ?? '';
+				const color = this._getDecorationCssColor(decoration.command)?.toString() ?? '';
 				if (decoration.decoration.options?.overviewRulerOptions) {
 					decoration.decoration.options.overviewRulerOptions.color = color;
 				} else if (decoration.decoration.options) {
@@ -172,7 +171,7 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 		}
 		this._updateClasses(this._placeholderDecoration?.element);
 		for (const decoration of this._decorations.values()) {
-			this._updateClasses(decoration.decoration.element, decoration.exitCode, decoration.markProperties);
+			this._updateClasses(decoration.decoration.element, decoration.command, decoration.markProperties);
 		}
 	}
 
@@ -298,19 +297,25 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 				return;
 			}
 			if (!this._decorations.get(decoration.marker.id)) {
-				decoration.onDispose(() => this._decorations.delete(decoration.marker.id));
+				decoration.onDispose(() => {
+					const disposableDecoration = this._decorations.get(decoration.marker.id);
+					if (disposableDecoration) {
+						dispose(disposableDecoration.disposables);
+						this._decorations.delete(decoration.marker.id);
+					}
+				});
 				this._decorations.set(decoration.marker.id,
 					{
 						decoration,
 						disposables: this._createDisposables(element, command, markProperties),
-						exitCode: command?.exitCode,
-						markProperties: command?.markProperties
+						command,
+						markProperties: command?.markProperties || markProperties
 					});
 			}
 			if (!element.classList.contains(DecorationSelector.Codicon) || command?.marker?.line === 0) {
 				// first render or buffer was cleared
 				updateLayout(this._configurationService, element);
-				this._updateClasses(element, command?.exitCode, command?.markProperties || markProperties);
+				this._updateClasses(element, command, command?.markProperties || markProperties);
 			}
 		});
 		return decoration;
@@ -347,11 +352,11 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 
 	private _createHover(element: HTMLElement, command: ITerminalCommand | undefined, hoverMessage?: string) {
 		return this._hoverService.setupDelayedHover(element, () => ({
-			content: new MarkdownString(getTerminalDecorationHoverContent(command, hoverMessage))
+			content: new MarkdownString(getTerminalDecorationHoverContent(command, hoverMessage, true))
 		}));
 	}
 
-	private _updateClasses(element?: HTMLElement, exitCode?: number, markProperties?: IMarkProperties): void {
+	private _updateClasses(element?: HTMLElement, command?: ITerminalCommand, markProperties?: IMarkProperties): void {
 		if (!element) {
 			return;
 		}
@@ -368,17 +373,15 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 			}
 		} else {
 			// command decoration
+			const state = getTerminalCommandDecorationState(command);
 			this._updateCommandDecorationVisibility(element);
-			if (exitCode === undefined) {
-				element.classList.add(DecorationSelector.DefaultColor, DecorationSelector.Default);
-				element.classList.add(...ThemeIcon.asClassNameArray(terminalDecorationIncomplete));
-			} else if (exitCode) {
-				element.classList.add(DecorationSelector.ErrorColor);
-				element.classList.add(...ThemeIcon.asClassNameArray(terminalDecorationError));
-			} else {
-				element.classList.add(...ThemeIcon.asClassNameArray(terminalDecorationSuccess));
+			for (const className of state.classNames) {
+				element.classList.add(className);
 			}
+			element.classList.add(...ThemeIcon.asClassNameArray(state.icon));
 		}
+		element.removeAttribute('title');
+		element.removeAttribute('aria-label');
 	}
 
 	private _createContextMenu(element: HTMLElement, command: ITerminalCommand): IDisposable[] {
@@ -395,8 +398,9 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 			}),
 			dom.addDisposableListener(element, dom.EventType.CONTEXT_MENU, async (e) => {
 				e.stopImmediatePropagation();
+				const chatActions = await this._getCommandActions(command);
 				const actions = this._getContextMenuActions();
-				this._contextMenuService.showContextMenu({ getAnchor: () => element, getActions: () => actions });
+				this._contextMenuService.showContextMenu({ getAnchor: () => element, getActions: () => [...actions, ...chatActions] });
 			}),
 		];
 	}
@@ -413,11 +417,13 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 	}
 
 	private async _getCommandActions(command: ITerminalCommand): Promise<IAction[]> {
+
 		const actions: IAction[] = [];
 		const registeredMenuItems = this._registeredMenuItems.get(command);
 		if (registeredMenuItems?.length) {
 			actions.push(...registeredMenuItems, new Separator());
 		}
+
 		if (command.command !== '') {
 			const labelRun = localize("terminal.rerunCommand", 'Rerun Command');
 			actions.push({
@@ -457,7 +463,7 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 				class: undefined, tooltip: labelCopyCommandAndOutput, id: 'terminal.copyCommandAndOutput', label: labelCopyCommandAndOutput, enabled: true,
 				run: () => {
 					const output = command.getOutput();
-					if (typeof output === 'string') {
+					if (isString(output)) {
 						this._clipboardService.writeText(`${command.command !== '' ? command.command + '\n' : ''}${output}`);
 					}
 				}
@@ -467,7 +473,7 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 				class: undefined, tooltip: labelText, id: 'terminal.copyOutput', label: labelText, enabled: true,
 				run: () => {
 					const text = command.getOutput();
-					if (typeof text === 'string') {
+					if (isString(text)) {
 						this._clipboardService.writeText(text);
 					}
 				}
@@ -545,12 +551,12 @@ export class DecorationAddon extends Disposable implements ITerminalAddon, IDeco
 		quickPick.show();
 	}
 
-	private _getDecorationCssColor(decorationOrCommand?: IDisposableDecoration | ITerminalCommand): string | undefined {
+	private _getDecorationCssColor(command?: ITerminalCommand): string | undefined {
 		let colorId: string;
-		if (decorationOrCommand?.exitCode === undefined) {
+		if (command?.exitCode === undefined) {
 			colorId = TERMINAL_COMMAND_DECORATION_DEFAULT_BACKGROUND_COLOR;
 		} else {
-			colorId = decorationOrCommand.exitCode ? TERMINAL_COMMAND_DECORATION_ERROR_BACKGROUND_COLOR : TERMINAL_COMMAND_DECORATION_SUCCESS_BACKGROUND_COLOR;
+			colorId = command.exitCode ? TERMINAL_COMMAND_DECORATION_ERROR_BACKGROUND_COLOR : TERMINAL_COMMAND_DECORATION_SUCCESS_BACKGROUND_COLOR;
 		}
 		return this._themeService.getColorTheme().getColor(colorId)?.toString();
 	}

@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, addDisposableListener, append, getWindow } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, getWindow, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, IDisposable, markAsSingleton, toDisposable } from '../../../../../base/common/lifecycle.js';
@@ -166,7 +166,7 @@ export class AgentTooltip extends Disposable {
 		this.slideMotion = undefined;
 		const from = this.slideTop;
 		this.slideTop = slide ? top : undefined;
-		if (!slide || !this.domNode.ownerDocument.querySelector('.monaco-workbench.enable-motion') || typeof this.domNode.animate !== 'function') {
+		if (!slide || !this.domNode.ownerDocument.querySelector('.monaco-workbench.monaco-enable-motion') || typeof this.domNode.animate !== 'function') {
 			return;
 		}
 		const start: Keyframe = following && from !== undefined
@@ -202,6 +202,11 @@ export class AgentTooltip extends Disposable {
 		// it slides in from the icon, and follows the pointer from icon to icon instead of blinking.
 		const slide = !!anchor.closest(`[${TOOLTIP_MOTION_ATTR}="slide"]`);
 		const following = slide && this.slideTop !== undefined && (!this.domNode.classList.contains('hidden') || Date.now() - this.hiddenAt < 320);
+		// Read before the tooltip is rebuilt: after it, the font read restyled the window and the anchor's
+		// box laid it out, on every show (150-178 ms of applyFont while 24 chats opened). The tooltip is
+		// a fixed box, so neither answer depends on what it holds.
+		const font = options?.variant !== 'pill' ? this.readFont(anchor, options) : undefined;
+		const rect = anchor.getBoundingClientRect();
 		this.anchor = anchor;
 		this.shownOptions = options ?? {};
 		this.rendered.clear();
@@ -254,15 +259,11 @@ export class AgentTooltip extends Disposable {
 		if (this.domNode.parentElement !== host) {
 			host.appendChild(this.domNode);
 		}
-		if (options?.variant !== 'pill') {
-			this.applyFont(anchor, options);
-		} else {
-			this.domNode.style.fontFamily = '';
-			this.domNode.style.fontSize = '';
-			this.domNode.style.fontWeight = '';
-			this.domNode.style.letterSpacing = '';
-			this.domNode.style.fontFeatureSettings = '';
-		}
+		this.domNode.style.fontFamily = font?.fontFamily ?? '';
+		this.domNode.style.fontSize = '';
+		this.domNode.style.fontWeight = '';
+		this.domNode.style.letterSpacing = font?.letterSpacing ?? '';
+		this.domNode.style.fontFeatureSettings = font?.fontFeatureSettings ?? '';
 
 		// Measure at the origin: a fixed box left near the right edge from the last show would
 		// shrink-to-fit into the leftover width and wrap a short label.
@@ -270,7 +271,6 @@ export class AgentTooltip extends Disposable {
 		this.domNode.style.top = '0px';
 		this.domNode.classList.remove('hidden');
 		const gap = options?.gap ?? 6;
-		const rect = anchor.getBoundingClientRect();
 		const width = this.domNode.offsetWidth;
 		const height = this.domNode.offsetHeight;
 		const win = getWindow(anchor);
@@ -411,18 +411,15 @@ export class AgentTooltip extends Disposable {
 		return store;
 	}
 
-	private applyFont(anchor: HTMLElement, options?: IAgentTooltipShowOptions): void {
+	/** The font the tooltip takes from its anchor's surface, as plain strings (the computed style is live). */
+	private readFont(anchor: HTMLElement, options?: IAgentTooltipShowOptions): { fontFamily: string; letterSpacing: string; fontFeatureSettings: string } {
 		const configured = typeof options?.fontSource === 'function' ? options.fontSource() : options?.fontSource;
 		const source = configured
 			?? anchor.closest('.volt-agent-monaco')?.querySelector('.view-lines, textarea, .monaco-editor')
 			?? anchor.closest('.volt-agent-input-box')
 			?? anchor;
 		const style = getWindow(source).getComputedStyle(source);
-		this.domNode.style.fontFamily = style.fontFamily;
-		this.domNode.style.fontSize = '';
-		this.domNode.style.fontWeight = '';
-		this.domNode.style.letterSpacing = style.letterSpacing;
-		this.domNode.style.fontFeatureSettings = style.fontFeatureSettings;
+		return { fontFamily: style.fontFamily, letterSpacing: style.letterSpacing, fontFeatureSettings: style.fontFeatureSettings };
 	}
 
 	/** A card: a title row, then icon rows whose detail sits under the label. */
@@ -516,6 +513,41 @@ function tooltipRowsFor(target: HTMLElement): IAgentTooltipRow[] {
 	return rows;
 }
 
+/** Elements whose `title` names them for assistive tech and never shows as a tooltip. */
+const TITLE_IS_NAME_TAGS = new Set(['IFRAME', 'WEBVIEW', 'FRAME', 'OBJECT', 'EMBED']);
+
+/**
+ * Volt draws every tooltip itself: a native `title` on the pointer's path (on the element or any
+ * parent) moves to `data-volt-tooltip` before Chromium's own tooltip can appear. A title set again
+ * later (a button that updates its label) moves again on the next hover. An empty title stops the
+ * walk: it is how an element keeps its parent's tooltip off itself.
+ */
+function adoptNativeTitles(from: EventTarget | null): void {
+	for (let el = from instanceof Element ? from : null; el; el = el.parentElement) {
+		if (!isHTMLElement(el) || !el.hasAttribute('title') || TITLE_IS_NAME_TAGS.has(el.tagName)) {
+			continue;
+		}
+		const title = el.getAttribute('title') ?? '';
+		if (!title.trim()) {
+			return;
+		}
+		el.removeAttribute('title');
+		el.setAttribute(TOOLTIP_ATTR, title);
+		// The title was an icon-only control's only name; keep it for screen readers.
+		if (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby') && !el.textContent?.trim()) {
+			el.setAttribute('aria-label', title);
+		}
+	}
+}
+
+/**
+ * Volt's tooltip in place of the native one across `doc` (see {@link adoptNativeTitles}). Called
+ * once for each window when it opens.
+ */
+export function installAgentTooltips(doc: Document): void {
+	ensureTooltipDelegate(doc);
+}
+
 function ensureTooltipDelegate(doc: Document): ITooltipDelegate {
 	let delegate = tooltipDelegates.get(doc);
 	if (delegate) {
@@ -539,6 +571,7 @@ function ensureTooltipDelegate(doc: Document): ITooltipDelegate {
 		}
 	};
 	doc.addEventListener('mouseover', e => {
+		adoptNativeTitles(e.target);
 		let target = (e.target as Element | null)?.closest?.(`[${TOOLTIP_ATTR}]`) as HTMLElement | null;
 		// A label that only repeats its own text has nothing to say while the text fits.
 		while (target?.hasAttribute(TOOLTIP_TRUNCATED_ATTR) && target.scrollWidth <= target.clientWidth) {

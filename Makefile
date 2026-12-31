@@ -7,7 +7,9 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
 NVM_DIR ?= $(HOME)/.nvm
-NODE_VERSION ?= 22.19.0
+NODE_VERSION ?= $(shell cat .nvmrc)
+# package.json's `gulp` script without pnpm, which may not be installed for this Node.js
+GULP := node --max-old-space-size=8192 ./node_modules/gulp/bin/gulp.js
 WATCH_PID := .build/volt-watch.pid
 WATCH_LOG := .build/volt-watch.log
 
@@ -42,7 +44,7 @@ watch:
 		. "$(NVM_DIR)/nvm.sh"; \
 		nvm use $(NODE_VERSION); \
 		unset ELECTRON_RUN_AS_NODE CXXFLAGS npm_config_cxxflags; \
-		nohup npm run watch-client > "$(WATCH_LOG)" 2>&1 & echo $$! > "$(WATCH_PID)"; \
+		nohup $(GULP) watch-client > "$(WATCH_LOG)" 2>&1 & echo $$! > "$(WATCH_PID)"; \
 		echo "Watcher started (pid $$(cat "$(WATCH_PID)")). Log: $(WATCH_LOG)"; \
 		echo "Waiting for first compile..."; \
 		for i in $$(seq 1 180); do \
@@ -66,7 +68,7 @@ extensions:
 	. "$(NVM_DIR)/nvm.sh"; \
 	nvm use $(NODE_VERSION) >/dev/null; \
 	unset ELECTRON_RUN_AS_NODE CXXFLAGS npm_config_cxxflags; \
-	node ./node_modules/gulp/bin/gulp.js compile-missing-extensions
+	$(GULP) compile-missing-extensions
 
 reload:
 	@pkill -9 -f "VOLT.app" >/dev/null 2>&1 || true; \

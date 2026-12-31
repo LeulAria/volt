@@ -48,6 +48,8 @@ import { IVoltHookExecution, IVoltHooksService } from '../../../services/voltRun
 import '../../../services/voltRuntime/browser/hooks/voltHooksService.js';
 import { createCustomizationKindIcon } from '../../voltAgent/browser/chrome/agentModeIcons.js';
 import { setAgentTooltip } from '../../voltAgent/browser/chrome/agentTooltip.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource } from '../../voltAgent/browser/chrome/voltBreadcrumbs.js';
+import { agentPageCrumb } from '../../voltAgent/browser/chrome/voltPageCrumbs.js';
 import { AgentEditorInput } from '../../voltAgent/browser/editor/agentEditorInput.js';
 import { createAgentScrollable } from '../../voltAgent/browser/editor/agentScrollable.js';
 import { createAgentTitleActionViewItem } from '../../voltAgent/browser/editor/agentTitleActions.js';
@@ -227,9 +229,12 @@ const KIND_TITLES: Record<Tab, string> = {
  * of Volt, Claude Code, Cursor and Codex, plus a marketplace to add more. Items open in the right
  * panel, like a chat's tools.
  */
-export class AgentCustomizeEditor extends EditorPane {
+export class AgentCustomizeEditor extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = AGENT_CUSTOMIZE_EDITOR_ID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private static readonly onDidRequestView = new Emitter<View>();
 	private static pendingView: View | undefined;
@@ -369,6 +374,7 @@ export class AgentCustomizeEditor extends EditorPane {
 				if (this.input instanceof AgentCustomizeEditorInput) {
 					this.input.setCrumbs(crumbs);
 				}
+				this._onDidChangeCrumbs.fire();
 			},
 		}));
 		this.marketplaceView.setVisible(false);
@@ -697,12 +703,78 @@ export class AgentCustomizeEditor extends EditorPane {
 
 	//#endregion
 
+	//#region Breadcrumbs
+
+	/** Library, then the section shown, or the marketplace and the skill or plugin open in it. */
+	voltCrumbs(): readonly IVoltCrumb[] {
+		const crumbs: IVoltCrumb[] = [agentPageCrumb(this.commandService, 'library')];
+		const marketplace = this.view === 'marketplace';
+		const trail = marketplace ? this.crumbs : [];
+		crumbs.push({
+			id: 'library:section',
+			label: marketplace ? localize('voltCustomize.crumbMarketplace', "Marketplace") : KIND_TITLES[this.kind],
+			// With an item open, Marketplace itself is a place to go back to.
+			run: trail.length > 1 ? trail[0].run : undefined,
+			choices: () => this.sectionChoices(),
+		});
+		trail.slice(1).forEach((crumb, i) => crumbs.push({ id: `library:item:${i}`, label: crumb.label, run: crumb.run }));
+		return crumbs;
+	}
+
+	private sectionChoices(): IVoltCrumbChoice[] {
+		const manage = this.view === 'manage';
+		return [
+			...TABS.map((kind): IVoltCrumbChoice => {
+				const items = this.itemChoices(kind);
+				return {
+					id: kind,
+					label: KIND_TITLES[kind],
+					description: items.length ? String(items.length) : undefined,
+					current: manage && kind === this.kind,
+					children: items.length ? items : undefined,
+					collapsed: true,
+					run: () => this.showKind(kind),
+				};
+			}),
+			{ id: 'marketplace', label: localize('voltCustomize.crumbMarketplace', "Marketplace"), icon: Codicon.extensions, current: !manage, run: () => this.setView('marketplace') },
+		];
+	}
+
+	/** A section's files, which open in the right panel; the other sections list things that are not one file each. */
+	private itemChoices(kind: Tab): IVoltCrumbChoice[] {
+		if (kind !== 'skill' && kind !== 'subagent' && kind !== 'command') {
+			return [];
+		}
+		return this.items.filter(item => item.kind === kind)
+			.sort((a, b) => a.name.localeCompare(b.name))
+			.map((item): IVoltCrumbChoice => ({
+				id: `${kind}:${item.resource.toString()}`,
+				label: item.name,
+				description: item.description,
+				icon: kindInfo(kind).icon,
+				run: () => {
+					this.showKind(kind);
+					void this.openResource(item.resource);
+				},
+			}));
+	}
+
+	private showKind(kind: Tab): void {
+		this.setView('manage');
+		if (kind !== this.kind) {
+			this.setKind(kind);
+		}
+	}
+
+	//#endregion
+
 	//#region Rendering
 
 	private render(): void {
 		if (!this.listEl) {
 			return;
 		}
+		this._onDidChangeCrumbs.fire();
 		const marketplace = this.view === 'marketplace';
 		clearNode(this.primaryButton);
 		if (marketplace) {

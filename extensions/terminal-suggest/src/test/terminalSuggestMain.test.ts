@@ -6,7 +6,7 @@
 import { deepStrictEqual, strictEqual } from 'assert';
 import 'mocha';
 import { basename } from 'path';
-import { asArray, getCompletionItemsFromSpecs, getCurrentCommandAndArgs } from '../terminalSuggestMain';
+import { asArray, getCompletionItemsFromSpecs, getCurrentCommandAndArgs, getTrustedShellIntegrationEnv } from '../terminalSuggestMain';
 import { getTokenType } from '../tokens';
 import { cdTestSuiteSpec as cdTestSuite } from './completions/cd.test';
 import { codeSpecOptionsAndSubcommands, codeTestSuite, codeTunnelTestSuite } from './completions/code.test';
@@ -85,17 +85,17 @@ suite('Terminal Suggest', () => {
 				let expectedString = testSpec.expectedCompletions ? `[${testSpec.expectedCompletions.map(e => `'${e}'`).join(', ')}]` : '[]';
 				if (testSpec.expectedResourceRequests) {
 					expectedString += ` + ${testSpec.expectedResourceRequests.type}`;
-					if (testSpec.expectedResourceRequests.cwd.fsPath !== testPaths.cwd.fsPath) {
+					if (testSpec.expectedResourceRequests.cwd && testSpec.expectedResourceRequests.cwd.fsPath !== testPaths.cwd.fsPath) {
 						expectedString += ` @ ${basename(testSpec.expectedResourceRequests.cwd.fsPath)}/`;
 					}
 				}
 				test(`'${testSpec.input}' -> ${expectedString}`, async () => {
 					const commandLine = testSpec.input.split('|')[0];
-					const cursorPosition = testSpec.input.indexOf('|');
-					const currentCommandString = getCurrentCommandAndArgs(commandLine, cursorPosition, undefined);
-					const filesRequested = testSpec.expectedResourceRequests?.type === 'files' || testSpec.expectedResourceRequests?.type === 'both';
-					const foldersRequested = testSpec.expectedResourceRequests?.type === 'folders' || testSpec.expectedResourceRequests?.type === 'both';
-					const terminalContext = { commandLine, cursorPosition, allowFallbackCompletions: true };
+					const cursorIndex = testSpec.input.indexOf('|');
+					const currentCommandString = getCurrentCommandAndArgs(commandLine, cursorIndex, undefined);
+					const showFiles = testSpec.expectedResourceRequests?.type === 'files' || testSpec.expectedResourceRequests?.type === 'both';
+					const showDirectories = testSpec.expectedResourceRequests?.type === 'folders' || testSpec.expectedResourceRequests?.type === 'both';
+					const terminalContext = { commandLine, cursorIndex };
 					const result = await getCompletionItemsFromSpecs(
 						completionSpecs,
 						terminalContext,
@@ -118,15 +118,29 @@ suite('Terminal Suggest', () => {
 						}).sort(),
 						(testSpec.expectedCompletions ?? []).sort()
 					);
-					strictEqual(result.filesRequested, filesRequested, 'Files requested different than expected, got: ' + result.filesRequested);
-					strictEqual(result.foldersRequested, foldersRequested, 'Folders requested different than expected, got: ' + result.foldersRequested);
+					strictEqual(result.showFiles, showFiles, 'Show files different than expected, got: ' + result.showFiles);
+					strictEqual(result.showDirectories, showDirectories, 'Show directories different than expected, got: ' + result.showDirectories);
 					if (testSpec.expectedResourceRequests?.cwd) {
 						strictEqual(result.cwd?.fsPath, testSpec.expectedResourceRequests.cwd.fsPath, 'Non matching cwd');
+					}
+					if (testSpec.expectedResourceRequests?.fileNames) {
+						deepStrictEqual(result.fileNames, testSpec.expectedResourceRequests.fileNames, 'Non matching file names');
 					}
 				});
 			}
 		});
 	}
+});
+
+suite('getTrustedShellIntegrationEnv', () => {
+	test('only returns an environment reported by a trusted source', () => {
+		const value = { PATH: '/reported/bin' };
+		deepStrictEqual([
+			getTrustedShellIntegrationEnv({ value, isTrusted: true }),
+			getTrustedShellIntegrationEnv({ value, isTrusted: false }),
+			getTrustedShellIntegrationEnv(undefined),
+		], [value, undefined, undefined]);
+	});
 });
 
 

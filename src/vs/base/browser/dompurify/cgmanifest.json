@@ -6,11 +6,12 @@
 				"git": {
 					"name": "dompurify",
 					"repositoryUrl": "https://github.com/cure53/DOMPurify",
-					"commitHash": "15f54ed66d99a824d8d3030f711ff82af68ad191"
+					"commitHash": "a77a3e78b59f72fa4d1c83f22e121ad9cc7d3575",
+					"tag": "3.4.17"
 				}
 			},
 			"license": "Apache 2.0",
-			"version": "3.1.7"
+			"version": "3.4.17"
 		}
 	],
 	"version": 1

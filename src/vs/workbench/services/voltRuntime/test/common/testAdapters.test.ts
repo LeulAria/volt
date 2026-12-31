@@ -10,7 +10,7 @@ import { commandNotFound, describeMissing, IFolderProbe, IStaticTest, ITestSelec
 import { cmakeInfo, cppTestFlavor, ctestPattern, parseCppTests } from '../../common/ide/testAdapterCpp.js';
 import { dotnetFilter, parseCsharpTests } from '../../common/ide/testAdapterDotnet.js';
 import { cargoPackageName } from '../../common/ide/testAdapterGoRust.js';
-import { jsNamePattern, parseJsTests, playwrightTestDir } from '../../common/ide/testAdapterJs.js';
+import { jsNamePattern, mochaEntry, parseJsTests, playwrightTestDir } from '../../common/ide/testAdapterJs.js';
 import { gradleFilters, parseJvmTests, surefireFilter } from '../../common/ide/testAdapterJvm.js';
 import { isUnittestOnly, parsePythonTests } from '../../common/ide/testAdapterPython.js';
 import { buildTestCommand, detectTestProjects, familyOf, isTestMarker, resolveTestProject, TEST_ADAPTERS, testAdapter, testFileSearches } from '../../common/ide/testFrameworks.js';
@@ -197,6 +197,15 @@ suite('Volt test adapters: JavaScript and TypeScript', () => {
 		assert.match(buildTestCommand('jest', [], { ...posix, coverage: true }).command, / --coverage --coverageReporters=lcovonly --coverageDirectory=\/tmp\/r\.coverage$/);
 		assert.strictEqual(buildTestCommand('jest', [], { ...posix, coverage: true }).coverageFile, '/tmp/r.coverage/lcov.info');
 		assert.strictEqual(buildTestCommand('mocha', [select('test/a.js', ['math', 'adds'])], posix).command, `npx --no-install mocha --reporter json --reporter-option output=/tmp/r test/a.js --grep '^(?:math adds$)'`);
+		// A package that runs mocha through its own entry (VS Code's test/unit/node/index.ts): the entry, its flags, the files with --run.
+		const vscodeLike = JSON.stringify({ devDependencies: { mocha: '10' }, scripts: { 'test-node': 'mocha test/unit/node/index.ts --delay --ui=tdd --exit' } });
+		assert.deepStrictEqual(mochaEntry(vscodeLike), { entry: 'test/unit/node/index.ts', flags: '--delay --ui=tdd --exit' });
+		assert.strictEqual(mochaEntry(JSON.stringify({ scripts: { test: 'mocha test/a.test.js' } })), undefined, 'a test file given to mocha is no entry');
+		const entryData = detectTestProjects('js', probe({ 'package.json': vscodeLike })).find(project => project.adapter.id === 'mocha')?.data;
+		assert.strictEqual(entryData?.entry, 'test/unit/node/index.ts');
+		assert.strictEqual(
+			buildTestCommand('mocha', [select('src/vs/a.test.ts', ['math', 'adds'])], { ...posix, data: entryData }).command,
+			`npx --no-install mocha test/unit/node/index.ts --delay --ui=tdd --exit --run src/vs/a.test.ts --reporter json --reporter-option output=/tmp/r --grep '^(?:math adds$)'`);
 		assert.strictEqual(buildTestCommand('playwright', [select('e2e/a.spec.ts', ['checkout', 'pays'])], posix).command, `PLAYWRIGHT_JUNIT_OUTPUT_NAME=/tmp/r npx --no-install playwright test --reporter=junit,line e2e/a.spec.ts -g '^(?:checkout pays$)'`);
 		assert.match(buildTestCommand('playwright', [], windows).command, /^set "PLAYWRIGHT_JUNIT_OUTPUT_NAME=C:\\Temp\\r" && npx /);
 		assert.strictEqual(buildTestCommand('node', [select('test/a.test.js', ['slug', 'joins words'])], { ...posix, data: { loader: '--import tsx' } }).command, `node --import tsx --test --test-reporter=junit --test-reporter-destination=/tmp/r --test-reporter=spec --test-reporter-destination=stdout '--test-name-pattern=^joins words$' test/a.test.js`);

@@ -43,6 +43,7 @@ import './services/url/electron-browser/urlService.js';
 import './services/lifecycle/electron-browser/lifecycleService.js';
 import './services/title/electron-browser/titleService.js';
 import './services/host/electron-browser/nativeHostService.js';
+import '../platform/meteredConnection/electron-browser/meteredConnectionService.js';
 import './services/request/electron-browser/requestService.js';
 import './services/clipboard/electron-browser/clipboardService.js';
 import './services/contextmenu/electron-browser/contextmenuService.js';
@@ -86,7 +87,10 @@ import './services/extensions/electron-browser/nativeExtensionService.js';
 import '../platform/userDataProfile/electron-browser/userDataProfileStorageService.js';
 import './services/auxiliaryWindow/electron-browser/auxiliaryWindowService.js';
 import '../platform/extensionManagement/electron-browser/extensionsProfileScannerService.js';
+import '../platform/sandbox/electron-browser/sandboxHelperService.js';
 import './services/process/electron-browser/processService.js';
+import './services/power/electron-browser/powerService.js';
+import './services/github/electron-browser/githubService.js';
 
 import { registerSingleton } from '../platform/instantiation/common/extensions.js';
 import { IUserDataInitializationService, UserDataInitializationService } from './services/userData/browser/userDataInit.js';
@@ -99,6 +103,8 @@ registerSingleton(IUserDataInitializationService, new SyncDescriptor(UserDataIni
 
 
 //#region --- workbench contributions
+
+// Onboarding
 
 // Logs
 import './contrib/logs/electron-browser/logs.contribution.js';
@@ -117,15 +123,21 @@ import './contrib/debug/electron-browser/extensionHostDebugService.js';
 
 // Extensions Management
 import './contrib/extensions/electron-browser/extensions.contribution.js';
+import './contrib/extensions/electron-browser/devtoolsExtensionHost.contribution.js';
 
 // Issues
 import './contrib/issue/electron-browser/issue.contribution.js';
+
+
 
 // Process Explorer
 import './contrib/processExplorer/electron-browser/processExplorer.contribution.js';
 
 // Remote
 import './contrib/remote/electron-browser/remote.contribution.js';
+
+// Workspaces
+import './contrib/workspaces/electron-browser/workspaces.contribution.js';
 
 // Terminal
 import './contrib/terminal/electron-browser/terminal.contribution.js';
@@ -139,6 +151,7 @@ import './contrib/userDataSync/electron-browser/userDataSync.contribution.js';
 // Tags
 import './contrib/tags/electron-browser/workspaceTagsService.js';
 import './contrib/tags/electron-browser/tags.contribution.js';
+// AI Tool Usage
 // Performance
 import './contrib/performance/electron-browser/performance.contribution.js';
 
@@ -150,6 +163,8 @@ import './contrib/externalTerminal/electron-browser/externalTerminal.contributio
 
 // Webview
 import './contrib/webview/electron-browser/webview.contribution.js';
+
+// Browser
 
 // Splash
 import './contrib/splash/electron-browser/splash.contribution.js';
@@ -169,6 +184,7 @@ import './contrib/remoteTunnel/electron-browser/remoteTunnel.contribution.js';
 // Encryption
 import './contrib/encryption/electron-browser/encryption.contribution.js';
 
+
 // Emergency Alert
 import './contrib/emergencyAlert/electron-browser/emergencyAlert.contribution.js';
 
@@ -182,6 +198,7 @@ import './contrib/voltAgent/electron-browser/voltImageClipboard.contribution.js'
 import './contrib/voltAgent/browser/pullRequests/agentPullRequests.contribution.js';
 import './contrib/voltAgent/browser/tickets/agentTickets.contribution.js';
 import './contrib/voltAgent/browser/channels/channels.contribution.js';
+import './contrib/voltAgent/browser/tickets/agentTicketsForAgents.js';
 import './contrib/voltAgent/browser/links/voltLinks.contribution.js';
 import './contrib/voltAgent/browser/fleet/agentFleet.contribution.js';
 import './contrib/voltAgent/browser/trajectory/agentTrajectory.contribution.js';
@@ -213,6 +230,12 @@ import './contrib/voltAgent/electron-browser/agentSystemStats.contribution.js';
 // Volt dev hot reload (VSCODE_DEV only)
 import './contrib/voltAgent/electron-browser/voltDevReload.contribution.js';
 import './contrib/voltAgent/electron-browser/voltAgentWindowChrome.contribution.js';
+
+// Keybindings Export
+import './contrib/keybindingsExport/electron-browser/keybindingsExport.contribution.js';
+
+// System-wide (OS global) Keybindings
+import './contrib/keybindings/electron-browser/systemWideKeybindings.contribution.js';
 
 //#endregion
 

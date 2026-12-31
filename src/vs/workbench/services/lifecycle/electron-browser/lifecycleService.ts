@@ -34,11 +34,12 @@ export class NativeLifecycleService extends AbstractLifecycleService {
 		const windowId = this.nativeHostService.windowId;
 
 		// Main side indicates that window is about to unload, check for vetos
-		ipcRenderer.on('vscode:onBeforeUnload', async (event: unknown, reply: { okChannel: string; cancelChannel: string; reason: ShutdownReason }) => {
-			this.logService.trace(`[lifecycle] onBeforeUnload (reason: ${reply.reason})`);
+		ipcRenderer.on('vscode:onBeforeUnload', async (event: unknown, ...args: unknown[]) => {
+			const reply = args[0] as { okChannel: string; cancelChannel: string; reason: ShutdownReason; willRestart?: boolean };
+			this.logService.trace(`[lifecycle] onBeforeUnload (reason: ${reply.reason}, willRestart: ${!!reply.willRestart})`);
 
 			// trigger onBeforeShutdown events and veto collecting
-			const veto = await this.handleBeforeShutdown(reply.reason);
+			const veto = await this.handleBeforeShutdown(reply.reason, !!reply.willRestart);
 
 			// veto: cancel unload
 			if (veto) {
@@ -60,7 +61,8 @@ export class NativeLifecycleService extends AbstractLifecycleService {
 		});
 
 		// Main side indicates that we will indeed shutdown
-		ipcRenderer.on('vscode:onWillUnload', async (event: unknown, reply: { replyChannel: string; reason: ShutdownReason }) => {
+		ipcRenderer.on('vscode:onWillUnload', async (event: unknown, ...args: unknown[]) => {
+			const reply = args[0] as { replyChannel: string; reason: ShutdownReason };
 			this.logService.trace(`[lifecycle] onWillUnload (reason: ${reply.reason})`);
 
 			// trigger onWillShutdown events and joining
@@ -74,7 +76,7 @@ export class NativeLifecycleService extends AbstractLifecycleService {
 		});
 	}
 
-	protected async handleBeforeShutdown(reason: ShutdownReason): Promise<boolean> {
+	protected async handleBeforeShutdown(reason: ShutdownReason, willRestart = false): Promise<boolean> {
 		const logService = this.logService;
 
 		const vetos: (boolean | Promise<boolean>)[] = [];
@@ -86,6 +88,7 @@ export class NativeLifecycleService extends AbstractLifecycleService {
 		// before-shutdown event with veto support
 		this._onBeforeShutdown.fire({
 			reason,
+			willRestart,
 			veto(value, id) {
 				vetos.push(value);
 

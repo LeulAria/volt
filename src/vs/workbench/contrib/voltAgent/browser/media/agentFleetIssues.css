@@ -66,41 +66,64 @@
 	color: var(--vscode-foreground);
 }
 
+/*
+ * Search, as the agent sidebar draws it: its own glyph and a borderless field on the toolbar, no
+ * box. The row lights on hover like a sidebar row; the caret says it has the keyboard.
+ */
 .volt-fleet-issues-search {
 	position: relative;
 	width: 200px;
 	min-width: 96px;
 	flex: 0 1 auto;
+	border-radius: 6px;
+}
+
+.volt-fleet-issues-search:hover {
+	background: var(--vscode-list-hoverBackground);
 }
 
 .volt-fleet-issues-search .monaco-inputbox {
 	height: 26px;
 	box-sizing: border-box;
+	border: none !important;
 	border-radius: 6px;
+	background: transparent !important;
+	outline: none !important;
+}
+
+.volt-fleet-issues-search .monaco-inputbox.synthetic-focus,
+.volt-fleet-issues-search .monaco-inputbox:focus-within {
+	outline: none !important;
 }
 
 /* Beats monaco's `.monaco-inputbox > .ibwrapper > .input` padding, so the text clears the icon. */
 .volt-fleet-issues-search .monaco-inputbox > .ibwrapper > input.input {
-	height: 24px;
+	height: 26px;
 	padding: 0 6px 0 28px;
-	font-size: 12.5px;
+	background: transparent !important;
+	color: var(--vscode-foreground) !important;
+	font-size: 13px;
 }
 
-/* The mark at the start of the field; clicks fall through to the input. */
+.volt-fleet-issues-search .monaco-inputbox > .ibwrapper > input.input::placeholder {
+	color: var(--vscode-input-placeholderForeground, var(--vscode-descriptionForeground));
+}
+
+/* The glyph at the start of the field; clicks fall through to the input. */
 .volt-fleet-issues-search .lead {
 	position: absolute;
-	left: 8px;
+	left: 7px;
 	top: 0;
 	bottom: 0;
 	z-index: 1;
 	display: grid;
 	place-items: center;
-	color: var(--volt-fi-faint);
+	color: var(--vscode-descriptionForeground);
 	pointer-events: none;
 }
 
 .volt-fleet-issues-search:focus-within .lead {
-	color: var(--volt-fi-muted);
+	color: var(--vscode-foreground);
 }
 
 .volt-fleet-issues-search .lead .volt-agent-svg-icon {
@@ -108,13 +131,489 @@
 }
 
 .volt-fleet-issues-search .lead .volt-agent-svg-icon svg {
-	width: 14px;
-	height: 14px;
+	width: 16px;
+	height: 16px;
 }
 
-.volt-fleet-issues-search .lead .volt-agent-svg-icon path {
-	stroke-width: 1.6;
+/*
+ * The filter row, after Linear: search on the left (no box), Filter, then a chip per filter in
+ * force, Clear, and the count at the far end. Chips wrap onto a second line rather than scroll.
+ */
+.volt-fleet-issues-filterbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-height: 40px;
+	padding: 6px 12px 6px 10px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-fi-line);
+	min-width: 0;
 }
+
+.volt-fleet-issues-filterbar .volt-fleet-issues-search {
+	flex: 0 1 240px;
+	width: auto;
+}
+
+.volt-fleet-issues-filterbar .monaco-button.volt-button.volt-fleet-issues-menu {
+	flex: none;
+	width: auto;
+	height: 26px;
+	padding: 0 8px;
+	font-size: 12.5px;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-issues-filterbar .monaco-button.volt-button.volt-fleet-issues-menu:hover,
+.volt-fleet-issues-filterbar .monaco-button.volt-button.volt-fleet-issues-menu.open {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issues-filterbar > .chips {
+	display: contents;
+}
+
+/* Which trackers the Issues tab shows, at the Fleet header's right end; that tab only. */
+.volt-fleet-platforms {
+	display: none;
+	order: 2;
+	align-items: center;
+	margin-left: auto;
+}
+
+.volt-fleet-tab-tickets .volt-fleet-platforms {
+	display: flex;
+}
+
+.volt-fleet-platforms-button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 260px;
+	height: 26px;
+	margin: 0;
+	padding: 0 6px 0 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+	cursor: pointer;
+}
+
+.volt-fleet-platforms-button:hover,
+.volt-fleet-platforms-button.open {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-fleet-platforms-button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+/* Up to three marks, overlapping a little, like stacked avatars. */
+.volt-fleet-platforms-button .marks {
+	display: inline-flex;
+	align-items: center;
+}
+
+.volt-fleet-platforms-button .mark {
+	display: inline-flex;
+}
+
+.volt-fleet-platforms-button .mark + .mark {
+	margin-left: -3px;
+}
+
+.volt-fleet-platforms-button .label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-platforms-button .chevron {
+	flex: none;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+/* Where the issues come from, at the bar's start: the tracker's mark, the place, a chevron. Borderless like the bar's menus. */
+.volt-fleet-issues-scope {
+	flex: 0 1 auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	max-width: 260px;
+	height: 26px;
+	margin: 0 4px 0 0;
+	padding: 0 6px 0 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.volt-fleet-issues-scope:hover,
+.volt-fleet-issues-scope.open {
+	background: var(--vscode-toolbar-hoverBackground);
+}
+
+.volt-fleet-issues-scope:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-fleet-issues-scope .mark {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+}
+
+.volt-fleet-issues-scope .label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-issues-scope .chevron {
+	flex: none;
+	font-size: 12px;
+	color: var(--volt-fi-muted);
+}
+
+/* An issue's parent and its sub-issues (or an epic's issues), between the description and the work. */
+.volt-fleet-issue-children {
+	margin-top: 16px;
+}
+
+.volt-fleet-issue-children[hidden],
+.volt-fleet-issue-parent[hidden],
+.volt-fleet-issue-links.children[hidden] {
+	display: none;
+}
+
+.volt-fleet-issue-parent {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	margin-bottom: 10px;
+	font-size: 12.5px;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-issue-parent .link {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 24px;
+	margin: 0;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	cursor: pointer;
+}
+
+.volt-fleet-issue-parent .link:hover:not(:disabled) {
+	background: var(--volt-fi-hover);
+}
+
+.volt-fleet-issue-parent .link .key {
+	flex: none;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-issue-parent .link .title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-issue-children .children-head .tools {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.volt-fleet-issue-children .children-head .tool {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	height: 22px;
+	margin: 0;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-fleet-issue-children .children-head .tool.icon-only {
+	width: 22px;
+	padding: 0;
+	justify-content: center;
+}
+
+.volt-fleet-issue-children .children-head .tool:hover {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-child {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 30px;
+	padding: 0 16px;
+	font-size: 12.5px;
+}
+
+.volt-fleet-issue-child .icon {
+	flex: none;
+	display: inline-flex;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-issue-child .icon.state-started {
+	color: var(--vscode-charts-blue, var(--vscode-focusBorder));
+}
+
+.volt-fleet-issue-child .icon.state-done {
+	color: var(--vscode-charts-purple, var(--vscode-descriptionForeground));
+}
+
+.volt-fleet-issue-child .key {
+	flex: none;
+	color: var(--volt-fi-muted);
+	font-size: 12px;
+}
+
+.volt-fleet-issue-child .title {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-issue-child .title.done {
+	color: var(--volt-fi-muted);
+}
+
+/* Start an agent: shown on the row under the pointer or the keyboard, like the list's Start agent. */
+.volt-fleet-issue-child .start {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	cursor: pointer;
+	visibility: hidden;
+}
+
+.monaco-list-row:hover .volt-fleet-issue-child .start,
+.monaco-list-row.focused .volt-fleet-issue-child .start {
+	visibility: visible;
+}
+
+.volt-fleet-issue-child .start:hover {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-child .start[hidden] {
+	display: none;
+}
+
+/* A value the tracker has that no issue shows yet (count 0): still pickable, quieter. */
+.monaco-list-row .volt-fleet-facet-empty {
+	opacity: 0.6;
+}
+
+/* One rule as one chip: name · is · value, then its x; hairlines between the parts. */
+.volt-fleet-filter-chip {
+	flex: none;
+	display: inline-flex;
+	align-items: stretch;
+	height: 26px;
+	max-width: 360px;
+	box-sizing: border-box;
+	overflow: hidden;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 6px;
+	background: var(--volt-fi-hover);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+/* Only a chip just added grows in; the others stay put when the row is drawn again. */
+.volt-fleet-filter-chip.enter {
+	animation: volt-fleet-chip-in 120ms ease-out;
+}
+
+@keyframes volt-fleet-chip-in {
+	from { opacity: 0; transform: scale(0.96); }
+	to { opacity: 1; transform: none; }
+}
+
+.volt-fleet-filter-chip .main {
+	display: inline-flex;
+	align-items: stretch;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+}
+
+.volt-fleet-filter-chip button.main {
+	cursor: pointer;
+}
+
+.volt-fleet-filter-chip button.main:hover,
+.volt-fleet-filter-chip button.main.open {
+	background: var(--volt-fi-hover);
+}
+
+.volt-fleet-filter-chip .name,
+.volt-fleet-filter-chip .op,
+.volt-fleet-filter-chip .value {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 0 8px;
+}
+
+.volt-fleet-filter-chip .name {
+	flex: none;
+}
+
+.volt-fleet-filter-chip .name .codicon[class*='codicon-'] {
+	font-size: 13px;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-filter-chip .op {
+	flex: none;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fleet-filter-chip .value {
+	min-width: 0;
+	font-weight: 500;
+}
+
+.volt-fleet-filter-chip .value .text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fleet-filter-chip .value .value-icon {
+	flex: none;
+}
+
+.volt-fleet-filter-chip .value .codicon[class*='codicon-'] {
+	font-size: 13px;
+}
+
+.volt-fleet-filter-chip .sep {
+	flex: none;
+	width: 1px;
+	background: var(--volt-fi-line-strong);
+}
+
+.volt-fleet-filter-chip .remove {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	cursor: pointer;
+}
+
+.volt-fleet-filter-chip .remove:hover {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-filter-chip .remove .codicon[class*='codicon-'] {
+	font-size: 12px;
+}
+
+.volt-fleet-filter-chip .main:focus-visible,
+.volt-fleet-filter-chip .remove:focus-visible,
+.volt-fleet-issues-filterbar > .clear:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-fleet-issues-filterbar > .clear {
+	flex: none;
+	height: 26px;
+	margin: 0;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12px;
+	cursor: pointer;
+}
+
+.volt-fleet-issues-filterbar > .clear:hover {
+	color: var(--vscode-foreground);
+	background: var(--volt-fi-hover);
+}
+
+.volt-fleet-issues-filterbar > .clear[hidden] {
+	display: none;
+}
+
+.volt-fleet-issues-filterbar > .count {
+	flex: none;
+	margin-left: auto;
+	padding-left: 8px;
+	color: var(--volt-fi-muted);
+	font-size: 12px;
+	white-space: nowrap;
+}
+
 
 .monaco-workbench .volt-button.volt-fleet-issues-new {
 	justify-content: center;
@@ -272,7 +771,8 @@
 	height: 14px;
 	padding-bottom: 2px;
 	box-sizing: border-box;
-	color: var(--volt-fi-muted);
+	/* Fallbacks: the mark is also drawn in menus, outside .volt-fleet-issues where the variables live. */
+	color: var(--volt-fi-muted, var(--vscode-descriptionForeground));
 }
 
 .volt-fleet-priority i {
@@ -298,7 +798,7 @@
 .volt-fleet-priority.none i {
 	width: 3px;
 	height: 1.5px !important;
-	background: var(--volt-fi-faint);
+	background: var(--volt-fi-faint, color-mix(in srgb, var(--vscode-descriptionForeground) 65%, transparent));
 }
 
 /* Urgent: a filled square with an exclamation mark. */
@@ -318,7 +818,7 @@
 	width: 13px;
 	height: 13px;
 	border-radius: 3px;
-	background: var(--volt-priority-urgent);
+	background: var(--volt-priority-urgent, var(--vscode-charts-orange, #f2994a));
 	color: var(--vscode-editor-background);
 	font-size: 10px;
 	font-weight: 800;
@@ -334,9 +834,20 @@
 	border-radius: 50%;
 	font-size: 9px;
 	font-weight: 600;
+	/* A row's own line height (36px in the table) would push the letter out of the circle. */
+	line-height: 1;
 	letter-spacing: 0.2px;
 	color: #fff;
 	background: hsl(var(--volt-avatar-hue, 250) 38% 46%);
+	overflow: hidden;
+}
+
+/* The person's picture, once it loaded, in place of the initials. */
+.volt-fleet-avatar img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
 }
 
 .volt-fleet-issues .people .volt-fleet-avatar + .volt-fleet-avatar {
@@ -707,13 +1218,24 @@
 	color: var(--volt-fi-muted);
 }
 
-/* The cards keep clear of the column's edge; the last one ends 8px above its foot (the card's own margin). */
+/* The cards keep clear of the column's edge; the last one ends 8px above its foot (the card's own margin).
+ * The right gutter is the scrollbar's: a thin overlay bar that never sits on a card. */
 .volt-fleet-issue-column .cards {
 	position: relative;
 	flex: 1;
 	min-height: 0;
-	padding: 0 8px;
+	padding: 0 0 0 8px;
 	overflow: hidden;
+}
+
+.volt-fleet-issue-column .cards .monaco-scrollable-element > .scrollbar.vertical {
+	width: 8px !important;
+}
+
+.volt-fleet-issue-column .cards .monaco-scrollable-element > .scrollbar.vertical > .slider {
+	left: 2px !important;
+	width: 4px !important;
+	border-radius: 2px;
 }
 
 .volt-fleet-issue-column .monaco-list-row {
@@ -796,8 +1318,8 @@
 	flex-direction: column;
 	height: 106px;
 	box-sizing: border-box;
-	margin-bottom: 8px;
-	padding: 9px 11px;
+	margin: 0 8px 8px 0;
+	padding: 10px 12px;
 	border: 1px solid var(--volt-fi-line);
 	border-radius: 8px;
 	background: var(--volt-fi-raised);
@@ -964,6 +1486,8 @@
 	padding: 0 16px 16px;
 	overflow-x: hidden;
 	overflow-y: auto;
+	/* A narrow panel: a thinner VS Code bar (chrome/voltScrollbars.ts). */
+	--volt-scrollbar-size: 6px;
 }
 
 .volt-fleet-issue-detail > .scroll > .title {
@@ -1026,6 +1550,22 @@
 	width: auto;
 	height: 28px;
 	padding: 0 12px 0 10px;
+}
+
+/* The More Actions button beside the primary one: the same outline, square. */
+.volt-fleet-issue-actions .monaco-button.volt-button.volt-fleet-issue-more {
+	width: 28px;
+	padding: 0;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-fleet-issue-actions .monaco-button.volt-button.volt-fleet-issue-more:hover,
+.volt-fleet-issue-actions .monaco-button.volt-button.volt-fleet-issue-more[aria-expanded='true'] {
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-actions .volt-fleet-issue-more .codicon[class*='codicon-'] {
+	font-size: 14px;
 }
 
 .volt-fleet-issue-actions .volt-agent-svg-icon {
@@ -1109,10 +1649,76 @@
 	outline-offset: -1px;
 }
 
+/* The description, set for reading: a softer ink, roomier lines, small quiet code. */
 .volt-fleet-issue-body .content {
 	font-size: 13px;
-	line-height: 20px;
+	line-height: 21px;
+	color: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
 	overflow-wrap: anywhere;
+}
+
+.volt-fleet-issue-body .content > :first-child {
+	margin-top: 0;
+}
+
+.volt-fleet-issue-body .content > :last-child {
+	margin-bottom: 0;
+}
+
+.volt-fleet-issue-body .content p {
+	margin: 0 0 10px;
+}
+
+.volt-fleet-issue-body .content strong {
+	font-weight: 600;
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-body .content :is(h1, h2, h3, h4) {
+	margin: 14px 0 6px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 20px;
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-issue-body .content :is(ul, ol) {
+	margin: 0 0 10px;
+	padding-left: 18px;
+}
+
+.volt-fleet-issue-body .content li {
+	margin: 2px 0;
+}
+
+.volt-fleet-issue-body .content :not(pre) > code {
+	padding: 1px 4px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: var(--vscode-foreground);
+	font-family: var(--monaco-monospace-font);
+	font-size: 11.5px;
+	-webkit-box-decoration-break: clone;
+	box-decoration-break: clone;
+}
+
+.volt-fleet-issue-body .content pre {
+	margin: 0 0 10px;
+	padding: 8px 10px;
+	overflow-x: auto;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent);
+	font-size: 11.5px;
+	line-height: 17px;
+}
+
+.volt-fleet-issue-body .content a {
+	color: var(--vscode-textLink-foreground);
+	text-decoration: none;
+}
+
+.volt-fleet-issue-body .content a:hover {
+	text-decoration: underline;
 }
 
 /* About ten lines, then Show more. */
@@ -1140,9 +1746,22 @@
 	text-decoration: underline;
 }
 
+/* A mouse click leaves no ring; the keyboard still gets one. */
+.volt-fleet-issue-body .more:focus {
+	outline: none;
+}
+
 .volt-fleet-issue-body .more:focus-visible {
 	outline: 1px solid var(--vscode-focusBorder);
 	outline-offset: 2px;
+}
+
+/* Between the issue (properties, description) and its work: edge to edge across the panel. */
+.volt-fleet-issue-detail > .scroll > .volt-fleet-issue-divider {
+	flex: none;
+	height: 0;
+	margin: 18px -16px 12px;
+	border-top: 1px solid var(--volt-fi-line);
 }
 
 .volt-fleet-issue-none {
@@ -1389,10 +2008,11 @@
 .volt-fleet-issue-page-title,
 .volt-fleet-issue-page-title-input {
 	display: block;
-	width: 100%;
-	margin: 0 0 4px -6px;
+	/* The same box at rest and while editing: the text stays where it is, and the box reaches 6px past the column each side. */
+	width: calc(100% + 12px);
+	margin: 0 -6px 4px;
 	padding: 2px 6px;
-	box-sizing: content-box;
+	box-sizing: border-box;
 	border: 0;
 	border-radius: 6px;
 	background: transparent;
@@ -1417,8 +2037,15 @@
 }
 
 .volt-fleet-issue-page-title-input {
+	min-height: 0;
 	background: var(--volt-fi-hover);
 	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+/* One ring: the workbench's own focus outline on text fields would draw a second one. */
+.volt-fleet-issue-page-title-input:focus,
+.volt-fleet-issue-page-title-input:focus-visible {
+	outline: none !important;
 }
 
 .volt-fleet-issue-page-byline {
@@ -1480,6 +2107,16 @@
 
 .volt-fleet-issue-page-action:hover {
 	text-decoration: underline;
+}
+
+.monaco-workbench .volt-fleet-issue-page-action:focus {
+	outline: none;
+}
+
+.monaco-workbench .volt-fleet-issue-page-action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 2px;
+	border-radius: 3px;
 }
 
 .volt-fleet-issue-page-desc {
@@ -2069,12 +2706,26 @@
 }
 
 .volt-fleet-page .volt-fleet-synced {
+	order: 3;
+}
+
+/* One search for every tab, at the header's right end. */
+.volt-fleet-page .volt-fleet-header-search {
 	order: 2;
+	display: flex;
+	flex: 0 1 240px;
+	min-width: 120px;
 	margin-left: auto;
 }
 
+.volt-fleet-page .volt-fleet-header-search .volt-fleet-search {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+}
+
 .volt-fleet-page .volt-fleet-top .volt-customize-icon-button {
-	order: 3;
+	order: 4;
 }
 
 .volt-fleet-page.volt-fleet-tab-tickets .volt-fleet-synced,
@@ -2096,23 +2747,6 @@
 	opacity: 0.7;
 }
 
-/* The ticket page shows a ticket with the same issue view. */
-.volt-ticket-page-issue {
-	display: none !important;
-	min-width: 0;
-	height: 100%;
-}
-
-.volt-ticket-page.issue-open .volt-ticket-page-issue {
-	display: flex !important;
-}
-
-.volt-ticket-page.issue-open .volt-ticket-page-work,
-.volt-ticket-page.issue-open.chat-open .volt-ticket-page-issue,
-.volt-ticket-page.issue-open.pr-open .volt-ticket-page-issue {
-	display: none !important;
-}
-
 /* Menus open outside the Issues root, so their marks carry their own colours. */
 .volt-fleet-status-icon.codicon { font-size: 14px; }
 .volt-fleet-status-icon.state-open { color: var(--vscode-charts-green, #3fbf75); }
@@ -2129,4 +2763,895 @@
 	border-radius: 50%;
 	background: var(--volt-label-color, var(--vscode-descriptionForeground));
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+/* Table view (agentFleetIssueTable.ts): VS Code's table edge to edge, a header per column with its
+ * icon and menu, square rows, and a footer with the count. */
+
+/* No top line of its own: the quick-filter bar above already ends on one (two read as a thick rule). */
+.volt-fleet-issues-table {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+}
+
+.volt-fleet-issues-table[hidden] {
+	display: none;
+}
+
+.volt-fleet-issues-table > .host {
+	flex: 1;
+	min-height: 0;
+}
+
+.volt-fleet-issues-table .monaco-table-th {
+	padding: 0;
+	border-bottom: 1px solid var(--volt-fi-line);
+	font-weight: 400;
+}
+
+.volt-fleet-issues-table .monaco-table-tr {
+	border-bottom: 1px solid var(--volt-fi-line);
+	box-sizing: border-box;
+}
+
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 {
+	border-bottom: 0;
+}
+
+.volt-fleet-issues-table .monaco-table-td,
+.volt-fleet-issues-table .monaco-table-th {
+	border-right: 1px solid var(--volt-fi-line);
+}
+
+.volt-fleet-issues-table .monaco-table-td:last-child,
+.volt-fleet-issues-table .monaco-table-th:last-child {
+	border-right: 0;
+}
+
+/*
+ * The cells' own borders split the columns, so a sash's line stays hidden at rest. While a column
+ * edge is pointed at or dragged it lights up, brighter than the borders, from the header's top to
+ * the table's foot (VS Code's own rule starts it under the header).
+ */
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 .monaco-sash.vertical::before {
+	top: 0 !important;
+	height: 100% !important;
+	background: transparent;
+	border-left-color: transparent;
+}
+
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 .monaco-sash.vertical.hover::before {
+	border-left-color: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+.volt-fleet-issues-table .monaco-table > .monaco-split-view2 .monaco-sash.vertical.active::before {
+	border-left-color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+}
+
+.volt-fit-th {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	height: 100%;
+	padding: 0 10px 0 12px;
+	box-sizing: border-box;
+	border: 0;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12.5px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-fit-th:hover,
+.volt-fit-th.open {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.volt-fit-th:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-fit-th .label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fit-th .codicon {
+	flex: none;
+	font-size: 13px;
+}
+
+.volt-fit-th .chevron {
+	margin-left: auto;
+	opacity: 0;
+	font-size: 12px;
+}
+
+.volt-fit-th:hover .chevron,
+.volt-fit-th.open .chevron,
+.volt-fit-th:focus-visible .chevron {
+	opacity: 0.8;
+}
+
+.monaco-table-th.sorted .volt-fit-th {
+	color: var(--vscode-foreground);
+}
+
+.volt-fit-cell {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 100%;
+	min-width: 0;
+	padding: 0 12px;
+	box-sizing: border-box;
+	overflow: hidden;
+	white-space: nowrap;
+	font-size: 13px;
+}
+
+.volt-fit-cell .text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fit-cell .muted,
+.volt-fit-cell > .codicon.muted {
+	color: var(--volt-fi-muted);
+}
+
+.volt-fit-cell .codicon {
+	flex: none;
+	font-size: 14px;
+}
+
+.volt-fit-cell .key {
+	flex: none;
+	font-size: 12px;
+	color: var(--volt-fi-faint);
+}
+
+.volt-fit-cell .more {
+	flex: none;
+	font-size: 12px;
+	color: var(--volt-fi-muted);
+}
+
+.volt-fit-cell .volt-fleet-avatar {
+	flex: none;
+}
+
+/* Priority and assignee change in place: the cell lights under the pointer like a button. */
+.volt-fit-cell.editable {
+	cursor: pointer;
+}
+
+.volt-fit-cell.editable:hover,
+.volt-fit-cell.editable.open {
+	background: var(--volt-fi-hover);
+}
+
+/* "Set priority" only says itself on the row under the pointer; elsewhere the bars' dots are enough. */
+.volt-fit-cell .text.hint {
+	visibility: hidden;
+}
+
+.monaco-list-row:hover .volt-fit-cell .text.hint,
+.monaco-list-row.focused .volt-fit-cell .text.hint,
+.volt-fit-cell.open .text.hint {
+	visibility: visible;
+}
+
+.monaco-table-tr.done .volt-fit-cell.col-title .title {
+	color: var(--volt-fi-muted);
+}
+
+/* The tracker's status: a dot in GitHub's colours. */
+.volt-fit-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--vscode-descriptionForeground);
+}
+
+.volt-fit-dot.state-open { background: var(--vscode-charts-green, #3fbf75); }
+.volt-fit-dot.state-started { background: var(--vscode-charts-blue, #4c9df3); }
+.volt-fit-dot.state-done { background: var(--vscode-charts-purple, #a371f7); }
+
+/* What the agent is doing, as a soft pill in the row's tone. */
+.volt-fit-now {
+	min-width: 0;
+	padding: 1px 8px;
+	border-radius: 10px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 12px;
+	line-height: 18px;
+	background: color-mix(in srgb, currentColor 13%, transparent);
+	color: var(--volt-fi-muted);
+}
+
+.volt-fit-now.active { color: var(--volt-stage-agent); }
+.volt-fit-now.needs { color: var(--vscode-editorWarning-foreground, #cca700); }
+.volt-fit-now.bad { color: var(--volt-stage-bad); }
+.volt-fit-now.good { color: var(--volt-stage-done); }
+
+.volt-fit-footer {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 12px;
+	height: 34px;
+	padding: 0 16px;
+	border-top: 1px solid var(--volt-fi-line);
+	font-size: 12.5px;
+	color: var(--volt-fi-muted);
+	/* A narrow table keeps its footer on one line: the sort note ellipsizes, it never spills over the panel. */
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.volt-fit-footer .count-cell {
+	display: inline-flex;
+	flex: none;
+	gap: 6px;
+}
+
+.volt-fit-footer .sort-note {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-fit-footer .count {
+	color: var(--vscode-foreground);
+}
+
+.volt-fit-footer .spacer {
+	flex: 1;
+}
+
+/* The details beside the table: the table keeps its edge-to-edge rows. */
+.volt-fleet-issues.table .volt-fleet-issue-detail {
+	border-left: 1px solid var(--volt-fi-line);
+}
+
+/* "Added …" with Open and Undo, at the bottom right of the tab. */
+.volt-fleet-issues-toast {
+	position: absolute;
+	right: 16px;
+	bottom: 46px;
+	z-index: 25;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	max-width: min(520px, calc(100% - 32px));
+	height: 40px;
+	padding: 0 4px 0 12px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 10px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+	font-size: 13px;
+	animation: volt-fleet-toast-in 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes volt-fleet-toast-in {
+	from { opacity: 0; transform: translateY(6px); }
+	to { opacity: 1; transform: none; }
+}
+
+.volt-fleet-issues-toast > .codicon {
+	flex: none;
+	color: var(--volt-stage-done);
+}
+
+.volt-fleet-issues-toast .message {
+	min-width: 0;
+	margin: 0 8px 0 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-issues-toast .action {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 5px;
+	height: 30px;
+	padding: 0 10px;
+	border: 0;
+	border-left: 1px solid var(--volt-fi-line);
+	border-radius: 0;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+	cursor: pointer;
+}
+
+.volt-fleet-issues-toast .action:hover {
+	background: var(--volt-fi-hover);
+	border-radius: 6px;
+}
+
+.volt-fleet-issues-toast .action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.volt-fleet-issues-toast { animation: none; }
+}
+
+/* The panel's status pills: the tracker's statuses, the current one pressed. */
+/* One row; more statuses than fit scroll sideways (trackpad, or the wheel: appendStatusPills). */
+.volt-fleet-status-pills {
+	display: flex;
+	flex-wrap: nowrap;
+	gap: 6px;
+	margin: 12px -16px 0;
+	padding: 0 16px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	overscroll-behavior-x: contain;
+}
+
+.volt-fleet-status-pills .pill {
+	flex: none;
+	white-space: nowrap;
+}
+
+.volt-fleet-status-pills .pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 10px 0 8px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 13px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-fleet-status-pills .pill:hover {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.volt-fleet-status-pills .pill.on {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 32%, transparent);
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+	cursor: default;
+}
+
+.volt-fleet-status-pills .pill:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-fleet-status-pills .pill .codicon {
+	font-size: 12px;
+}
+
+/* New issue, two steps: a live preview on the left, the questions on the right. Opaque: the
+ * window behind can be transparent. */
+.volt-fleet-issue-composer-overlay.two-step-overlay {
+	align-items: center;
+	padding: 24px;
+	background: color-mix(in srgb, var(--vscode-editor-background) 70%, transparent);
+}
+
+.volt-fleet-issue-composer.two-step {
+	flex-direction: row;
+	width: min(1040px, 100%);
+	height: min(640px, 100%);
+	background: var(--vscode-editor-background);
+}
+
+.two-step > .preview {
+	display: flex;
+	flex: 1 1 46%;
+	align-items: center;
+	justify-content: center;
+	min-width: 0;
+	padding: 32px;
+	border-right: 1px solid var(--volt-fi-line);
+	background-color: color-mix(in srgb, var(--vscode-foreground) 2.5%, var(--vscode-editor-background));
+	background-image: radial-gradient(color-mix(in srgb, var(--vscode-foreground) 9%, transparent) 1px, transparent 1px);
+	background-size: 16px 16px;
+}
+
+.two-step .preview-card {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	width: min(380px, 100%);
+	padding: 18px 20px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 12px;
+	background: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+	box-shadow: 0 18px 40px rgba(0, 0, 0, 0.22);
+}
+
+.two-step .preview-card .where {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 12.5px;
+	white-space: nowrap;
+}
+
+.two-step .preview-card .where .name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.two-step .muted {
+	color: var(--volt-fi-muted);
+}
+
+.two-step .preview-card .title-row {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+.two-step .preview-card .title-row .volt-fleet-glyph {
+	flex: none;
+	margin-top: 3px;
+}
+
+.two-step .preview-card .title {
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.two-step .preview-card .title.placeholder {
+	font-weight: 400;
+	color: var(--volt-fi-faint);
+}
+
+.two-step .preview-card .description {
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	margin: -4px 0 0 24px;
+	overflow: hidden;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--volt-fi-muted);
+	white-space: pre-wrap;
+}
+
+.two-step .preview-card .props {
+	display: grid;
+	grid-template-columns: 76px 1fr;
+	row-gap: 10px;
+	padding-top: 12px;
+	border-top: 1px solid var(--volt-fi-line);
+	font-size: 12.5px;
+}
+
+.two-step .preview-card .prop {
+	display: contents;
+}
+
+.two-step .preview-card .prop .name {
+	color: var(--volt-fi-muted);
+	line-height: 20px;
+}
+
+.two-step .preview-card .prop .value {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	line-height: 20px;
+	white-space: nowrap;
+}
+
+.two-step .preview-card .prop .value .codicon {
+	font-size: 13px;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .preview-card .faces {
+	display: inline-flex;
+}
+
+.two-step .preview-card .faces .volt-fleet-avatar + .volt-fleet-avatar {
+	margin-left: -5px;
+	box-shadow: 0 0 0 2px var(--vscode-editorWidget-background, var(--vscode-editor-background));
+}
+
+.two-step .label-chip,
+.two-step .token {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	padding: 0 8px 0 6px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 11px;
+	font-size: 12px;
+	white-space: nowrap;
+}
+
+.two-step > .side {
+	display: flex;
+	flex: 1 1 54%;
+	flex-direction: column;
+	min-width: 0;
+	padding: 20px 36px 28px;
+	box-sizing: border-box;
+}
+
+.two-step .side .top {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 12px;
+	height: 28px;
+}
+
+.two-step .side .progress {
+	display: flex;
+	flex: 1;
+	gap: 6px;
+	margin-left: 8px;
+}
+
+.two-step .side .back + .progress {
+	margin-left: 0;
+}
+
+.two-step .side .progress span {
+	flex: 1;
+	height: 3px;
+	border-radius: 2px;
+	background: var(--volt-fi-line-strong);
+	transition: background-color 160ms ease;
+}
+
+.two-step .side .progress span.on {
+	background: var(--vscode-foreground);
+}
+
+.two-step .side .step {
+	font-size: 12px;
+	color: var(--volt-fi-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.two-step .side .body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 0;
+	min-height: 0;
+	padding: 28px 2px 0;
+	overflow-y: auto;
+	overflow-x: hidden;
+}
+
+.two-step .side h2 {
+	margin: 0;
+	font-size: 20px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+
+.two-step .side .lead {
+	margin: 8px 0 0;
+	font-size: 13px;
+	line-height: 1.55;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side .field,
+.two-step .side .section {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 22px;
+}
+
+.two-step .side .field-label {
+	font-size: 12.5px;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side input.line,
+.two-step .side input.text,
+.two-step .side textarea {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px 12px;
+	border: 1px solid var(--volt-fi-line-strong);
+	border-radius: 8px;
+	outline: none;
+	background: var(--vscode-input-background, transparent);
+	color: var(--vscode-input-foreground, var(--vscode-foreground));
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.45;
+	resize: none;
+}
+
+.two-step .side input.line {
+	height: 40px;
+}
+
+.monaco-workbench .two-step .side input:focus,
+.monaco-workbench .two-step .side textarea:focus {
+	outline: none;
+	border-color: var(--vscode-focusBorder);
+}
+
+.two-step .side input::placeholder,
+.two-step .side textarea::placeholder {
+	color: var(--volt-fi-faint);
+}
+
+.two-step .side .found {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-height: 22px;
+	margin-top: 14px;
+	font-size: 12.5px;
+}
+
+.two-step .side .found code,
+.two-step .side .keys kbd {
+	padding: 1px 6px;
+	border: 1px solid var(--volt-fi-line);
+	border-radius: 4px;
+	background: var(--volt-fi-hover);
+	font-family: var(--monaco-monospace-font, monospace);
+	font-size: 11.5px;
+}
+
+.two-step .side .keys {
+	margin: 22px 0 0;
+	font-size: 12.5px;
+	line-height: 1.9;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side .keys kbd {
+	margin-right: 3px;
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding: 0;
+}
+
+.two-step .side .pick {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 10px 0 4px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-fi-line);
+	border-radius: 14px;
+	background: transparent;
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.two-step .side .pick .volt-fleet-label-dot {
+	margin-left: 4px;
+}
+
+.two-step .side .pick:hover {
+	background: var(--volt-fi-hover);
+}
+
+.two-step .side .pick.on {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
+	background: var(--volt-fi-hover);
+}
+
+.two-step .side .pick.more {
+	padding-left: 9px;
+	color: var(--volt-fi-muted);
+}
+
+.two-step .side .pick .codicon {
+	font-size: 12px;
+}
+
+.two-step .side .pick:focus-visible,
+.two-step .side .segment:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.two-step .side .segmented {
+	display: grid;
+	grid-auto-columns: 1fr;
+	grid-auto-flow: column;
+	gap: 6px;
+}
+
+.two-step .side .segment {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	height: 34px;
+	min-width: 0;
+	padding: 0 8px;
+	border: 1px solid var(--volt-fi-line);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--volt-fi-muted);
+	font: inherit;
+	font-size: 12.5px;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.two-step .side .segment:hover {
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .segment.on {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
+	background: var(--volt-fi-hover);
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .agent-switch {
+	align-items: flex-start;
+	gap: 10px;
+	margin-top: 24px;
+	text-align: left;
+}
+
+.two-step .side .agent-switch .track {
+	flex: none;
+	margin-top: 2px;
+}
+
+.two-step .side .agent-switch .words {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.two-step .side .agent-switch .label {
+	color: var(--vscode-foreground);
+}
+
+.two-step .side .loading {
+	margin: 20px 0 0;
+	font-size: 12.5px;
+}
+
+.two-step .side .foot {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	gap: 8px;
+	padding: 16px 0 0;
+	border: 0;
+}
+
+.two-step .side .foot .problem {
+	margin: 0;
+	white-space: normal;
+}
+
+.two-step .side .foot .problem:empty {
+	display: none;
+}
+
+.two-step .side .foot .monaco-button.volt-fleet-issue-composer-create {
+	width: 100%;
+	height: 40px;
+	justify-content: center;
+	font-size: 13.5px;
+}
+
+.two-step .side .foot .volt-fleet-issue-composer-create .kbd {
+	margin-left: 10px;
+	padding: 0 5px;
+	border-radius: 4px;
+	font-size: 11px;
+	line-height: 16px;
+	background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+/* A narrow window: the preview goes and the questions take the room. */
+@media (max-width: 760px) {
+	.two-step > .preview { display: none; }
+}
+
+/* The Work card in the panel beside the list: counts, the newest recorded line, the way into the full history. */
+.volt-fleet-issue-work-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 12px 0 10px;
+}
+
+.volt-fleet-issue-work-summary .latest {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	color: var(--vscode-foreground);
+	font-size: 13px;
+}
+
+.volt-fleet-issue-work-summary .latest > .codicon {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-fleet-issue-work-summary .latest .title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-fleet-issue-work-summary .latest .when,
+.volt-fleet-issue-work-summary .none {
+	flex: none;
+	margin: 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+}
+
+.volt-fleet-issue-work-summary .actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+/* The Tracker tab searches from its filter row (beside Filter): the page's own search would say the same twice. */
+.volt-fleet-page.volt-fleet-tab-tickets .volt-fleet-header-search {
+	display: none;
 }

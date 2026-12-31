@@ -36,7 +36,7 @@ const product = readJson('product.json');
 Object.assign(product, quality.product, { quality: channel, updateUrl: product.voltRelease.feedUrl });
 writeJson('product.json', product);
 
-// package.json (+ lockfile root, so `npm ci` keeps agreeing with it)
+// package.json (pnpm-lock.yaml does not record the version)
 const pkg = readJson('package.json');
 const version = values.version || pkg.version;
 if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version)) {
@@ -45,10 +45,6 @@ if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version)) {
 }
 pkg.version = version;
 fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
-const lock = readJson('package-lock.json');
-lock.version = version;
-lock.packages[''].version = version;
-fs.writeFileSync(path.join(root, 'package-lock.json'), JSON.stringify(lock, null, 2) + '\n');
 
 // Icons
 const copy = (from, to) => fs.copyFileSync(path.join(root, from), path.join(root, to));

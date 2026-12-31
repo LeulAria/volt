@@ -19,6 +19,7 @@ import { promises as fs } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { join } from '../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
+import { helperIntegrity, HelperIntegrity, VOLT_HELPERS_MANIFEST } from '../../../voltHelpers/node/helperIntegrity.js';
 import { allEnforcement, ISandboxBackendCapabilities, SandboxUnavailableError } from '../../common/sandboxBackend.js';
 import { ISandboxDenial, isNoiseDenial, isQuietDenial } from '../../common/sandboxDenials.js';
 import { agentQuietPaths, agentSandboxPolicy, IVoltSandboxRequest } from '../../common/sandboxPolicy.js';
@@ -29,7 +30,7 @@ import { sandboxCacheKey, VoltSandboxLauncher } from '../../node/sandboxLauncher
 import { processAlive, SandboxManager, sweepRunRoot } from '../../node/sandboxManager.js';
 import { ProbeCache } from '../../node/sandboxProbeCache.js';
 import { ISandboxHostFacts, sandboxHostFacts } from '../../node/sandboxResolver.js';
-import { SeatbeltBackend } from '../../node/seatbeltBackend.js';
+import { SANDBOX_HELPER_ID, SeatbeltBackend } from '../../node/seatbeltBackend.js';
 import { realSandboxAvailable } from './sandboxSuiteGate.js';
 
 const isMac = process.platform === 'darwin';
@@ -423,11 +424,19 @@ suite('Volt sandbox failover against real sandboxes (R1)', function () {
 	});
 
 	macTest('FAIL-HELPER-2: a helper that lost its execute bit after the probe is refused in moments, typed, and nothing runs', async () => {
-		const backend = new SeatbeltBackend();
+		// A build of its own: the bundled helper is shared with every test file running at the same time,
+		// whose sandboxes would all fail to start while it cannot be run.
+		const bundled = await helperIntegrity().bundledPath(SANDBOX_HELPER_ID);
+		assert.ok(bundled, 'this build ships the helper');
+		const outRoot = join(root, 'out');
+		await fs.mkdir(join(outRoot, 'volt-helpers'), { recursive: true });
+		await fs.copyFile(bundled, join(outRoot, 'volt-helpers', SANDBOX_HELPER_ID));
+		await fs.copyFile(join(bundled, '..', '..', VOLT_HELPERS_MANIFEST), join(outRoot, VOLT_HELPERS_MANIFEST));
+		const backend = new SeatbeltBackend({ integrity: new HelperIntegrity({ outRoot: () => outRoot, platform: process.platform, arch: process.arch, developerMode: false, signing: () => undefined, appSigner: async () => undefined }) });
 		const manager = managerWith(backend);
 		assert.ok((await manager.capabilities()).available, 'probed while the helper still runs');
 		const helper = (await manager.capabilities()).details.join(' ').match(/\((\/[^)]+volt-sandbox-helper)\)/)?.[1];
-		assert.ok(helper, 'the probe names its helper');
+		assert.strictEqual(helper, join(outRoot, 'volt-helpers', SANDBOX_HELPER_ID), 'the probe names its helper');
 		const marker = join(ws, 'helper-noexec-marker');
 		const mode = (await fs.stat(helper)).mode & 0o777;
 		await fs.chmod(helper, 0o644);

@@ -44,7 +44,10 @@ Each provider's guide covers its own setup and sign-in:
 | The agent asks before every step | The chat is in **Supervised**. Pick another [access mode](/docs/security/access-and-permissions) or choose **Always Allow** on the prompt. |
 | Queued messages are not sent | The queue is paused, or the last run failed. Resume it from the queued messages card. See [Queue and steering](/docs/agents/queue-and-steering). |
 | An agent says it is done and you doubt it | Open the **Turn audit** under the reply. It matches each claim against what the turn ran. |
+| A turn ends with an error card (**Rate limited**, **Connection failed**, **Something went wrong**) | The card shows the exact error, or what it means. **Try again** sends the prompt again; **Resume** continues from what the turn already did. For a bug report, copy the run's **Request ID** with the copy icon at the card's top right. |
 | An MCP server shows **Needs sign-in** or an error | Hover it to see why. See [MCP servers](/docs/customize/mcp-servers). |
+
+<Screenshot src="/docs/shots/reference/troubleshooting.webp" alt="An error card at the end of a turn: Rate limited, what it means, the Request ID, and Try again and Resume buttons" caption="A turn that failed: what happened, its Request ID, and what to do next." />
 
 ## Sandbox
 

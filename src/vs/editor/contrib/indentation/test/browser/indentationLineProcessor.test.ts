@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 import assert from 'assert';
-import { DisposableStore } from '../../../../../base/common/lifecycle.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { StandardTokenType } from '../../../../common/encodedTokenAttributes.js';
 import { ILanguageConfigurationService } from '../../../../common/languages/languageConfigurationRegistry.js';
@@ -20,11 +19,10 @@ import { ILanguageService } from '../../../../common/languages/language.js';
 suite('Indentation Context Processor - TypeScript/JavaScript', () => {
 
 	const languageId = Language.TypeScript;
-	let disposables: DisposableStore;
+	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
 	let serviceCollection: ServiceCollection;
 
 	setup(() => {
-		disposables = new DisposableStore();
 		const languageService = new LanguageService();
 		const languageConfigurationService = new TestLanguageConfigurationService();
 		disposables.add(languageService);
@@ -37,12 +35,6 @@ suite('Indentation Context Processor - TypeScript/JavaScript', () => {
 		);
 	});
 
-	teardown(() => {
-		disposables.dispose();
-	});
-
-	ensureNoDisposablesAreLeakedInTestSuite();
-
 	test('brackets inside of string', () => {
 
 		const model = createTextModel([
@@ -50,7 +42,7 @@ suite('Indentation Context Processor - TypeScript/JavaScript', () => {
 		].join('\n'), languageId, {});
 		disposables.add(model);
 
-		withTestCodeEditor(model, { autoIndent: "full", serviceCollection }, (editor, viewModel, instantiationService) => {
+		withTestCodeEditor(model, { autoIndent: 'full', serviceCollection }, (editor, viewModel, instantiationService) => {
 			const tokens: StandardTokenTypeData[][] = [[
 				{ startIndex: 0, standardTokenType: StandardTokenType.Other },
 				{ startIndex: 16, standardTokenType: StandardTokenType.String },
@@ -74,7 +66,7 @@ suite('Indentation Context Processor - TypeScript/JavaScript', () => {
 		].join('\n'), languageId, {});
 		disposables.add(model);
 
-		withTestCodeEditor(model, { autoIndent: "full", serviceCollection }, (editor, viewModel, instantiationService) => {
+		withTestCodeEditor(model, { autoIndent: 'full', serviceCollection }, (editor, viewModel, instantiationService) => {
 			const tokens: StandardTokenTypeData[][] = [
 				[
 					{ startIndex: 0, standardTokenType: StandardTokenType.Other },
@@ -104,7 +96,7 @@ suite('Indentation Context Processor - TypeScript/JavaScript', () => {
 		].join('\n'), languageId, {});
 		disposables.add(model);
 
-		withTestCodeEditor(model, { autoIndent: "full", serviceCollection }, (editor, viewModel, instantiationService) => {
+		withTestCodeEditor(model, { autoIndent: 'full', serviceCollection }, (editor, viewModel, instantiationService) => {
 			const tokens: StandardTokenTypeData[][] = [
 				[
 					{ startIndex: 0, standardTokenType: StandardTokenType.Other },
@@ -131,11 +123,10 @@ suite('Indentation Context Processor - TypeScript/JavaScript', () => {
 suite('Processed Indent Rules Support - TypeScript/JavaScript', () => {
 
 	const languageId = Language.TypeScript;
-	let disposables: DisposableStore;
+	const disposables = ensureNoDisposablesAreLeakedInTestSuite();
 	let serviceCollection: ServiceCollection;
 
 	setup(() => {
-		disposables = new DisposableStore();
 		const languageService = new LanguageService();
 		const languageConfigurationService = new TestLanguageConfigurationService();
 		disposables.add(languageService);
@@ -148,12 +139,6 @@ suite('Processed Indent Rules Support - TypeScript/JavaScript', () => {
 		);
 	});
 
-	teardown(() => {
-		disposables.dispose();
-	});
-
-	ensureNoDisposablesAreLeakedInTestSuite();
-
 	test('should increase', () => {
 
 		const model = createTextModel([
@@ -163,7 +148,7 @@ suite('Processed Indent Rules Support - TypeScript/JavaScript', () => {
 		].join('\n'), languageId, {});
 		disposables.add(model);
 
-		withTestCodeEditor(model, { autoIndent: "full", serviceCollection }, (editor, viewModel, instantiationService) => {
+		withTestCodeEditor(model, { autoIndent: 'full', serviceCollection }, (editor, viewModel, instantiationService) => {
 			const tokens: StandardTokenTypeData[][] = [
 				[
 					{ startIndex: 0, standardTokenType: StandardTokenType.Other }
@@ -199,7 +184,7 @@ suite('Processed Indent Rules Support - TypeScript/JavaScript', () => {
 		].join('\n'), languageId, {});
 		disposables.add(model);
 
-		withTestCodeEditor(model, { autoIndent: "full", serviceCollection }, (editor, viewModel, instantiationService) => {
+		withTestCodeEditor(model, { autoIndent: 'full', serviceCollection }, (editor, viewModel, instantiationService) => {
 			const tokens: StandardTokenTypeData[][] = [
 				[{ startIndex: 0, standardTokenType: StandardTokenType.Other }],
 				[{ startIndex: 0, standardTokenType: StandardTokenType.String }],
@@ -227,7 +212,7 @@ suite('Processed Indent Rules Support - TypeScript/JavaScript', () => {
 		].join('\n'), languageId, {});
 		disposables.add(model);
 
-		withTestCodeEditor(model, { autoIndent: "full", serviceCollection }, (editor, viewModel, instantiationService) => {
+		withTestCodeEditor(model, { autoIndent: 'full', serviceCollection }, (editor, viewModel, instantiationService) => {
 			const tokens: StandardTokenTypeData[][] = [
 				[
 					{ startIndex: 0, standardTokenType: StandardTokenType.Other }

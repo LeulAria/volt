@@ -31,9 +31,11 @@ import { IAgentOrchestratorService } from '../../../../services/voltRuntime/comm
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { AGENT_BRANCH_PREFIX_SETTING, readBranchPrefix } from '../../common/agentGitSettings.js';
 import { AgentTicketLinkSource, IAgentTicketLink, ILinkedChat, linkedChats, parseTicketLinks, sameTicketSnapshot, serializeTicketLinks, ticketStateWord, toTicketSnapshot } from '../../common/agentTickets.js';
+import { parseTicketLogInput, TICKET_LOG_KINDS, ticketLogDigest } from '../../common/agentTicketContext.js';
 import { onDidChangeShownAgentChat, shownAgentChat } from '../editor/agentShownChat.js';
 import { addChatGroup, AGENT_HOME_CHAT_GROUPS_STORAGE_KEY, chatGroupOf, IAgentHomeChatGroup, moveChatToGroup, renameChatGroup, reviveChatGroups } from '../home/agentHomeChatGroups.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
+import { IAgentTicketLogService } from './agentTicketLog.js';
 import { IAgentTrackerService } from './agentTrackers.js';
 import { IVoltTrackerIssueDetail } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { trackerIssueNotes } from '../../common/agentTrackerRules.js';
@@ -122,6 +124,7 @@ export interface IProjectTickets {
 const LINK_TOOL = 'link_ticket';
 const UNLINK_TOOL = 'unlink_ticket';
 const READ_TOOL = 'read_ticket';
+const LOG_TOOL = 'log_ticket';
 
 const THREAD_ARG = { type: 'string', description: 'Another chat to act for (one you launched or manage, from thread_list). Omit for this chat.' };
 
@@ -151,13 +154,30 @@ export const TICKET_TOOLS: readonly IVoltHostToolInfo[] = [
 		name: READ_TOOL,
 		title: 'Read ticket',
 		group: 'pullRequests',
-		description: 'Read a ticket from its tracker, fresh: state, description, newest comments, and the Volt chats working on it. Without `ticket` it reads the ticket linked to this chat (or thread_id). Reading does not link.',
+		description: 'Read a ticket from its tracker, fresh: state, description, newest comments, the Volt chats working on it, and what their agents recorded with log_ticket. Without `ticket` it reads the ticket linked to this chat (or thread_id). Reading does not link.',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				ticket: { type: 'string', description: 'A ticket URL or reference (see link_ticket). Default: this chat\'s ticket.' },
 				thread_id: THREAD_ARG,
 			},
+		},
+	},
+	{
+		name: LOG_TOOL,
+		title: 'Logged to ticket',
+		group: 'pullRequests',
+		description: 'Record a major decision, finding, blocker, finished step or hand-off on the ticket this chat works on. One line each, when it happens; not a running diary, and skip trivia. Later agents (read_ticket) and the user (the ticket\'s Context) read it. It is Volt\'s own log: nothing is written to the tracker.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				kind: { type: 'string', enum: [...TICKET_LOG_KINDS], description: 'Default: decision.' },
+				title: { type: 'string', description: 'One line: what was decided, found or done.' },
+				detail: { type: 'string', description: 'Why, and what was weighed: a few sentences at most.' },
+				files: { type: 'array', items: { type: 'string' }, description: 'Files it is about, relative to the project.' },
+				ticket: { type: 'string', description: 'A ticket URL or reference (see link_ticket). Default: this chat\'s ticket.' },
+			},
+			required: ['title'],
 		},
 	},
 ];
@@ -201,6 +221,7 @@ export class AgentTicketService extends Disposable implements IAgentTicketServic
 		@IConfigurationService private readonly configurationService: IConfigurationService,
 		@IVoltSessionContextService private readonly sessionContext: IVoltSessionContextService,
 		@IAgentTrackerService private readonly trackers: IAgentTrackerService,
+		@IAgentTicketLogService private readonly ticketLog: IAgentTicketLogService,
 	) {
 		super();
 		this.onDidChangeCredentials = this.trackers.onDidChangeConnections;
@@ -712,6 +733,9 @@ export class AgentTicketService extends Disposable implements IAgentTicketServic
 		const asked = typeof args.ticket === 'string' ? args.ticket.trim() : '';
 		try {
 			await this.whenReady;
+			if (name === LOG_TOOL) {
+				return await this.logToTicket(input, call?.sessionId);
+			}
 			if (name === UNLINK_TOOL) {
 				if (!sessionId) {
 					return { error: 'This call is not tied to a chat. Pass thread_id.' };
@@ -722,7 +746,7 @@ export class AgentTicketService extends Disposable implements IAgentTicketServic
 			if (asked) {
 				ref = await this.parse(asked, sessionId);
 				if (!ref) {
-					return { error: `${JSON.stringify(asked)} does not name a ticket. Pass its URL (GitHub issue, Linear, Jira, Trello), owner/repo#12, #12 for this chat's repository, or a key like ENG-12 when the user has connected Linear or Jira (${this.connectedLine()}).` };
+					return { error: this.notATicket(asked) };
 				}
 			} else if (name === READ_TOOL && sessionId) {
 				ref = this.links.get(sessionId)?.ref;
@@ -748,10 +772,47 @@ export class AgentTicketService extends Disposable implements IAgentTicketServic
 					? `Volt chats on this ticket: ${others.map(id => threadLink(id, this.titleOf(id))).join(', ')} (thread_read / thread_inspect show what each did).`
 					: 'No other Volt chat works on this ticket.',
 			];
-			return { text: `${name === LINK_TOOL ? `Linked ${ticket.label} to the chat.\n\n` : ''}${ticketContextBlock(ticket, { notes })}` };
+			let recorded: string | undefined;
+			if (name === READ_TOOL) {
+				await this.ticketLog.whenReady;
+				recorded = ticketLogDigest(this.ticketLog.entries(ticket.key, this.sessionsFor(ticket.key)), id => this.titleOf(id));
+			}
+			return { text: `${name === LINK_TOOL ? `Linked ${ticket.label} to the chat.\n\n` : ''}${ticketContextBlock(ticket, { notes })}${recorded ? `\n\n${recorded}` : ''}` };
 		} catch (err) {
 			return { error: voltTicketErrorMessage(err) };
 		}
+	}
+
+	/** log_ticket: one line in Volt's own log of the ticket. The tracker is neither read nor changed. */
+	private async logToTicket(input: unknown, chatId: string | undefined): Promise<IVoltHostToolResult> {
+		const entry = parseTicketLogInput(input);
+		if (typeof entry === 'string') {
+			return { error: entry };
+		}
+		if (!chatId) {
+			return { error: 'This call is not tied to a chat, so there is no one to record it for.' };
+		}
+		const linked = this.links.get(chatId);
+		let key = linked?.key;
+		let label = linked?.snapshot?.label ?? (linked ? ticketLabel(linked.ref) : '');
+		if (entry.ticket) {
+			const ref = await this.parse(entry.ticket, chatId);
+			if (!ref) {
+				return { error: this.notATicket(entry.ticket) };
+			}
+			key = ticketKey(ref);
+			label = ticketLabel(ref);
+		}
+		if (!key) {
+			return { error: 'This chat has no ticket. Link it with link_ticket first, or pass `ticket`.' };
+		}
+		const { kind, title, detail, files } = entry;
+		await this.ticketLog.record({ ticketKey: key, chatId, kind, title, ...(detail ? { detail } : {}), ...(files ? { files } : {}) });
+		return { text: `Recorded on ${label} (${kind}): ${title}` };
+	}
+
+	private notATicket(asked: string): string {
+		return `${JSON.stringify(asked)} does not name a ticket. Pass its URL (GitHub issue, Linear, Jira, Trello), owner/repo#12, #12 for this chat's repository, or a key like ENG-12 when the user has connected Linear or Jira (${this.connectedLine()}).`;
 	}
 
 	private connectedLine(): string {

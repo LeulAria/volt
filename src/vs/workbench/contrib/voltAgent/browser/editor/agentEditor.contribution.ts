@@ -5,8 +5,8 @@
 
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
-import { $, addDisposableListener, append } from '../../../../../base/browser/dom.js';
-import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
+import { $, addDisposableListener, append, getWindow, scheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
+import { Disposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize, localize2 } from '../../../../../nls.js';
@@ -135,6 +135,8 @@ import { chatPaneForTab } from '../mediaInspect/mediaTabChat.js';
 // before its numbers (a longer file still widens the column to fit its last line's number).
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerDefaultConfigurations([{
 	overrides: {
+		// Code is drawn on the GPU (WebGPU); editors fall back to the DOM where there is none or it is lost.
+		'editor.experimentalGpuAcceleration': 'on',
 		'workbench.editorAssociations': { '*.md': 'vscode.markdown.preview.editor', '*.markdown': 'vscode.markdown.preview.editor' },
 		'editor.lineNumbersMinChars': 3,
 	},
@@ -994,6 +996,7 @@ registerAction2(class AddFileToNewAgentAction extends Action2 {
 class AddSelectionToChatWidget extends Disposable implements IOverlayWidget {
 	private readonly domNode: HTMLElement;
 	private readonly comment: HTMLElement;
+	private readonly nextLayout = this._register(new MutableDisposable());
 
 	constructor(
 		private readonly editor: ICodeEditor,
@@ -1024,10 +1027,12 @@ class AddSelectionToChatWidget extends Disposable implements IOverlayWidget {
 			void commandService.executeCommand(INLINE_COMMENT_COMMAND_ID, this.editor);
 		}));
 		this.editor.addOverlayWidget(this);
-		this._register(this.editor.onDidChangeCursorSelection(() => this.layout()));
-		this._register(this.editor.onDidScrollChange(() => this.layout()));
-		this._register(this.editor.onDidLayoutChange(() => this.layout()));
-		this._register(this.editor.onDidChangeModel(() => this.layout()));
+		// In the next frame, once per frame: these events come while the editor changes (the find widget
+		// adds its zone, then scrolls), when measuring would make it draw half of the change.
+		this._register(this.editor.onDidChangeCursorSelection(() => this.scheduleLayout()));
+		this._register(this.editor.onDidScrollChange(() => this.scheduleLayout()));
+		this._register(this.editor.onDidLayoutChange(() => this.scheduleLayout()));
+		this._register(this.editor.onDidChangeModel(() => this.scheduleLayout()));
 		this._register(contextKeyService.onDidChangeContext(e => {
 			if (e.affectsSome(new Set([CONTEXT_INLINE_COMMENT_VISIBLE.key]))) {
 				this.layout();
@@ -1047,6 +1052,15 @@ class AddSelectionToChatWidget extends Disposable implements IOverlayWidget {
 
 	getPosition() {
 		return null;
+	}
+
+	private scheduleLayout(): void {
+		if (!this.nextLayout.value) {
+			this.nextLayout.value = scheduleAtNextAnimationFrame(getWindow(this.domNode), () => {
+				this.nextLayout.clear();
+				this.layout();
+			});
+		}
 	}
 
 	private layout(): void {

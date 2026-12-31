@@ -98,7 +98,7 @@ export const editorInfoForeground = registerColor('editorInfo.foreground',
 	nls.localize('editorInfo.foreground', 'Foreground color of info squigglies in the editor.'));
 
 export const editorInfoBorder = registerColor('editorInfo.border',
-	{ dark: null, light: null, hcDark: Color.fromHex('#3794FF').transparent(0.8), hcLight: '#292929' },
+	{ dark: null, light: null, hcDark: Color.fromHex('#59a4f9').transparent(0.8), hcLight: '#292929' },
 	nls.localize('infoBorder', 'If set, color of double underlines for infos in the editor.'));
 
 
@@ -191,6 +191,10 @@ export const editorHoverBackground = registerColor('editorHoverWidget.background
 export const editorHoverForeground = registerColor('editorHoverWidget.foreground',
 	editorWidgetForeground,
 	nls.localize('hoverForeground', 'Foreground color of the editor hover.'));
+
+export const editorHoverLinkForeground = registerColor('editorHoverWidget.linkForeground',
+	null,
+	nls.localize('hoverLinkForeground', 'Foreground color of links in hovers. When not set, the text link colors are used.'));
 
 export const editorHoverBorder = registerColor('editorHoverWidget.border',
 	editorWidgetBorder,

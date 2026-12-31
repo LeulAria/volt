@@ -133,7 +133,7 @@ class ServerKeyedAESCrypto implements ISecretStorageCrypto {
 		const keyData = new Uint8Array(AESConstants.KEY_LENGTH / 8);
 
 		for (let i = 0; i < keyData.byteLength; i++) {
-			keyData[i] = clientKey[i]! ^ serverKey[i]!;
+			keyData[i] = clientKey[i] ^ serverKey[i];
 		}
 
 		return mainWindow.crypto.subtle.importKey(
@@ -225,6 +225,7 @@ export class LocalStorageSecretStorageProvider implements ISecretStorageProvider
 
 	private loadAuthSessionFromElement(): Record<string, string> {
 		let authSessionInfo: (AuthenticationSessionInfo & { scopes: string[][] }) | undefined;
+		// eslint-disable-next-line eslint-js/no-restricted-syntax
 		const authSessionElement = mainWindow.document.getElementById('vscode-workbench-auth-session');
 		const authSessionElementAttribute = authSessionElement ? authSessionElement.getAttribute('data-settings') : undefined;
 		if (authSessionElementAttribute) {
@@ -400,6 +401,12 @@ class LocalStorageURLCallbackProvider extends Disposable implements IURLCallback
 		}
 
 		this.lastTimeChecked = Date.now();
+	}
+
+	override dispose(): void {
+		clearTimeout(this.checkCallbacksTimeout);
+		this.stopListening();
+		super.dispose();
 	}
 }
 
@@ -600,10 +607,15 @@ function readCookie(name: string): string | undefined {
 
 (function () {
 
+	// This script running at all means the page scripts were not blocked or rewritten.
+	// eslint-disable-next-line eslint-js/no-restricted-syntax
+	mainWindow.document.getElementById('vscode-startup-fallback')?.remove();
+
 	// Volt: the tab's last screen, until the workbench has drawn the restored chat.
 	paintWebWindowSnapshot(mainWindow, readWebScope(mainWindow));
 
 	// Find config by checking for DOM
+	// eslint-disable-next-line eslint-js/no-restricted-syntax
 	const configElement = mainWindow.document.getElementById('vscode-workbench-web-configuration');
 	const configElementAttribute = configElement ? configElement.getAttribute('data-settings') : undefined;
 	if (!configElement || !configElementAttribute) {

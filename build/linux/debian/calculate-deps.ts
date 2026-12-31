@@ -4,18 +4,30 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { spawnSync } from 'child_process';
-import { constants, readFileSync, statSync, writeFileSync } from 'fs';
+import { constants, mkdtempSync, statSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
-import manifests from '../../../cgmanifest.json';
-import { additionalDeps } from './dep-lists';
-import { DebianArchString } from './types';
+import { downloadChromiumFile } from '../../lib/chromiumSource.ts';
+import { additionalDeps } from './dep-lists.ts';
+import type { DebianArchString } from './types.ts';
 
 export function generatePackageDeps(files: string[], arch: DebianArchString, chromiumSysroot: string, vscodeSysroot: string): Set<string>[] {
 	const dependencies: Set<string>[] = files.map(file => calculatePackageDeps(file, arch, chromiumSysroot, vscodeSysroot));
 	const additionalDepsSet = new Set(additionalDeps);
 	dependencies.push(additionalDepsSet);
 	return dependencies;
+}
+
+let dpkgShlibdepsScript: string | undefined;
+
+// Get the Chromium dpkg-shlibdeps file once per process.
+function getDpkgShlibdepsScript(): string {
+	if (!dpkgShlibdepsScript) {
+		const location = path.join(mkdtempSync(path.join(tmpdir(), 'dpkg-shlibdeps-')), 'dpkg-shlibdeps.pl');
+		downloadChromiumFile('third_party/dpkg-shlibdeps/dpkg-shlibdeps.pl', location);
+		dpkgShlibdepsScript = location;
+	}
+	return dpkgShlibdepsScript;
 }
 
 // Based on https://source.chromium.org/chromium/chromium/src/+/main:chrome/installer/linux/debian/calculate_package_deps.py.
@@ -29,13 +41,8 @@ function calculatePackageDeps(binaryPath: string, arch: DebianArchString, chromi
 		console.error('Tried to stat ' + binaryPath + ' but failed.');
 	}
 
-	// Get the Chromium dpkg-shlibdeps file.
-	const chromiumManifest = manifests.registrations.filter(registration => {
-		return registration.component.type === 'git' && registration.component.git!.name === 'chromium';
-	});
-	const dpkgShlibdepsScriptLocation = `${tmpdir()}/dpkg-shlibdeps.pl`;
-	fetchDpkgShlibdeps(chromiumManifest[0].version!, dpkgShlibdepsScriptLocation);
-	const cmd = [dpkgShlibdepsScriptLocation, '--ignore-weak-undefined'];
+	const dpkgShlibdepsScriptLocation = getDpkgShlibdepsScript();
+	const cmd = [dpkgShlibdepsScriptLocation, '--ignore-weak-undefined', '--ignore-missing-info'];
 	switch (arch) {
 		case 'amd64':
 			cmd.push(`-l${chromiumSysroot}/usr/lib/x86_64-linux-gnu`,
@@ -57,6 +64,7 @@ function calculatePackageDeps(binaryPath: string, arch: DebianArchString, chromi
 			break;
 	}
 	cmd.push(`-l${chromiumSysroot}/usr/lib`);
+	cmd.push(`-l${path.dirname(path.resolve(binaryPath))}`);
 	cmd.push(`-L${vscodeSysroot}/debian/libxkbfile1/DEBIAN/shlibs`);
 	cmd.push('-O', '-e', path.resolve(binaryPath));
 
@@ -90,45 +98,4 @@ function calculatePackageDeps(binaryPath: string, arch: DebianArchString, chromi
 	}).sort();
 	const requires = new Set(filteredDeps);
 	return requires;
-}
-
-/**
- * Volt: Chromium's dpkg-shlibdeps for this Chromium version, kept in the temp folder between packages. GitHub
- * throttles its Chromium mirror (a 429 page was once saved and run as Perl, which failed two release builds), so each
- * answer must be a script, and Chromium's own host is asked when GitHub does not give one.
- */
-function fetchDpkgShlibdeps(version: string, location: string): void {
-	const marker = `${location}.version`;
-	const isScript = () => {
-		try {
-			return readFileSync(location, 'utf8').startsWith('#!');
-		} catch {
-			return false;
-		}
-	};
-	try {
-		if (readFileSync(marker, 'utf8') === version && isScript()) {
-			return;
-		}
-	} catch {
-		// not fetched yet
-	}
-	const file = 'third_party/dpkg-shlibdeps/dpkg-shlibdeps.pl';
-	const curl = ['-fsSL', '--retry', '3', '--retry-delay', '5', '--retry-all-errors', '--max-time', '120'];
-	const errors: string[] = [];
-	const github = spawnSync('curl', [...curl, `https://raw.githubusercontent.com/chromium/chromium/${version}/${file}`, '-o', location]);
-	if (github.status !== 0 || !isScript()) {
-		errors.push(`raw.githubusercontent.com: ${String(github.stderr).trim() || 'not a script'}`);
-		// Gitiles answers with the file in base64.
-		const encoded = `${location}.b64`;
-		const gitiles = spawnSync('curl', [...curl, `https://chromium.googlesource.com/chromium/src/+/${version}/${file}?format=TEXT`, '-o', encoded]);
-		if (gitiles.status === 0) {
-			writeFileSync(location, Buffer.from(readFileSync(encoded, 'utf8'), 'base64'));
-		}
-		if (gitiles.status !== 0 || !isScript()) {
-			errors.push(`chromium.googlesource.com: ${String(gitiles.stderr).trim() || 'not a script'}`);
-			throw new Error('Cannot retrieve dpkg-shlibdeps.\n' + errors.join('\n'));
-		}
-	}
-	writeFileSync(marker, version);
 }

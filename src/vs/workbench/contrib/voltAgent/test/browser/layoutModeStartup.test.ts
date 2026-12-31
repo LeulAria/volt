@@ -115,6 +115,9 @@ suite('Layout mode startup', () => {
 			statusBarHeight: 0,
 			windowBorder: false,
 			windowBorderRadius: undefined,
+			modernUI: false,
+			modernUICompact: false,
+			partBounds: undefined,
 		};
 
 		assert.strictEqual(isAgentPartsSplash(layoutInfo), true);

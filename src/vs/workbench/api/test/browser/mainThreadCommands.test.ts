@@ -92,4 +92,5 @@ suite('MainThreadCommands', function () {
 
 		commands.dispose();
 	});
+
 });

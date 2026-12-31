@@ -9,7 +9,31 @@ These images exist, but show the sidebar before the new icon column. Keep the ta
 
 | Shot | Page and heading | What it must show |
 | --- | --- | --- |
+| `tools/fleet`, `tools/fleet-2`, `tools/fleet-3` | `tools/fleet.mdx`, introduction and Tracker | The Fleet header with the tab named Tracker and **Search Fleet** at its right end (the captures still say Issues and show a search per tab); take them in the seeded test window, never with a real tracker |
 | `customize/skills-and-plugins` | `customize/skills-and-plugins.mdx`, introduction | The Library list with the Skills & Plugins page beside it |
+| `get-started/window-tour` | `get-started/window-tour.mdx`, introduction | The agent window with Fleet first in the icon column (no Inbox icon) and the status bar along the bottom |
+| `get-started/concepts` | `get-started/concepts.mdx`, introduction | The icon column with Fleet, Tasks, Pull Requests, Automations, Library, Usage and Extensions (no Inbox) |
+| `agents/inbox` | `agents/inbox.mdx`, introduction | The Inbox list (opened with Volt: Show Inbox), with Fleet first in the icon column and no Inbox icon |
+| `tools/fleet` | `tools/fleet.mdx`, introduction | Fleet, with its tray icon lit at the top of the icon column, and the Issues tab's filter row: **Search issues** on the left, **Filter**, a **Label** is **bug** chip and a **No agent yet** chip, and a priority set on a GitHub issue. Needs a seeded tracker: the shell's `gh` login leaks real issues into a test window |
+
+## get-started/window-tour-2
+
+`get-started/window-tour.mdx`, under **Status bar**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/get-started/window-tour-2.webp" alt="The status bar along the bottom of the agent window with the branch, errors and warnings, and Issue Trackers" caption="VS Code's status bar under the chat list and the chat." />
+```
+
+## agents/side-chats-and-subagents-4
+
+`agents/side-chats-and-subagents.mdx`, under **Run a task in a subagent yourself**. No scene.
+
+```mdx
+<Screenshot src="/docs/shots/agents/side-chats-and-subagents-4.webp" alt="A Tasks card row with its Run in subagent and Run in new chat buttons and the Run in new chat tooltip" caption="Run a task in a subagent or a new chat from the Tasks card." />
+```
+
+| `tools/fleet-2` | `tools/fleet.mdx`, under **Rows and groups** | The Issues board with the thinner column scrollbar in its own gutter, clear of the cards |
+
 
 ## agents/voice-2
 
@@ -439,14 +463,6 @@ of them with a finished chat.
 <Screenshot src="/docs/shots/tools/motion-2.webp" alt="A deck made with Motion open as slides beside the chat that made it" caption="A deck opens as slides." />
 ```
 
-## tools/sound-2
-
-`tools/sound.mdx`, under **Pick a soundscape**. No scene.
-
-```mdx
-<Screenshot src="/docs/shots/tools/sound-2.webp" alt="The Soundscape menu open in the sound player, listing Daylight, Dusk, Open Air, Deep Focus and Cinema" caption="Five soundscapes." />
-```
-
 ## tools/studio-3
 
 `tools/studio.mdx`, under **Ask from Studio**. No scene.
@@ -526,3 +542,57 @@ of them with a finished chat.
 ```mdx
 <Screenshot src="/docs/shots/workspace/terminals-and-run-3.webp" alt="The Terminals tab beside a chat, with the dev server the agent started and its output" caption="The Terminals tab." />
 ```
+
+## tools/fleet-4
+
+`tools/fleet.mdx`, under **The table**. Scene: `tools/fleet-4.json`. Needs a connected tracker with issues (a GitHub
+account with the demo repository's issues is enough).
+
+```mdx
+<Screenshot src="/docs/shots/tools/fleet-4.webp" alt="Fleet's Issues tab as a table with Issue, Status, Priority, Repository, Assignee, Agent and Updated columns, sorted by Updated, and one issue open on the right with its status pills" caption="The table: sort or hide any column, click a row to see the issue." />
+```
+
+## tools/fleet-5
+
+`tools/fleet.mdx`, under **New issue**. Scene: `tools/fleet-5.json`. Needs a connected tracker that can create issues.
+
+```mdx
+<Screenshot src="/docs/shots/tools/fleet-5.webp" alt="The New issue box on its second step: a preview card on the left, and Create in, Title, Description, Assignees, Labels, Priority and Start an agent on it on the right" caption="New issue: type one line, check the details, create." />
+
+## tools/tickets-2
+
+`tools/tickets.mdx`, under **Assignees**. Scene: `tools/tickets-2.json`.
+
+```mdx
+<Screenshot src="/docs/shots/tools/tickets-2.webp" alt="An issue page with the step bar, Start Agent beside its outlined More Actions button, and the Assignees picker open with an avatar on each person" caption="The issue page with the Assignees picker open." />
+
+## tools/slack-and-telegram
+
+`tools/slack-and-telegram.mdx`, under **The connect dialog**. No scene: open **Connect a Chat App** and click **Telegram**.
+
+```mdx
+<Screenshot src="/docs/shots/tools/slack-and-telegram.webp" alt="Telegram's form in the connect dialog: back arrow, Telegram logo and name with Beta and Works behind any router, the Bot token field and Connect" caption="Telegram's form, opened from the list of apps." />
+
+## workspace/commits-and-pull-requests-3
+
+`workspace/commits-and-pull-requests.mdx`, under **The sidebar's Pull Requests list**. Scene: `workspace/commits-and-pull-requests-3.json`.
+
+```mdx
+<Screenshot src="/docs/shots/workspace/commits-and-pull-requests-3.webp" alt="The sidebar's Pull Requests list: a search field and filter button above projects with their pull requests" caption="Search and filter pull requests across projects." />
+```
+
+## tools/tickets-4
+
+`tools/tickets.mdx`, under **Manage connections**. Scene: `tools/tickets-4.json`.
+
+```mdx
+<Screenshot src="/docs/shots/tools/tickets-4.webp" alt="Settings > Integrations: issue trackers with their logos, status pills and outlined Connect buttons" caption="Issue Trackers in Settings." />
+```
+
+## Ticket cost
+
+No scene. It needs a connected tracker with a parent issue, sub-issues, and chats that have spent something.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/tools/tickets-4.webp" alt="An issue's Agents list with a dollar figure at the end of each row, the sum in the heading, a Sub-issues list with each sub-issue's agents and cost, and Total with sub-issues" caption="What each agent, each sub-issue and the whole ticket cost." />` | `tools/tickets.mdx`, What a ticket cost |

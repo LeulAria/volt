@@ -72,7 +72,7 @@ CommandsRegistry.registerCommand(PLAY_PAGE_COMMAND_ID, async (accessor, file: UR
 	const options = { pinned: true };
 	await ((sessionId ? openInChatTools(input, sessionId, options) : undefined) ?? openInAgentTools(input, sessionId, options) ?? editorService.openEditor(input, options));
 	return true;
-});
+}, 'internal');
 
 /** The deck's `<title>` as a file name, else its file's (or, for an exported site's `index.html`, its folder's). */
 function deckName(file: URI, html: string): string {
@@ -160,4 +160,4 @@ CommandsRegistry.registerCommand(EXPORT_DECK_POWERPOINT_COMMAND_ID, async (acces
 		{ label: isMacintosh ? localize('voltDeck.revealMac', "Reveal in Finder") : isWindows ? localize('voltDeck.revealWindows', "Reveal in File Explorer") : localize('voltDeck.revealLinux', "Open Containing Folder"), run: () => void commandService.executeCommand('revealFileInOS', target) },
 	]);
 	return target;
-});
+}, 'internal');

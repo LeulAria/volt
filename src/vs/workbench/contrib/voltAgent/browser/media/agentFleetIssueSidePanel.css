@@ -1,0 +1,251 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* The issue page's columns: the page itself, and the work done on it (agentFleetIssueSidePanel.ts). */
+.volt-fleet-issue-page-columns {
+	position: relative;
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+}
+
+.volt-issue-panel {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	min-height: 0;
+	box-sizing: border-box;
+	border-left: 1px solid var(--volt-fi-line);
+	font-size: 13px;
+}
+
+.volt-issue-panel[hidden],
+.volt-issue-panel [hidden] {
+	display: none;
+}
+
+.volt-issue-panel-header {
+	display: flex;
+	flex: none;
+	align-items: center;
+	height: 35px;
+	padding: 0 8px 0 4px;
+	box-sizing: border-box;
+	border-bottom: 1px solid var(--volt-fi-line);
+}
+
+/* Three tabs and three actions fit the narrowest panel. */
+.volt-issue-panel-header .volt-fleet-tabs-tab {
+	padding: 0 8px;
+}
+
+/* Tabs first, actions at the right end; the Fleet header's own ordering of its tabs must not reach these. */
+.volt-fleet-page .volt-issue-panel-header .volt-fleet-tabs {
+	order: 0;
+	height: 100%;
+}
+
+.volt-issue-panel-toolbar {
+	order: 1;
+	margin-left: auto;
+}
+
+.volt-issue-panel-body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.volt-issue-panel-scroll {
+	overflow: hidden;
+}
+
+/* The text's inset. The lists reach back over it (.volt-fleet-issue-links), so their rows run edge to edge. */
+.volt-issue-panel .volt-fleet-issue-work {
+	padding: 4px 16px 16px;
+}
+
+.volt-issue-panel-summary {
+	flex: none;
+	padding: 10px 16px 0;
+	overflow: hidden;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-issue-panel-hint,
+.volt-issue-panel-empty {
+	flex: none;
+	margin: 0;
+	padding: 8px 16px 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	line-height: 18px;
+}
+
+.volt-issue-panel-filter {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	padding: 8px 12px;
+}
+
+.volt-issue-panel-filter > .monaco-inputbox {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.volt-issue-panel-filter[hidden] {
+	display: none;
+}
+
+/* The filter button beside the field: lit while a filter is on, as VS Code's views mark theirs. */
+.volt-issue-panel-filter > .volt-fleet-kit-icon {
+	flex: none;
+}
+
+.volt-issue-panel-filter > .volt-fleet-kit-icon.active {
+	background: var(--vscode-inputOption-activeBackground);
+	color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+	outline: 1px solid var(--vscode-inputOption-activeBorder, transparent);
+	outline-offset: -1px;
+}
+
+.volt-issue-panel-filter-line {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px 6px 16px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-issue-panel-filter-line .count::after {
+	content: '\00B7';
+	margin-left: 6px;
+}
+
+.volt-issue-panel-tree {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.volt-issue-panel-group,
+.volt-issue-panel-entry,
+.volt-issue-panel-pr {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 22px;
+	padding-right: 12px;
+	line-height: 22px;
+	white-space: nowrap;
+}
+
+.volt-issue-panel-group .label {
+	font-weight: 600;
+}
+
+.volt-issue-panel-group .count {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-issue-panel-entry .icon,
+.volt-issue-panel-pr .icon {
+	display: inline-flex;
+	flex: none;
+}
+
+.volt-issue-panel-entry .title,
+.volt-issue-panel-pr .title {
+	flex: 0 1 auto;
+	min-width: 60px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-issue-panel-pr .title {
+	flex: 1;
+}
+
+/* The chat's title gives way before the entry's own. */
+.volt-issue-panel-entry .note {
+	flex: 1 9999 0;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	text-overflow: ellipsis;
+}
+
+.volt-issue-panel-entry .when {
+	flex: none;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* What Volt saw stays behind what agents recorded. */
+.volt-issue-panel-entry.volt {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-issue-panel-entry.agent.decision .icon { color: var(--volt-stage-review); }
+.volt-issue-panel-entry.agent.finding .icon { color: var(--volt-stage-agent); }
+.volt-issue-panel-entry.agent.blocker .icon { color: var(--vscode-editorWarning-foreground); }
+.volt-issue-panel-entry.volt.failed .icon { color: var(--vscode-errorForeground); }
+
+.volt-issue-panel-entry .icon .codicon.codicon[class*='codicon-'],
+.volt-issue-panel-pr .icon .codicon.codicon[class*='codicon-'] {
+	color: inherit;
+	font-size: 14px;
+}
+
+.volt-issue-panel-pr .icon.good { color: var(--volt-stage-done); }
+.volt-issue-panel-pr .icon.bad { color: var(--volt-stage-bad); }
+.volt-issue-panel-pr .icon.merged { color: var(--volt-stage-review); }
+.volt-issue-panel-pr .icon.quiet { color: var(--vscode-descriptionForeground); }
+
+.volt-issue-panel-pr .additions,
+.volt-issue-panel-pr .deletions {
+	flex: none;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-issue-panel-pr .additions { color: var(--vscode-gitDecoration-addedResourceForeground); }
+.volt-issue-panel-pr .deletions { color: var(--vscode-gitDecoration-deletedResourceForeground); }
+
+/* Measured by the list: its height is its text's. */
+.volt-issue-panel-text {
+	padding: 2px 12px 4px 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	line-height: 18px;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+
+.volt-issue-panel-file {
+	padding-right: 12px;
+	overflow: hidden;
+}
+
+/* On a selected row everything takes the selection's own colour, as in the Explorer. */
+.volt-issue-panel-tree .monaco-list:focus .monaco-list-row.selected :is(.volt-issue-panel-entry, .volt-issue-panel-text, .volt-issue-panel-pr, .volt-issue-panel-group),
+.volt-issue-panel-tree .monaco-list:focus .monaco-list-row.selected :is(.icon, .note, .when, .count, .additions, .deletions) {
+	color: inherit;
+}

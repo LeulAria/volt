@@ -6,7 +6,7 @@
 import type { ToolEngine } from './toolIntel/toolEngine.js';
 import { TOOL_INTEL_TOOLS } from './toolIntel/toolIntelTools.js';
 import type { IAdminPolicy } from '../../../../platform/voltSandbox/common/authority.js';
-import { WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME } from './harness/workspaceContext.js';
+import { AGENT_TICKETS_COMMAND_ID, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID, WORKSPACE_STATUS_TOOL_NAME } from './harness/workspaceContext.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Event } from '../../../../base/common/event.js';
 import { IDisposable } from '../../../../base/common/lifecycle.js';
@@ -85,7 +85,7 @@ export const PREFLIGHT_BROWSER_COMMAND_ID = 'volt.browser.preflight';
  */
 export const AGENT_SERVER_WINDOW_COMMANDS: ReadonlySet<string> = new Set([
 	AUTOMATE_BROWSER_COMMAND_ID, BROWSER_PAGE_URL_COMMAND_ID, CAPTURE_BROWSER_SNAPSHOT_COMMAND_ID, PREFLIGHT_BROWSER_COMMAND_ID, WORKSPACE_SNAPSHOT_COMMAND_ID,
-	PEEK_BROWSER_COMMAND_ID, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID,
+	PEEK_BROWSER_COMMAND_ID, WORKSPACE_DETAIL_COMMAND_ID, WORKSPACE_FLEET_COMMAND_ID, AGENT_TICKETS_COMMAND_ID,
 ]);
 
 export interface IVoltBrowserPreflightRequest {
@@ -963,10 +963,10 @@ export const PULL_REQUEST_TOOL_NAMES = ['link_pull_request', 'unlink_pull_reques
 
 /**
  * Ticket tools (registered by the ticket services). The first three read a tracker and change Volt's own
- * links; `list_tickets` reads; the rest change the ticket in its tracker, after the user's approval
+ * links; `log_ticket` writes Volt's own log of the ticket; `list_tickets` reads; the rest change the ticket in its tracker, after the user's approval
  * unless they chose otherwise (`volt.tickets.agentWrites`).
  */
-export const TICKET_TOOL_NAMES = ['link_ticket', 'unlink_ticket', 'read_ticket', 'list_tickets', 'update_ticket', 'comment_ticket', 'link_ticket_pull_request', 'create_ticket', 'delete_ticket', 'link_tickets'] as const;
+export const TICKET_TOOL_NAMES = ['link_ticket', 'unlink_ticket', 'read_ticket', 'log_ticket', 'list_tickets', 'update_ticket', 'comment_ticket', 'link_ticket_pull_request', 'create_ticket', 'delete_ticket', 'link_tickets'] as const;
 
 /**
  * Commit review tools (registered by the commit plan service): the user reviews proposed commits
@@ -990,6 +990,7 @@ export const THREAD_TOOL_NAMES = [
 	'orchestrator_capabilities',
 	'fleet_status',
 	'fleet_find',
+	'volt_read',
 	'thread_inspect',
 	'thread_group',
 	'thread_list',
@@ -1016,6 +1017,18 @@ export const THREAD_TOOL_NAMES = [
 
 export type VoltThreadToolName = typeof THREAD_TOOL_NAMES[number];
 
+/** Whether a lower-cased name is one of Volt's tools: a pure test of the name against the fixed tool lists. */
+function isKnownHostToolId(id: string): boolean {
+	return VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (TICKET_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isMotionToolName(id) || (OFFICE_TOOL_NAMES as readonly string[]).includes(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id);
+}
+
+/**
+ * Answers of `isKnownHostToolId`. A transcript asks about the same few dozen names for every tool
+ * block it draws, and each miss walked some thirty lists (36 ms of opening twelve chats).
+ */
+const KNOWN_HOST_TOOL_IDS = new Map<string, boolean>();
+const KNOWN_HOST_TOOL_IDS_MAX = 2000;
+
 export function voltHostToolName(name?: string, title?: string): string | undefined {
 	for (const raw of [name, title]) {
 		const value = (raw ?? '').trim();
@@ -1023,9 +1036,19 @@ export function voltHostToolName(name?: string, title?: string): string | undefi
 			continue;
 		}
 		const tail = value.includes(':') ? value.slice(value.lastIndexOf(':') + 1).trim() : value;
-		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim()]) {
+		// `tail` as written too: volt_read starts the way a server prefix does.
+		for (const candidate of [value.replace(TOOL_PREFIX_RE, '').trim(), tail.replace(TOOL_PREFIX_RE, '').trim(), tail]) {
 			const id = candidate.toLowerCase();
-			if (VOLT_HOST_TOOLS.some(tool => tool.name === id) || (PULL_REQUEST_TOOL_NAMES as readonly string[]).includes(id) || (TICKET_TOOL_NAMES as readonly string[]).includes(id) || (COMMIT_PLAN_TOOL_NAMES as readonly string[]).includes(id) || (VISUAL_TOOL_NAMES as readonly string[]).includes(id) || (AUTOMATION_TOOL_NAMES as readonly string[]).includes(id) || (DEVICE_TOOL_NAMES as readonly string[]).includes(id) || (CAPTURE_TOOL_NAMES as readonly string[]).includes(id) || (DESKTOP_TOOL_NAMES as readonly string[]).includes(id) || (THREAD_TOOL_NAMES as readonly string[]).includes(id) || (PLAYGROUND_TOOL_NAMES as readonly string[]).includes(id) || isMemoryToolName(id) || TERMINAL_READ_TOOL_NAMES.has(id) || id === WORKSPACE_STATUS_TOOL_NAME || isJobWatchToolName(id) || isTimerToolName(id) || isMediaInspectToolName(id) || isVideoEditToolName(id) || isStudioToolName(id) || isMotionToolName(id) || (OFFICE_TOOL_NAMES as readonly string[]).includes(id) || isProgressToolName(id) || isTasksMetaToolName(id) || isProofToolName(id) || isUiToolName(id) || isIdeToolName(id) || isOrchestraTool(id)) {
+			let known = KNOWN_HOST_TOOL_IDS.get(id);
+			if (known === undefined) {
+				known = isKnownHostToolId(id);
+				// Names come from agents and MCP servers: bounded so a long session cannot grow it without end.
+				if (KNOWN_HOST_TOOL_IDS.size >= KNOWN_HOST_TOOL_IDS_MAX) {
+					KNOWN_HOST_TOOL_IDS.clear();
+				}
+				KNOWN_HOST_TOOL_IDS.set(id, known);
+			}
+			if (known) {
 				return canonicalHostToolName(id);
 			}
 		}

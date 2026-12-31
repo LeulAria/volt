@@ -256,6 +256,12 @@
 	white-space: nowrap;
 }
 
+/* Clear leads with an x, like a pill's remove. */
+.volt-fleet-kit-clear .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
 /* The kit's pieces set display; hidden must still hide them. */
 .volt-fleet-kit-chip[hidden],
 .volt-fleet-kit-clear[hidden],
@@ -491,10 +497,15 @@
 	cursor: pointer;
 }
 
-.volt-fleet-kit-stepper .stop:focus-visible {
-	outline: 1px solid var(--volt-fleet-kit-accent);
+/* A click on a stop draws no box (the workbench outlines every focused button); the keyboard still gets a soft ring. */
+.monaco-workbench .volt-fleet-kit-stepper .stop:focus {
+	outline: none;
+}
+
+.monaco-workbench .volt-fleet-kit-stepper .stop:focus-visible {
+	outline: 1px solid color-mix(in srgb, var(--vscode-focusBorder) 70%, transparent);
 	outline-offset: 2px;
-	border-radius: 4px;
+	border-radius: 6px;
 }
 
 .volt-fleet-kit-stepper .dot {

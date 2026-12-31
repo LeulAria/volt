@@ -76,7 +76,8 @@ import { IAgentRunGroupService } from '../../../workbench/services/voltRuntime/c
 import { AgentWorkspaceMover } from '../../../workbench/contrib/voltAgent/browser/orchestration/agentWorkspaceMover.js';
 import { CHECKPOINT_BEGIN_TURN_COMMAND_ID, IAgentCheckpointService } from '../../../workbench/contrib/voltAgent/browser/review/agentCheckpointService.js';
 import { IAgentEditsService } from '../../../workbench/contrib/voltAgent/browser/review/agentEditsService.js';
-import { attachSessionToProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
+import { AGENT_SCRATCH_WORKSPACE_ID, scratchProjectLabel } from '../../../workbench/contrib/voltAgent/browser/home/agentHomeWorkspace.js';
+import { attachSessionToProject, bindingFromProject } from '../../../workbench/contrib/voltAgent/browser/workspace/agentShell.js';
 import { IAgentWorkspaceService } from '../../../workbench/contrib/voltAgent/browser/workspace/agentWorkspace.js';
 import { ToolEngineConnection } from '../../../workbench/services/voltRuntime/browser/toolIntel/toolEngineConnection.js';
 import { VoltHostMcpBridge } from '../../../workbench/contrib/voltAgent/common/voltHostMcpBridge.js';
@@ -127,6 +128,7 @@ import { IAgentServerClients } from './serverClients.js';
 import { ChildLedger } from '../../../platform/voltStdio/node/childLedger.js';
 import { ServerCodeIntel, WindowFolders } from './serverCodeIntel.js';
 import { restartWhenStale } from './serverDevRestart.js';
+import { isBunRuntime } from '../../../base/node/voltBunRuntime.js';
 import { stopWhenIdle } from './serverIdleExit.js';
 import { setBeaconProcessProbe } from '../../../workbench/services/voltRuntime/browser/jobs/workbenchBeacons.js';
 import { setRuntimeCodeIntelFactory } from '../../../workbench/services/voltRuntime/browser/host/codeIntelHost.js';
@@ -135,6 +137,7 @@ import { importDesktopStorage, ServerCommandService, ServerConsoleLogger, Server
 import { ServerSessionHost } from './serverSessionHost.js';
 import { ServerTerminals } from './serverTerminals.js';
 import { ServerChannels } from './serverChannels.js';
+import { ServerMissionControl } from './serverMissionControl.js';
 import { ServerRelay } from './serverRelay.js';
 import { ServerRelayAddress } from './serverRelayAddress.js';
 import { ServerCloud } from './serverCloud.js';
@@ -466,7 +469,7 @@ export async function main(argv: string[]): Promise<void> {
 	const voiceChat = new VoltVoiceChatService(resolveEnv, logService, join(args.userDataDir, 'volt-voice'));
 	disposables.add(instantiationService.createInstance(ServerVoice, protocol, voiceChat));
 	// The heap's garbage goes back once the server is quiet (after startup and after the last run).
-	disposables.add(new ServerMemoryReducer(instantiationService.invokeFunction(accessor => accessor.get(IAgentRuntimeService)).onDidEmit));
+	disposables.add(new ServerMemoryReducer(instantiationService.invokeFunction(accessor => accessor.get(IAgentRuntimeService)).onDidEmit, undefined, undefined, undefined, undefined, sessionHost.onDidLeaveGarbage));
 	disposables.add(instantiationService.createInstance(AgentServerApi, protocol, collections, sessionHost, editsJournal, async (secrets: Record<string, string>) => {
 		const imported: string[] = [];
 		for (const [key, value] of Object.entries(secrets)) {
@@ -496,6 +499,18 @@ export async function main(argv: string[]): Promise<void> {
 		relay,
 	}));
 	hookSync.setDeliveryHandler(delivery => channels.takeDelivery(delivery));
+	// The one chat for all of Volt: here, so it answers with no window open.
+	disposables.add(new ServerMissionControl(protocol, {
+		dir: paths.dir,
+		bindScratch: (sessionId, folder) => instantiationService.invokeFunction(accessor => {
+			const sessionContext = accessor.get(IVoltSessionContextService);
+			const project = sessionContext.registerScratchProject(URI.file(folder), scratchProjectLabel());
+			if (sessionContext.bindSession(sessionId, project.id)) {
+				history.pinSessionWorkspace(sessionId, { id: AGENT_SCRATCH_WORKSPACE_ID, label: project.displayName, folders: [folder] });
+				accessor.get(IAgentWorkspaceService).bindProject(sessionId, bindingFromProject(project));
+			}
+		}),
+	}, history));
 	const ownerOnly = (role: string) => {
 		if (role !== 'owner') {
 			throw Object.assign(new Error('Only Volt on this computer can pair or remove devices.'), { code: 'Forbidden' });
@@ -773,7 +788,8 @@ export async function main(argv: string[]): Promise<void> {
 	process.on('SIGINT', () => void stop(0));
 	const sessions = collections.get('sessions')!;
 	const runsIdle = () => sessions.keys().every(key => (sessions.get(key) as { activeRun?: { status?: string } } | undefined)?.activeRun?.status !== 'running');
-	if (process.env['VSCODE_DEV'] && !product.commit) {
+	// The Bun build carries its code inside the executable: recompiled `out/` files are not what it runs.
+	if (process.env['VSCODE_DEV'] && !product.commit && !isBunRuntime) {
 		disposables.add(restartWhenStale(join(appRoot, 'out'), runsIdle, () => void stop(AGENT_SERVER_RESTART_EXIT_CODE), logService));
 	}
 	const busy = () => terminals.hasLive()

@@ -15,6 +15,7 @@ import { DomScrollableElement } from '../../../../../base/browser/ui/scrollbar/s
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { CancellationToken } from '../../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { Emitter } from '../../../../../base/common/event.js';
 import { DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { isMacintosh } from '../../../../../base/common/platform.js';
 import { basename } from '../../../../../base/common/resources.js';
@@ -46,7 +47,9 @@ import { blockedReason, isOpenState, isReadyToMerge, prInvolvement } from '../..
 import { AGENT_HEADER_SEARCH_PATH } from '../chrome/agentTitlebarHeader.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createDotGridLoader } from '../chrome/agentSubagents.js';
+import { IVoltCrumb, IVoltCrumbChoice, IVoltCrumbSource } from '../chrome/voltBreadcrumbs.js';
 import { createVoltButton } from '../chrome/voltButton.js';
+import { agentPageCrumb } from '../chrome/voltPageCrumbs.js';
 import { createAgentScrollable } from '../editor/agentScrollable.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { createHomeFilterIcon } from '../home/agentHomeIcons.js';
@@ -56,7 +59,7 @@ import { AgentPullRequestEditorInput } from './agentPullRequestEditorInput.js';
 import { IAgentPullRequestService } from './agentPullRequestService.js';
 import { AGENT_PULL_REQUESTS_PAGE_EDITOR_ID, AgentPullRequestsPageInput } from './agentPullRequestsPageInput.js';
 import { isPrTestsRunning, onDidChangePrTestsRunning } from './agentPullRequestTestsRunning.js';
-import { onDidChangePullRequestsPageFolder, pullRequestsPageFolder, pullRequestsSidePanel, setPullRequestsPageFolder, setPullRequestsSidePanel } from './agentPullRequestsViewState.js';
+import { onDidChangePullRequestsPageFolder, onDidRequestPullRequestsPageOpen, pullRequestsPageFolder, pullRequestsSidePanel, setPullRequestsPageFolder, setPullRequestsSidePanel, takePullRequestsPageOpen } from './agentPullRequestsViewState.js';
 import { buildPullRequestRow, fullListQuery, lineIcon, paintMatches, reasonClass, repoQuery } from './agentPullRequestsViewPane.js';
 import { ago, avatar, checkIcon, checksLabel, iconSpan, mergePullRequest, openPullRequest, prStateIcon, problemText, signInWithGh } from './agentPullRequestUi.js';
 import { AgentPullRequestView } from './agentPullRequestView.js';
@@ -319,9 +322,12 @@ class RowRenderer implements IListRenderer<IPrRow, IPrTemplate> {
  * their own (Back, search, view, filters, the agent list's footer) and the pull request beside it.
  * It reads through the same query cache as the files sidebar's list, so neither fetches twice.
  */
-export class AgentPullRequestsPage extends EditorPane {
+export class AgentPullRequestsPage extends EditorPane implements IVoltCrumbSource {
 
 	static readonly ID = AGENT_PULL_REQUESTS_PAGE_EDITOR_ID;
+
+	private readonly _onDidChangeCrumbs = this._register(new Emitter<void>());
+	readonly onDidChangeCrumbs = this._onDidChangeCrumbs.event;
 
 	private rootEl!: HTMLElement;
 	private scroll!: DomScrollableElement;
@@ -356,6 +362,8 @@ export class AgentPullRequestsPage extends EditorPane {
 	private readonly detailInput = this._register(new MutableDisposable<AgentPullRequestEditorInput>());
 	/** The pull request open in the overlay. */
 	private openKey: string | undefined;
+	/** It as it was opened, for the breadcrumb once the list no longer has it. */
+	private openedPr: IVoltPullRequest | undefined;
 	private sideSearch: IPrSearch = compilePrSearch('');
 	private phoneTitle!: HTMLElement;
 	/** A phone's Back while a pull request is open: it shows the list again (the page under it). */
@@ -402,6 +410,8 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.view = view && view in VIEW_LABELS ? view as PageView : 'open';
 		this.filter = parsePrFilter(storage.get(FILTER_KEY, StorageScope.PROFILE));
 		this._register(this.pullRequests.onDidChange(() => this.repaint.schedule()));
+		// A pull request picked in the agent sidebar's Pull Requests section.
+		this._register(onDidRequestPullRequestsPageOpen(() => this.repaint.schedule()));
 		// A project added while the page is open joins the picker (and fills an empty page).
 		this._register(this.projects.onDidChange(() => {
 			if (this.input) {
@@ -754,6 +764,90 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.paintList();
 		this.paintSidebar();
 		this.scroll.setScrollPosition({ scrollTop: 0 });
+		this._onDidChangeCrumbs.fire();
+	}
+
+	//#endregion
+
+	//#region Breadcrumbs
+
+	/** Pull Requests, the repository, the view, then the pull request open over the list. */
+	voltCrumbs(): readonly IVoltCrumb[] {
+		const crumbs: IVoltCrumb[] = [agentPageCrumb(this.commands, 'pullRequests', () => this.closeDetail())];
+		const shown = this.repo;
+		// A second folder of one repository may not be listed itself: its repository's entry stands for it.
+		const choice = this.choices.find(entry => entry.folder === this.folder)
+			?? this.choices.find(entry => shown && entry.repo.host === shown.host && entry.repo.owner === shown.owner && entry.repo.name === shown.name);
+		const repo = shown ?? choice?.repo;
+		if (repo) {
+			crumbs.push({
+				id: 'pullRequests:repo',
+				label: repo.name,
+				icon: Codicon.repo,
+				tooltip: `${repo.owner}/${repo.name}`,
+				className: 'project',
+				choices: () => this.choices.map((entry): IVoltCrumbChoice => ({
+					id: entry.folder,
+					label: entry.repo.name,
+					description: entry.repo.owner,
+					icon: Codicon.repo,
+					current: entry === choice,
+					run: () => this.showFolder(entry.folder),
+				})),
+			});
+		}
+		crumbs.push({
+			id: 'pullRequests:view',
+			label: VIEW_LABELS[this.view],
+			run: this.openKey ? () => this.closeDetail() : undefined,
+			choices: () => this.viewChoices(),
+		});
+		const open = this.openKey ? this.all()?.find(pr => pr.key === this.openKey) ?? this.openedPr : undefined;
+		if (open) {
+			crumbs.push({
+				id: 'pullRequests:pr',
+				label: localize('voltPrPage.crumbPr', "#{0} {1}", open.number, open.title),
+				icon: prStateIcon(open.state),
+				choices: () => this.prChoices(open),
+			});
+		}
+		return crumbs;
+	}
+
+	private viewChoices(): IVoltCrumbChoice[] {
+		const all = this.all();
+		return VIEW_ORDER.map(view => ({
+			id: view,
+			label: VIEW_LABELS[view],
+			description: all ? String(all.filter(pr => matchesView(pr, view, this.pullRequests.sessionsFor(pr.key).length > 0)).length) : undefined,
+			current: view === this.view,
+			run: () => {
+				this.closeDetail();
+				this.setView(view);
+			},
+		}));
+	}
+
+	/** The listed pull requests; the open one leads when the view no longer lists it (it was just merged). */
+	private prChoices(open: IVoltPullRequest): IVoltCrumbChoice[] {
+		const shown = this.shown(this.all() ?? []);
+		const listed = shown.some(pr => pr.key === open.key) ? shown : [open, ...shown];
+		return listed.map(pr => ({
+			id: pr.key,
+			label: localize('voltPrPage.crumbPr', "#{0} {1}", pr.number, pr.title),
+			description: `${pr.repo.owner}/${pr.repo.name}`,
+			icon: prStateIcon(pr.state),
+			current: pr.key === this.openKey,
+			run: () => this.openPr(pr),
+		}));
+	}
+
+	private showFolder(folder: string): void {
+		if (this.input instanceof AgentPullRequestsPageInput) {
+			this.input.folder = folder;
+		}
+		this.closeDetail();
+		this.useFolder(folder);
 	}
 
 	//#endregion
@@ -871,6 +965,7 @@ export class AgentPullRequestsPage extends EditorPane {
 	private openPr(pr: IVoltPullRequest): void {
 		const chats = this.pullRequests.sessionsFor(pr.key);
 		this.openKey = pr.key;
+		this.openedPr = pr;
 		const input = this.instantiationService.createInstance(AgentPullRequestEditorInput, { kind: 'pr', repo: pr.repo, number: pr.number }, chats[0]);
 		this.detailView.setInput(input);
 		this.detailInput.value = input;
@@ -889,6 +984,7 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.syncOverlay();
 		// Only which row is the open one changed: the rows (and their avatars) stay as they are.
 		this.markSideSelection();
+		this._onDidChangeCrumbs.fire();
 		this.detailView.focus();
 	}
 
@@ -897,6 +993,8 @@ export class AgentPullRequestsPage extends EditorPane {
 			return;
 		}
 		this.openKey = undefined;
+		this.openedPr = undefined;
+		this._onDidChangeCrumbs.fire();
 		this.phoneDetail.clear();
 		this.detailView.setInput(undefined);
 		this.detailInput.clear();
@@ -1061,8 +1159,20 @@ export class AgentPullRequestsPage extends EditorPane {
 		this.paintChips();
 		this.paintList();
 		this.paintSidebar();
+		this.openRequested();
+		this._onDidChangeCrumbs.fire();
 		if (!this.loading && this.isVisible()) {
 			this.poll.schedule();
+		}
+	}
+
+	/** Opens the pull request the agent sidebar's section asked for, once this folder's list holds it. */
+	private openRequested(): void {
+		const all = this.all();
+		const number = all && takePullRequestsPageOpen(this.folder, n => all.some(pr => pr.number === n));
+		const pr = number !== undefined ? all?.find(candidate => candidate.number === number) : undefined;
+		if (pr && this.openKey !== pr.key) {
+			this.openPr(pr);
 		}
 	}
 

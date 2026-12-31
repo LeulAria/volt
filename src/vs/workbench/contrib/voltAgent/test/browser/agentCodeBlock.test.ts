@@ -82,7 +82,7 @@ suite('Agent code cards: long blocks', () => {
 				const line = (state as IState & { line: number }).line;
 				seen.push(line);
 				for (const end = performance.now() + ms; performance.now() < end;) { /* work */ }
-				return new EncodedTokenizationResult(new Uint32Array([0, 0]), at(line + 1));
+				return new EncodedTokenizationResult(new Uint32Array([0, 0]), [], at(line + 1));
 			},
 		} as unknown as ITokenizationSupport;
 	}

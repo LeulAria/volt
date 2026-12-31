@@ -81,7 +81,6 @@ const COLUMN_ITEMS: readonly string[] = VOLT_SLOT_ITEMS.filter(item => item.defa
 
 /** The place in the sidebar behind an item, for "..." to light up while a view it holds shows. */
 const COLUMN_ITEM_SECTIONS: Readonly<Record<string, AgentHomeSection>> = {
-	'volt.inbox': 'inbox',
 	'volt.chats': 'chats',
 	'volt.automations': 'automations',
 	'volt.library': 'library',
@@ -89,7 +88,7 @@ const COLUMN_ITEM_SECTIONS: Readonly<Record<string, AgentHomeSection>> = {
 };
 
 /** What is new behind a view, by the item that shows it. */
-const COUNTED_ITEMS = [['volt.pullRequestsPage', 'pullRequests'], ['volt.inbox', 'inbox'], ['volt.library', 'library'], ['volt.automations', 'automations']] as const;
+const COUNTED_ITEMS = [['volt.pullRequestsPage', 'pullRequests'], ['volt.library', 'library'], ['volt.automations', 'automations']] as const;
 
 type ColumnMenuPick = { readonly kind: 'toggle'; readonly id: string } | { readonly kind: 'reset' };
 
@@ -187,7 +186,7 @@ export class AgentIconColumn extends Disposable {
 		this.layout();
 	}
 
-	/** Background processes that ended unseen, as on Fleet's own icon (the chats that wait are the Inbox's count). First read when idle. */
+	/** Background processes that ended unseen, as on Fleet's own icon. First read when idle. */
 	private watchFleet(targetWindow: Window & typeof globalThis, store: DisposableStore, onCount: (count: number) => void): void {
 		store.add(runWhenWindowIdle(targetWindow, () => {
 			const processes = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentFleetProcessesService));

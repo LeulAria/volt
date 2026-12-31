@@ -101,7 +101,7 @@ export class InstantiationService implements IInstantiationService {
 
 					const result = this._getOrCreateServiceInstance(id, _trace);
 					if (!result) {
-						throw new Error(`[invokeFunction] unknown service '${id}'`);
+						this._throwIfStrict(`[invokeFunction] unknown service '${id}'`, false);
 					}
 					return result;
 				},
@@ -109,8 +109,7 @@ export class InstantiationService implements IInstantiationService {
 					if (_done) {
 						throw illegalState('service accessor is only valid during the invocation of its target method');
 					}
-					const result = this._getOrCreateServiceInstance(id, _trace);
-					return result;
+					return this._getOrCreateServiceInstance(id, _trace);
 				}
 			};
 			return fn(accessor, ...args);
@@ -122,7 +121,7 @@ export class InstantiationService implements IInstantiationService {
 
 	createInstance<T>(descriptor: SyncDescriptor0<T>): T;
 	createInstance<Ctor extends new (...args: any[]) => unknown, R extends InstanceType<Ctor>>(ctor: Ctor, ...args: GetLeadingNonServiceArgs<ConstructorParameters<Ctor>>): R;
-	createInstance(ctorOrDescriptor: any | SyncDescriptor<any>, ...rest: any[]): unknown {
+	createInstance(ctorOrDescriptor: any | SyncDescriptor<any>, ...rest: unknown[]): unknown {
 		this._throwIfDisposed();
 
 		let _trace: Trace;
@@ -138,11 +137,11 @@ export class InstantiationService implements IInstantiationService {
 		return result;
 	}
 
-	private _createInstance<T>(ctor: any, args: any[] = [], _trace: Trace): T {
+	private _createInstance<T>(ctor: any, args: unknown[] = [], _trace: Trace): T {
 
 		// arguments defined by service decorators
 		const serviceDependencies = _util.getServiceDependencies(ctor).sort((a, b) => a.index - b.index);
-		const serviceArgs: any[] = [];
+		const serviceArgs: unknown[] = [];
 		for (const dependency of serviceDependencies) {
 			const service = this._getOrCreateServiceInstance(dependency.id, _trace);
 			if (!service) {
@@ -273,7 +272,7 @@ export class InstantiationService implements IInstantiationService {
 			for (const { data } of roots) {
 				// Repeat the check for this still being a service sync descriptor. That's because
 				// instantiating a dependency might have side-effect and recursively trigger instantiation
-				// so that some dependencies are now fullfilled already.
+				// so that some dependencies are now fulfilled already.
 				const instanceOrDesc = this._getServiceInstanceOrDescriptor(data.id);
 				if (instanceOrDesc instanceof SyncDescriptor) {
 					// create instance and overwrite the service collections
@@ -286,7 +285,7 @@ export class InstantiationService implements IInstantiationService {
 		return <T>this._getServiceInstanceOrDescriptor(id);
 	}
 
-	private _createServiceInstanceWithOwner<T>(id: ServiceIdentifier<T>, ctor: any, args: any[] = [], supportsDelayedInstantiation: boolean, _trace: Trace): T {
+	private _createServiceInstanceWithOwner<T>(id: ServiceIdentifier<T>, ctor: any, args: unknown[] = [], supportsDelayedInstantiation: boolean, _trace: Trace): T {
 		if (this._services.get(id) instanceof SyncDescriptor) {
 			return this._createServiceInstance(id, ctor, args, supportsDelayedInstantiation, _trace, this._servicesToMaybeDispose);
 		} else if (this._parent) {
@@ -296,7 +295,7 @@ export class InstantiationService implements IInstantiationService {
 		}
 	}
 
-	private _createServiceInstance<T>(id: ServiceIdentifier<T>, ctor: any, args: any[] = [], supportsDelayedInstantiation: boolean, _trace: Trace, disposeBucket: Set<any>): T {
+	private _createServiceInstance<T>(id: ServiceIdentifier<T>, ctor: any, args: unknown[] = [], supportsDelayedInstantiation: boolean, _trace: Trace, disposeBucket: Set<any>): T {
 		if (!supportsDelayedInstantiation) {
 			// eager instantiation
 			const result = this._createInstance<T>(ctor, args, _trace);
@@ -325,6 +324,7 @@ export class InstantiationService implements IInstantiationService {
 				// early listeners that we kept are now being subscribed to
 				// the real service
 				for (const [key, values] of earlyListeners) {
+					// eslint-disable-next-line local/code-no-any-casts
 					const candidate = <Event<any>>(<any>result)[key];
 					if (typeof candidate === 'function') {
 						for (const value of values) {

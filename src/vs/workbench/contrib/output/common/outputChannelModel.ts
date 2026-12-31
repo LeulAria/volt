@@ -115,10 +115,10 @@ interface IContentProvider {
 
 class FileContentProvider extends Disposable implements IContentProvider {
 
-	private readonly _onDidAppend = new Emitter<void>();
+	private readonly _onDidAppend = this._register(new Emitter<void>());
 	get onDidAppend() { return this._onDidAppend.event; }
 
-	private readonly _onDidReset = new Emitter<void>();
+	private readonly _onDidReset = this._register(new Emitter<void>());
 	get onDidReset() { return this._onDidReset.event; }
 
 	private watching: boolean = false;
@@ -490,6 +490,9 @@ export abstract class AbstractFileOutputChannelModel extends Disposable implemen
 	}
 
 	async loadModel(): Promise<ITextModel> {
+		if (this.loadModelPromise) {
+			return this.loadModelPromise;
+		}
 		this.loadModelPromise = Promises.withAsyncBody<ITextModel>(async (c, e) => {
 			try {
 				this.modelDisposable.value = new DisposableStore();
@@ -502,10 +505,14 @@ export abstract class AbstractFileOutputChannelModel extends Disposable implemen
 				this.outputContentProvider.watch();
 				this.modelDisposable.value.add(toDisposable(() => this.outputContentProvider.unwatch()));
 				this.modelDisposable.value.add(this.model.onWillDispose(() => {
-					this.outputContentProvider.reset();
-					this.modelDisposable.value = undefined;
-					this.cancelModelUpdate();
-					this.model = null;
+					try {
+						this.outputContentProvider.reset();
+						this.modelDisposable.value = undefined;
+						this.cancelModelUpdate();
+						this.model = null;
+					} finally {
+						this.loadModelPromise = null;
+					}
 				}));
 				c(this.model);
 			} catch (error) {
@@ -683,7 +690,7 @@ export class FileOutputChannelModel extends AbstractFileOutputChannelModel imple
 	}
 
 	override update(mode: OutputChannelUpdateMode, till: number | undefined, immediate: boolean): void {
-		const loadModelPromise: Promise<any> = this.loadModelPromise ? this.loadModelPromise : Promise.resolve();
+		const loadModelPromise = this.loadModelPromise ? this.loadModelPromise : Promise.resolve();
 		loadModelPromise.then(() => {
 			if (mode === OutputChannelUpdateMode.Clear || mode === OutputChannelUpdateMode.Replace) {
 				if (isNumber(till)) {
@@ -729,7 +736,7 @@ export class MultiFileOutputChannelModel extends AbstractFileOutputChannelModel 
 	}
 
 	override clear(): void {
-		const loadModelPromise: Promise<any> = this.loadModelPromise ? this.loadModelPromise : Promise.resolve();
+		const loadModelPromise = this.loadModelPromise ? this.loadModelPromise : Promise.resolve();
 		loadModelPromise.then(() => {
 			this.multifileOutput.resetToEnd();
 			this.doUpdate(OutputChannelUpdateMode.Clear, true);

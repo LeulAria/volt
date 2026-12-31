@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// Lint for pull requests: runs the repository's own hygiene (build/hygiene.js: eslint, the CSS
+// Lint for pull requests: runs the repository's own hygiene (build/hygiene.ts: oxlint, the CSS
 // variable check, TypeScript formatting, copyright headers, tab indentation, stray unicode) on every
 // changed file, at the base commit and at the head, and fails only on problems the change adds.
 // See ratchet.mjs for why. The same check, on the same files, as the pre-commit hook, so a green
@@ -12,9 +12,10 @@
 //        node build/volt/ci/lintDiff.mjs --base origin/main   (your working tree against main)
 // The head files are read from disk, so check out the head commit first when you pass --head.
 
-import { createRequire } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { createRequire } from 'node:module';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { addedLinesByFile, compareProblems, lineLookup, listChanges, report, showFile } from './ratchet.mjs';
 
@@ -26,7 +27,7 @@ const eslintLine = /(?:^|\] )(\/.+?|[A-Za-z]:\\.+?): line (\d+), col (\d+), (Err
 const positionedLine = /^(\S.*?)\((\d+),(\d+)\): (.+)$/;
 const copyrightLine = /^(\S.*?): Missing or bad copyright statement$/;
 const formattingLine = /^File not formatted\. Run the 'Format Document' command to fix it: (.+)$/;
-const ignoredLine = /^(\[[\d:]+\] )?(\d+ problems?|All valid variable names are in|To update that file, run|\(node:\d+\) |\(Use `node --trace-|$)/;
+const ignoredLine = /^(\[[\d:]+\] )?(\d+ problems?|Starting hygiene|Hygiene checked|oxlint: |All valid variable names are in|To update that file, run|\(node:\d+\) |\(Use `node --trace-|$)/;
 
 /**
  * Turns what hygiene printed into problems. Lines that look like neither a problem nor known noise
@@ -66,15 +67,14 @@ function toPosix(p) {
 /**
  * Runs hygiene over in-memory files and returns everything it printed.
  * @param {{ path: string, contents: Buffer }[]} files repository-relative paths
+ * @param {boolean} lint whether to run oxlint, which reads the files from disk rather than `contents`
  * @returns {Promise<string>}
  */
-async function runHygiene(files) {
-	const require = createRequire(path.join(root, 'build', 'hygiene.js'));
-	const { hygiene } = require('./hygiene.js');
-	const { all } = require('./filters.js');
-	const es = require('event-stream');
-	const filter = require('gulp-filter');
-	const VinylFile = require('vinyl');
+async function runHygiene(files, lint) {
+	const { hygiene } = await import('../../hygiene.ts');
+	const { all } = await import('../../filters.ts');
+	const { filter } = await import('../../lib/gulp/facade.ts');
+	const { default: VinylFile } = await import(pathToFileURL(createRequire(path.join(root, 'build', 'hygiene.ts')).resolve('vinyl')).href);
 	const vinyls = files.map(file => new VinylFile({
 		path: path.join(root, file.path),
 		base: root,
@@ -96,7 +96,7 @@ async function runHygiene(files) {
 		await new Promise((resolve) => {
 			// filter(all) first, exactly as the pre-commit hook does: it leaves out apps with their own
 			// formatter (apps/docs) and other files hygiene does not own.
-			hygiene(es.readArray(vinyls).pipe(filter(all)), true)
+			hygiene(Readable.from(vinyls).pipe(filter(Array.from(all))), lint)
 				.on('data', () => { /* drain */ })
 				.on('end', resolve)
 				// hygiene emits a summary error when it found problems; the problems themselves were printed.
@@ -154,11 +154,14 @@ async function main() {
 		return;
 	}
 
-	const baseRun = parseHygieneOutput(await runHygiene(baseFiles), root);
-	const headRun = parseHygieneOutput(await runHygiene(headFiles), root);
+	const baseRun = parseHygieneOutput(await runHygiene(baseFiles, false), root);
+	const headRun = parseHygieneOutput(await runHygiene(headFiles, true), root);
 	const lines = (/** @type {{ path: string, contents: Buffer }[]} */ files) => new Map(files.map(f => [f.path, f.contents.toString('utf8').split(/\r\n|\r|\n/)]));
 	const added = addedLinesByFile(args.base, args.head, root);
-	const result = compareProblems(baseRun.problems, headRun.problems, {
+	// oxlint lints the files on disk, so it can't check the base versions: its problems (the ones with a rule)
+	// count as new when they are on lines the change added.
+	const headProblems = headRun.problems.filter(p => p.rule === undefined || (p.line !== undefined && added.get(p.file)?.has(p.line)));
+	const result = compareProblems(baseRun.problems, headProblems, {
 		baseLine: lineLookup(lines(baseFiles)),
 		headLine: lineLookup(lines(headFiles)),
 		added: file => added.get(file) ?? new Set(),
@@ -169,7 +172,7 @@ async function main() {
 	report('Lint', result.added, { fixed: result.fixed, files: headFiles.length, unparsed });
 	console.log(`(${headFiles.length} files at ${args.head ?? 'the working tree'}, ${baseFiles.length} at ${args.base}, ${((Date.now() - started) / 1000).toFixed(1)}s)`);
 	if (result.added.length || unparsed.length) {
-		console.log(`\nFix these before merging. Run \`node build/hygiene.js <file>\` to check a file locally, and 'Format Document' for formatting.`);
+		console.log(`\nFix these before merging. Run \`node build/hygiene.ts <file>\` to check a file locally, and 'Format Document' for formatting.`);
 		process.exitCode = 1;
 	}
 }

@@ -66,6 +66,32 @@ suite('Volt agent state overlay (B-05)', function () {
 		assert.deepStrictEqual(await overlay.sync(), { applied: [], dropped: [] });
 	});
 
+	test('a session of the user\'s own history is copied in for the chat that carries it on, and only that one', async () => {
+		const id = '00000000-0000-4000-8000-000000000001';
+		const claude = join(home, '.claude', 'projects', '-r');
+		const codex = join(home, '.codex', 'sessions', '2026', '10', '01');
+		await fs.mkdir(claude, { recursive: true });
+		await fs.mkdir(codex, { recursive: true });
+		await fs.writeFile(join(claude, `${id}.jsonl`), 'mine');
+		await fs.writeFile(join(claude, 'other.jsonl'), 'other');
+		await fs.writeFile(join(codex, `rollout-2026-10-01T10-00-00-${id}.jsonl`), 'codex');
+		const p = plan('claude-code');
+		const overlay = await AgentStateOverlay.prepare(p);
+		await overlay.importSession(id);
+		const copy = join(p.configDir, 'projects', '-r', `${id}.jsonl`);
+		assert.strictEqual(await fs.readFile(copy, 'utf8'), 'mine');
+		assert.deepStrictEqual(await fs.readdir(join(p.configDir, 'projects', '-r')), [`${id}.jsonl`]);
+		// What the chat added since is kept, and never reaches the original.
+		await fs.writeFile(copy, 'mine, and more');
+		await overlay.importSession(id);
+		assert.strictEqual(await fs.readFile(copy, 'utf8'), 'mine, and more');
+		assert.strictEqual(await fs.readFile(join(claude, `${id}.jsonl`), 'utf8'), 'mine');
+		await overlay.importSession('../../other');
+		const c = plan('codex');
+		await (await AgentStateOverlay.prepare(c)).importSession(id);
+		assert.strictEqual(await fs.readFile(join(c.configDir, 'sessions', '2026', '10', '01', `rollout-2026-10-01T10-00-00-${id}.jsonl`), 'utf8'), 'codex');
+	});
+
 	test('PERS-AGENT-claude-md: a CLAUDE.md, settings or hook planted in the overlay is removed at the next launch', async () => {
 		const p = plan('claude-code');
 		await AgentStateOverlay.prepare(p);

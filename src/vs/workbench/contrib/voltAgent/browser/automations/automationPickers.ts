@@ -3,16 +3,21 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
+import { $, addDisposableListener, append, getDomNodePagePosition, getWindow } from '../../../../../base/browser/dom.js';
+import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/contextview/contextview.js';
 import { RunOnceScheduler } from '../../../../../base/common/async.js';
+import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { localize } from '../../../../../nls.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IVoltPullRequestService } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
-import { AutomationToolKind, formatTimeOfDay, gmtOffsetLabel, IAutomationRepository, weekdayName } from '../../../../services/voltRuntime/common/automations/automations.js';
+import { AutomationToolKind, gmtOffsetLabel, IAutomationRepository, weekdayName } from '../../../../services/voltRuntime/common/automations/automations.js';
 import { describeCron } from '../../../../services/voltRuntime/common/automations/automationCron.js';
 import { COMMON_TIME_ZONES, isLocalTimeZone, localTimeZone, timeZoneCity, timeZoneList } from '../../../../services/voltRuntime/common/automations/automationTime.js';
 import { AUTOMATION_EVENTS, AUTOMATION_PROVIDERS, AutomationProvider, IAutomationEventNode, providerLabel } from '../../../../services/voltRuntime/common/automations/automationTriggers.js';
 import { IVoltMcpServerStatus } from '../../../../services/voltRuntime/common/runtime.js';
+import { createVoltButton } from '../chrome/voltButton.js';
+import { formatTime12, VoltTimeWheel } from '../ui/dateTime/voltTimeWheel.js';
 import { IVoltMenuHandle, IVoltMenuItem, IVoltMenuSection, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { mcpIcon, memoriesIcon, providerIcon } from './automationIcons.js';
 
@@ -75,20 +80,97 @@ export function showTriggerMenu(contextView: IContextViewService, anchor: HTMLEl
 	});
 }
 
-/** 00:00 … 23:00 (and the current value when it is off the hour). */
+/**
+ * The time of a daily or weekly trigger: three wheels (hours 1-12, minutes, AM/PM) in a panel by
+ * the chip. Set or Enter keeps the time, and so does a click elsewhere; Escape and Cancel leave it.
+ */
 export function showTimeMenu(contextView: IContextViewService, anchor: HTMLElement, current: number, onPick: (minutes: number) => void): IVoltMenuHandle {
-	const values = new Set<number>(Array.from({ length: 24 }, (_, hour) => hour * 60));
-	values.add(current);
-	return showVoltMenu<number>(contextView, {
-		anchor,
-		gap: 4,
-		width: 120,
-		className: 'volt-auto-menu volt-auto-time-menu',
-		ariaLabel: localize('voltAutomations.time', "Time"),
-		sections: [{ id: 'times', items: [...values].sort((a, b) => a - b).map(minutes => ({ id: String(minutes), label: formatTimeOfDay(minutes), checked: minutes === current, data: minutes })) }],
-		onPick: item => onPick(item.data),
+	if (openTimeAnchor === anchor) {
+		contextView.hideContextView();
+		return { refresh: () => { }, dispose: () => { } };
+	}
+	let hidden = false;
+	let value = current;
+	let commit = true;
+	const hide = (keep: boolean) => {
+		if (!hidden) {
+			commit = keep;
+			contextView.hideContextView();
+		}
+	};
+	contextView.showContextView({
+		getAnchor: () => {
+			const rect = getDomNodePagePosition(anchor);
+			return { x: rect.left, y: rect.top - 4, width: rect.width, height: rect.height + 8 };
+		},
+		anchorAlignment: AnchorAlignment.LEFT,
+		anchorPosition: AnchorPosition.BELOW,
+		canRelayout: true,
+		render: container => {
+			const store = new DisposableStore();
+			openTimeAnchor = anchor;
+			anchor.classList.add('open');
+			anchor.setAttribute('aria-expanded', 'true');
+			store.add(toDisposable(() => {
+				anchor.classList.remove('open');
+				anchor.setAttribute('aria-expanded', 'false');
+				if (openTimeAnchor === anchor) {
+					openTimeAnchor = undefined;
+				}
+			}));
+			const panel = append(container, $('.volt-tw-panel'));
+			panel.setAttribute('role', 'dialog');
+			panel.setAttribute('aria-label', localize('voltAutomations.time', "Time"));
+			store.add(toDisposable(() => panel.remove()));
+			const head = append(panel, $('.volt-tw-panel-head'));
+			append(head, $('span')).textContent = localize('voltAutomations.runsAt', "Runs at");
+			const shown = append(head, $('span.volt-tw-panel-value'));
+			shown.textContent = formatTime12(value);
+			const wheel = store.add(new VoltTimeWheel(panel, { value, ariaLabel: localize('voltAutomations.time', "Time") }));
+			store.add(wheel.onDidChange(minutes => {
+				value = minutes;
+				shown.textContent = formatTime12(minutes);
+			}));
+			store.add(wheel.onDidSubmit(() => hide(true)));
+			const foot = append(panel, $('.volt-tw-panel-foot'));
+			const cancel = store.add(createVoltButton(foot, 'ghost'));
+			cancel.label = localize('voltAutomations.cancel', "Cancel");
+			store.add(cancel.onDidClick(() => hide(false)));
+			const set = store.add(createVoltButton(foot, 'primary'));
+			set.label = localize('voltAutomations.setTime', "Set");
+			store.add(set.onDidClick(() => hide(true)));
+			store.add(addDisposableListener(panel, 'keydown', e => {
+				if (e.key === 'Escape') {
+					e.preventDefault();
+					e.stopPropagation();
+					hide(false);
+				}
+			}));
+			store.add(addDisposableListener(getWindow(anchor).document, 'mousedown', e => {
+				if (e.target instanceof Node && (panel.contains(e.target) || anchor.contains(e.target))) {
+					return;
+				}
+				hide(true);
+			}, true));
+			// After the panel is placed: scroll positions only stick once the columns have a size.
+			getWindow(anchor).requestAnimationFrame(() => {
+				wheel.setValue(value);
+				wheel.focus();
+			});
+			return store;
+		},
+		onHide: () => {
+			hidden = true;
+			anchor.focus();
+			if (commit && value !== current) {
+				onPick(value);
+			}
+		},
 	});
+	return { refresh: () => { }, dispose: () => hide(false) };
 }
+
+let openTimeAnchor: HTMLElement | undefined;
 
 export function showMinuteMenu(contextView: IContextViewService, anchor: HTMLElement, current: number, onPick: (minute: number) => void): IVoltMenuHandle {
 	const values = new Set<number>(Array.from({ length: 12 }, (_, index) => index * 5));

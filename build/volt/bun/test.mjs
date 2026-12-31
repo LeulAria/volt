@@ -6,8 +6,8 @@
 // Runs Volt's pure-logic (`test/common`) unit tests with `bun test`, straight from src/*.ts: no
 // watcher, no out/, so a stale or crashed `gulp watch-client` cannot make tests pass against old code.
 // Usage: bun build/volt/bun/test.mjs [file-or-folder ...]   (default: every Volt test/common suite)
-//        npm run test-volt-bun -- src/vs/workbench/services/voltRuntime/test/common
-// The canonical suites stay on mocha (`npm run test-node`, `scripts/test.sh`); VS Code's own
+//        pnpm run test-volt-bun src/vs/workbench/services/voltRuntime/test/common
+// The canonical suites stay on mocha (`pnpm run test-node`, `scripts/test.sh`); VS Code's own
 // base suites rely on Node timer semantics that Bun does not match.
 
 import { spawnSync } from 'node:child_process';

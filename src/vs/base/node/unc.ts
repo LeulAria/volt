@@ -12,12 +12,12 @@ export function getUNCHostAllowlist(): string[] {
 	return [];
 }
 
-function processUNCHostAllowlist(): Set<string> {
+function processUNCHostAllowlist(): Set<string> | undefined {
 
 	// The property `process.uncHostAllowlist` is not available in official node.js
 	// releases, only in our own builds, so we have to probe for availability
 
-	return (process as any).uncHostAllowlist;
+	return (process as unknown as { uncHostAllowlist?: Set<string> }).uncHostAllowlist;
 }
 
 export function addUNCHostToAllowlist(allowedHost: string | string[]): void {
@@ -49,6 +49,32 @@ function toSafeStringArray(arg0: unknown): string[] {
 	}
 
 	return Array.from(allowedUNCHosts);
+}
+
+/**
+ * Whether `path` is not a UNC path or refers to a UNC host in `allowedHosts`.
+ * Fails closed for paths that look like UNC paths without a host we understand.
+ */
+export function isPathAllowedByUNCHostAllowlist(path: string, allowedHosts: readonly string[]): boolean {
+	const host = getUNCHost(path)?.toLowerCase(); // UNC hosts are case-insensitive
+	if (host) {
+		return allowedHosts.some(allowedHost => allowedHost.toLowerCase() === host);
+	}
+
+	return !/^[\\/]{2}/.test(path);
+}
+
+/**
+ * Whether accessing `path` is permitted by the UNC host restrictions of this
+ * process. Use for accesses that do not go through node.js `fs`, which
+ * enforces these restrictions itself.
+ */
+export function isUNCAccessAllowed(path: string): boolean {
+	if (process.platform !== 'win32' || isUNCAccessRestrictionsDisabled()) {
+		return true;
+	}
+
+	return isPathAllowedByUNCHostAllowlist(path, getUNCHostAllowlist());
 }
 
 export function getUNCHost(maybeUNCPath: string | undefined | null): string | undefined {
@@ -90,7 +116,7 @@ export function disableUNCAccessRestrictions(): void {
 		return;
 	}
 
-	(process as any).restrictUNCAccess = false;
+	(process as unknown as { restrictUNCAccess?: boolean }).restrictUNCAccess = false;
 }
 
 export function isUNCAccessRestrictionsDisabled(): boolean {
@@ -98,5 +124,5 @@ export function isUNCAccessRestrictionsDisabled(): boolean {
 		return true;
 	}
 
-	return (process as any).restrictUNCAccess === false;
+	return (process as unknown as { restrictUNCAccess?: boolean }).restrictUNCAccess === false;
 }

@@ -182,6 +182,9 @@ export function describeHostToolActivity(name: string | undefined, title: string
 		}
 	}
 	if ((TICKET_TOOL_NAMES as readonly string[]).includes(tool)) {
+		if (tool === 'log_ticket') {
+			return { tool, label: 'Logged to ticket', detail: text(args.title, 80) };
+		}
 		const ticket = text(args.ticket, 80);
 		return { tool, label: tool === 'link_ticket' ? 'Linked ticket' : tool === 'unlink_ticket' ? 'Unlinked ticket' : 'Read ticket', detail: ticket };
 	}
@@ -468,6 +471,8 @@ function describeThreadActivity(tool: string, args: Record<string, unknown>): IH
 			return { tool, label: 'Checked every project', detail: text(args.project, 60) };
 		case 'fleet_find':
 			return { tool, label: 'Searched Volt for context', detail: text(args.query ?? args.file ?? (args.port !== undefined ? `port ${String(args.port)}` : undefined), 60) };
+		case 'volt_read':
+			return { tool, label: 'Read from Volt', detail: text(typeof args.handle === 'string' ? args.handle.replace(/^volt[a-z-]*:\/\//i, '') : undefined, 60) };
 		case 'thread_inspect':
 			return { tool, label: chat ? (args.screenshot === true ? 'Captured chat\'s browser' : 'Inspected chat') : 'Inspected this chat', detail: chat };
 		case 'thread_group': {

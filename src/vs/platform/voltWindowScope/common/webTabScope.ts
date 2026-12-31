@@ -13,7 +13,7 @@ const WINDOW_NAME_PREFIX = 'volt-scope:';
 export interface IWebScopeWindow {
 	readonly location: { readonly href: string };
 	name: string;
-	readonly sessionStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+	readonly sessionStorage: { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
 }
 
 /** The scope this tab was opened for: in its address, else in its name (kept across reloads and address changes). */

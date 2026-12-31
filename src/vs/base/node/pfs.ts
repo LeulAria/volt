@@ -9,7 +9,7 @@ import { promisify } from 'util';
 import { ResourceQueue, timeout } from '../common/async.js';
 import { isEqualOrParent, isRootOrDriveLetter, randomPath } from '../common/extpath.js';
 import { normalizeNFC } from '../common/normalization.js';
-import { basename, dirname, join, normalize, sep } from '../common/path.js';
+import { basename, dirname, join, normalize, resolve, sep } from '../common/path.js';
 import { isLinux, isMacintosh, isWindows } from '../common/platform.js';
 import { extUriBiasedIgnorePathCase } from '../common/resources.js';
 import { URI } from '../common/uri.js';
@@ -72,7 +72,7 @@ async function rimrafMove(path: string, moveToPath = randomPath(tmpdir())): Prom
 		}
 
 		// Delete but do not return as promise
-		rimrafUnlink(moveToPath).catch(error => {/* ignore */ });
+		rimrafUnlink(moveToPath).catch(() => {/* ignore */ });
 	} catch (error) {
 		if (error.code !== 'ENOENT') {
 			throw error;
@@ -107,13 +107,13 @@ async function readdir(path: string, options?: { withFileTypes: true }): Promise
 	try {
 		return await doReaddir(path, options);
 	} catch (error) {
-		// TODO@bpasero workaround for #252361 that should be removed
-		// once the upstream issue in node.js is resolved. Adds a trailing
-		// dot to a root drive letter path (G:\ => G:\.) as a workaround.
+		// Workaround for #252361 that should be removed once the upstream issue
+		// in node.js is resolved. Adds a trailing dot to a root drive letter path
+		// (G:\ => G:\.) as a workaround.
 		if (error.code === 'ENOENT' && isWindows && isRootOrDriveLetter(path)) {
 			try {
 				return await doReaddir(`${path}.`, options);
-			} catch (e) {
+			} catch {
 				// ignore
 			}
 		}
@@ -129,7 +129,9 @@ async function safeReaddirWithFileTypes(path: string): Promise<IDirent[]> {
 	try {
 		return await fs.promises.readdir(path, { withFileTypes: true });
 	} catch (error) {
-		console.warn('[node.js fs] readdir with filetypes failed with error: ', error);
+		if (error.code !== 'ENOENT') {
+			console.warn('[node.js fs] readdir with filetypes failed with error: ', error);
+		}
 	}
 
 	// Fallback to manually reading and resolving each
@@ -152,7 +154,9 @@ async function safeReaddirWithFileTypes(path: string): Promise<IDirent[]> {
 			isDirectory = lstat.isDirectory();
 			isSymbolicLink = lstat.isSymbolicLink();
 		} catch (error) {
-			console.warn('[node.js fs] unexpected error from lstat after readdir: ', error);
+			if (error.code !== 'ENOENT') {
+				console.warn('[node.js fs] unexpected error from lstat after readdir: ', error);
+			}
 		}
 
 		result.push({
@@ -268,7 +272,7 @@ export namespace SymlinkSupport {
 			if (!lstats.isSymbolicLink()) {
 				return { stat: lstats };
 			}
-		} catch (error) {
+		} catch {
 			/* ignore - use stat() instead */
 		}
 
@@ -324,7 +328,7 @@ export namespace SymlinkSupport {
 			const { stat, symbolicLink } = await SymlinkSupport.stat(path);
 
 			return stat.isFile() && symbolicLink?.dangling !== true;
-		} catch (error) {
+		} catch {
 			// Ignore, path might not exist
 		}
 
@@ -346,7 +350,7 @@ export namespace SymlinkSupport {
 			const { stat, symbolicLink } = await SymlinkSupport.stat(path);
 
 			return stat.isDirectory() && symbolicLink?.dangling !== true;
-		} catch (error) {
+		} catch {
 			// Ignore, path might not exist
 		}
 
@@ -496,13 +500,7 @@ async function rename(source: string, target: string, windowsRetryTimeout: numbe
 	}
 
 	try {
-		if (isWindows && typeof windowsRetryTimeout === 'number') {
-			// On Windows, a rename can fail when either source or target
-			// is locked by AV software.
-			await renameWithRetry(source, target, Date.now(), windowsRetryTimeout);
-		} else {
-			await fs.promises.rename(source, target);
-		}
+		await renameAtomic(source, target, windowsRetryTimeout);
 	} catch (error) {
 		// In two cases we fallback to classic copy and delete:
 		//
@@ -521,9 +519,21 @@ async function rename(source: string, target: string, windowsRetryTimeout: numbe
 	}
 }
 
-async function renameWithRetry(source: string, target: string, startTime: number, retryTimeout: number, attempt = 0): Promise<void> {
+/** Renames without copy/delete fallback, retaining Windows retries for transient errors. */
+async function renameAtomic(source: string, target: string, windowsRetryTimeout: number | false = 60000, renameFn: typeof fs.promises.rename = fs.promises.rename): Promise<void> {
+	if (source === target) {
+		return;
+	}
+	if (isWindows && typeof windowsRetryTimeout === 'number') {
+		await renameWithRetry(source, target, Date.now(), windowsRetryTimeout, 0, renameFn);
+	} else {
+		await renameFn(source, target);
+	}
+}
+
+async function renameWithRetry(source: string, target: string, startTime: number, retryTimeout: number, attempt: number, renameFn: typeof fs.promises.rename): Promise<void> {
 	try {
-		return await fs.promises.rename(source, target);
+		return await renameFn(source, target);
 	} catch (error) {
 		if (error.code !== 'EACCES' && error.code !== 'EPERM' && error.code !== 'EBUSY') {
 			throw error; // only for errors we think are temporary
@@ -542,7 +552,7 @@ async function renameWithRetry(source: string, target: string, startTime: number
 				if (!stat.isFile()) {
 					abortRetry = true; // if target is not a file, EPERM error may be raised and we should not attempt to retry
 				}
-			} catch (error) {
+			} catch {
 				// Ignore
 			}
 
@@ -555,7 +565,7 @@ async function renameWithRetry(source: string, target: string, startTime: number
 		await timeout(Math.min(100, attempt * 10));
 
 		// Attempt again
-		return renameWithRetry(source, target, startTime, retryTimeout, attempt + 1);
+		return renameWithRetry(source, target, startTime, retryTimeout, attempt + 1, renameFn);
 	}
 }
 
@@ -601,7 +611,7 @@ async function doCopy(source: string, target: string, payload: ICopyPayload): Pr
 		if (payload.options.preserveSymlinks) {
 			try {
 				return await doCopySymlink(source, target, payload);
-			} catch (error) {
+			} catch {
 				// in any case of an error fallback to normal copy via dereferencing
 			}
 		}
@@ -713,14 +723,14 @@ export async function realcase(path: string, token?: CancellationToken): Promise
 				}
 			}
 		}
-	} catch (error) {
+	} catch {
 		// silently ignore error
 	}
 
 	return null;
 }
 
-async function realpath(path: string): Promise<string> {
+async function realpath(path: string, options?: { readonly strict?: boolean }): Promise<string> {
 	try {
 		// DO NOT USE `fs.promises.realpath` here as it internally
 		// calls `fs.native.realpath` which will result in subst
@@ -728,6 +738,9 @@ async function realpath(path: string): Promise<string> {
 		// https://github.com/microsoft/vscode/issues/118562
 		return await promisify(fs.realpath)(path);
 	} catch (error) {
+		if (options?.strict) {
+			throw error;
+		}
 
 		// We hit an error calling fs.realpath(). Since fs.realpath() is doing some path normalization
 		// we now do a similar normalization and then try again if we can access the path with read
@@ -748,7 +761,7 @@ async function realpath(path: string): Promise<string> {
 export function realpathSync(path: string): string {
 	try {
 		return fs.realpathSync(path);
-	} catch (error) {
+	} catch {
 
 		// We hit an error calling fs.realpathSync(). Since fs.realpathSync() is doing some path normalization
 		// we now do a similar normalization and then try again if we can access the path with read
@@ -823,7 +836,10 @@ export const Promises = new class {
 		};
 	}
 
+	get readFile() { return promisify(fs.readFile); }
+
 	get fdatasync() { return promisify(fs.fdatasync); } // not exposed as API in 22.x yet
+	get fstat() { return promisify(fs.fstat); } 		// not exposed as API due to the `FileHandle` return type of `open`
 
 	get open() { return promisify(fs.open); } 			// changed to return `FileHandle` in promise API
 	get close() { return promisify(fs.close); } 		// not exposed as API due to the `FileHandle` return type of `open`
@@ -833,6 +849,23 @@ export const Promises = new class {
 	//#endregion
 
 	//#region Implemented by us
+
+	/** Returns available filesystem bytes, using the nearest existing ancestor for a missing path. */
+	async getFreeDiskSpace(path: string): Promise<number> {
+		path = resolve(path);
+		while (true) {
+			try {
+				const { bavail, bsize } = await fs.promises.statfs(path);
+				return bavail * bsize;
+			} catch (error) {
+				const parent = dirname(path);
+				if (error.code !== 'ENOENT' || parent === path) {
+					throw error;
+				}
+				path = parent;
+			}
+		}
+	}
 
 	async exists(path: string): Promise<boolean> {
 		try {
@@ -852,6 +885,7 @@ export const Promises = new class {
 	get rm() { return rimraf; }
 
 	get rename() { return rename; }
+	get renameAtomic() { return renameAtomic; }
 	get copy() { return copy; }
 
 	get realpath() { return realpath; }	// `fs.promises.realpath` will use `fs.realpath.native` which we do not want

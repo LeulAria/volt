@@ -615,6 +615,7 @@ export class VoltHttpService extends Disposable implements IVoltHttpService {
 				}
 				const body = hop.method !== 'GET' && hop.method !== 'HEAD' ? { ...(hop.payload.data !== undefined ? { data: hop.payload.data } : {}), ...(hop.payload.dataBase64 !== undefined ? { dataBase64: hop.payload.dataBase64 } : {}) } : {};
 				const context = await this.transport.request({
+					callSite: 'volt.voltHttpService',
 					type: hop.method, url: hop.url, headers: headerRecord, ...body, timeout: wire.timeoutMs,
 					// The desktop transport hands every redirect back (`manualRedirects`); the web workbench's fetch cannot, and follows by itself.
 					followRedirects: follow ? WEB_REDIRECTS : 0, ...(follow ? { manualRedirects: true } : {}), disableCache: true,

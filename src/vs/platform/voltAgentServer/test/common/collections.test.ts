@@ -86,6 +86,25 @@ suite('Agent server replicated state', () => {
 		assert.deepStrictEqual(client, server);
 	});
 
+	test('a patcher made again for a let-go chat continues its revisions, so clients still apply its patches', () => {
+		const server = [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'He' }];
+		const first = new SessionPatcher('s1');
+		first.reset(server);
+		const client: unknown[] = JSON.parse(JSON.stringify(server));
+		server[1].text = 'Hello';
+		const p1 = first.diff(server)!;
+		assert.ok(applySessionPatch(client, 0, p1));
+
+		// The chat is let go (its JSON copy dropped) and loaded again from history.
+		const again = new SessionPatcher('s1', undefined, first.rev);
+		again.reset(server);
+		server.push({ role: 'user', text: 'again' });
+		const p2 = again.diff(server)!;
+		assert.strictEqual(p2.rev, p1.rev + 1);
+		assert.ok(applySessionPatch(client, p1.rev, p2));
+		assert.deepStrictEqual(client, server);
+	});
+
 	test('reconcile keeps surviving objects as the same instances', () => {
 		const block = { type: 'tool', status: 'streaming' };
 		const message = { segments: [{ kind: 'text', text: 'a' }, { kind: 'block', block }], extra: true };

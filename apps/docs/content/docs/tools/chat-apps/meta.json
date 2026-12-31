@@ -1,7 +1,10 @@
 {
   "title": "Chat Apps",
+  "icon": "volt:chats",
   "pages": [
     "index",
+    "slack",
+    "telegram",
     "discord",
     "gmail",
     "matrix",

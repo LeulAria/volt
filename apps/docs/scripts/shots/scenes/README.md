@@ -25,6 +25,7 @@ Some need something in the demo project (`/private/tmp/vd-shots/shopfront`) or a
 | `customize/customize-volt-2` | The Playground is a second window; `capture.mjs` takes the first workbench it finds |
 | `customize/mcp-servers-2` | A `.mcp.json` that defines a server named `shop-docs` |
 | `tools/automations-2` | Two or three automations with a schedule, and a finished run |
+| `tools/tickets-2` | A connected GitHub tracker (demo repository) and one of its issues open on its page |
 | `tools/studio-2` | A short `demo.mp4` with nothing private in it |
 | `tools/volt-client-2` | An `api.http` with a request to `localhost:3000/api/products` and tests, and `npm run dev` running |
 | `workspace/browser-2` | `npm run dev` running |

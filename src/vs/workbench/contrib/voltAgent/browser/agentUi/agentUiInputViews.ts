@@ -9,9 +9,12 @@ import { Codicon } from '../../../../../base/common/codicons.js';
 import { DisposableStore, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename } from '../../../../../base/common/path.js';
 import { URI } from '../../../../../base/common/uri.js';
+import { ILanguageService } from '../../../../../editor/common/languages/language.js';
+import { IModelService } from '../../../../../editor/common/services/model.js';
+import { getIconClasses } from '../../../../../editor/common/services/getIconClasses.js';
 import { localize } from '../../../../../nls.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
-import { IFileService } from '../../../../../platform/files/common/files.js';
+import { FileKind, IFileService } from '../../../../../platform/files/common/files.js';
 import { IUiNode } from '../../../../services/voltRuntime/common/ui/agentUiComponents.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton, VoltButtonKind } from '../chrome/voltButton.js';
@@ -632,16 +635,45 @@ function enlarge(host: IUiViewHost, anchor: HTMLElement, images: readonly { name
 	});
 }
 
+/**
+ * A picture's head, like an edit card's in the transcript: the file's own icon and its name (which
+ * opens the file), then the caption, quieter. The picture sits under it like a diff under its file.
+ */
+function mediaHead(parent: HTMLElement, host: IUiViewHost, store: DisposableStore): (path: string, caption: unknown) => void {
+	const head = append(parent, $('figcaption.volt-ui-media-head.show-file-icons'));
+	const icon = append(head, $('span.volt-ui-media-icon'));
+	const name = append(head, $('span.volt-ui-media-name'));
+	const note = append(head, $('span.volt-ui-media-note'));
+	let current = '';
+	store.add(addDisposableListener(name, EventType.CLICK, e => {
+		e.stopPropagation();
+		if (current) {
+			host.open(current);
+		}
+	}));
+	return (path, caption) => {
+		current = path;
+		icon.className = 'volt-ui-media-icon';
+		icon.classList.add(...host.instantiationService.invokeFunction(accessor => getIconClasses(accessor.get(IModelService), accessor.get(ILanguageService), URI.file(path || '/file'), FileKind.FILE)));
+		name.textContent = basename(path);
+		setAgentTooltip(name, localize('voltUi.openFile', "Open {0}", path));
+		setText(note, caption);
+		if (typeof caption === 'string' && caption) {
+			setAgentTooltip(note, caption);
+		}
+	};
+}
+
 const media: UiViewFactory = (node, host) => {
 	const store = new DisposableStore();
 	const loaded = store.add(new MutableDisposable<DisposableStore>());
 	const element = $('figure.volt-ui-media');
+	const head = mediaHead(element, host, store);
 	const frame = append(element, $('.volt-ui-media-frame'));
-	const caption = append(element, $('figcaption.volt-ui-media-caption'));
 	let shownPath = '';
 	const update = (next: IUiNode) => {
-		setText(caption, next.props.caption);
 		const path = String(next.props.path ?? '');
+		head(path, next.props.caption);
 		if (path === shownPath) {
 			return;
 		}
@@ -732,12 +764,10 @@ const gallery: UiViewFactory = (node, host) => {
 		items.forEach((item, index) => {
 			const figure = append(element, $('figure.volt-ui-gallery-item'));
 			figure.setAttribute('role', 'listitem');
+			mediaHead(figure, host, mine)(item.path, item.caption);
 			const frame = append(figure, $('button.volt-ui-gallery-frame')) as HTMLButtonElement;
 			frame.type = 'button';
 			frame.setAttribute('aria-label', localize('voltUi.enlargeNamed', "Open {0} larger", item.caption ?? basename(item.path)));
-			const name = append(figure, $('figcaption'));
-			append(name, $('span.volt-ui-gallery-name')).textContent = basename(item.path);
-			setText(append(name, $('span.volt-ui-gallery-caption')), item.caption);
 			const known = mediaOf(item.path);
 			if (known?.[1] !== 'image') {
 				append(frame, $('.volt-ui-empty')).textContent = localize('voltUi.notImage', "Not an image");

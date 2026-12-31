@@ -16,6 +16,7 @@ import { ResourceTree } from '../../../../base/common/resourceTree.js';
 import { ISCMHistoryProvider } from './history.js';
 import { ITextModel } from '../../../../editor/common/model.js';
 import { IObservable } from '../../../../base/common/observable.js';
+import { ISCMArtifact, ISCMArtifactGroup, ISCMArtifactProvider } from './artifact.js';
 
 export const VIEWLET_ID = 'workbench.view.scm';
 export const VIEW_PANE_ID = 'workbench.scm';
@@ -82,9 +83,11 @@ export interface ISCMProvider extends IDisposable {
 	readonly rootUri?: URI;
 	readonly iconPath?: URI | { light: URI; dark: URI } | ThemeIcon;
 	readonly inputBoxTextModel: ITextModel;
+	readonly activeRepositoryName: IObservable<string | undefined>;
 	readonly contextValue: IObservable<string | undefined>;
 	readonly count: IObservable<number | undefined>;
 	readonly commitTemplate: IObservable<string>;
+	readonly artifactProvider: IObservable<ISCMArtifactProvider | undefined>;
 	readonly historyProvider: IObservable<ISCMHistoryProvider | undefined>;
 	readonly acceptInputCommand?: Command;
 	readonly actionButton: IObservable<ISCMActionButtonDescriptor | undefined>;
@@ -135,6 +138,30 @@ export interface ISCMActionButton {
 	readonly button: ISCMActionButtonDescriptor;
 }
 
+/**
+ * A message that a feature shows for a repository in the Source Control view,
+ * above the input.
+ */
+export interface ISCMRepositoryNotice {
+	/** Identifies the notice, for example in telemetry and accessibility. */
+	readonly id: string;
+	readonly icon?: ThemeIcon;
+	/** Markdown with theme icons. Links run only through {@link action}. */
+	readonly message: IMarkdownString;
+	/** The one thing the notice offers to do. */
+	readonly action?: { readonly label: string; readonly run: () => unknown };
+	/** Dismissing the notice. Without it, the notice cannot be closed. */
+	readonly dismiss?: { readonly tooltip: string; readonly run: () => unknown };
+	/** Called the first time the notice renders in a view. */
+	readonly onDidRender?: () => void;
+}
+
+export interface ISCMRepositoryNoticeElement {
+	readonly type: 'repositoryNotice';
+	readonly repository: ISCMRepository;
+	readonly notice: ISCMRepositoryNotice;
+}
+
 export interface ISCMInput {
 	readonly repository: ISCMRepository;
 
@@ -159,6 +186,9 @@ export interface ISCMInput {
 
 	showValidationMessage(message: string | IMarkdownString, type: InputValidationType): void;
 	readonly onDidChangeValidationMessage: Event<IInputValidation>;
+
+	clearValidation(): void;
+	readonly onDidClearValidation: Event<void>;
 
 	showNextHistoryValue(): void;
 	showPreviousHistoryValue(): void;
@@ -198,6 +228,8 @@ export interface ISCMRepositoryMenus {
 	getResourceGroupMenu(group: ISCMResourceGroup): IMenu;
 	getResourceMenu(resource: ISCMResource): IMenu;
 	getResourceFolderMenu(group: ISCMResourceGroup): IMenu;
+	getArtifactGroupMenu(artifactGroup: ISCMArtifactGroup): IMenu;
+	getArtifactMenu(artifactGroup: ISCMArtifactGroup, artifact: ISCMArtifact): IMenu;
 }
 
 export interface ISCMMenus {
@@ -208,6 +240,11 @@ export const enum ISCMRepositorySortKey {
 	DiscoveryTime = 'discoveryTime',
 	Name = 'name',
 	Path = 'path'
+}
+
+export const enum ISCMRepositorySelectionMode {
+	Single = 'single',
+	Multiple = 'multiple'
 }
 
 export const ISCMViewService = createDecorator<ISCMViewService>('scmView');
@@ -221,9 +258,14 @@ export interface ISCMViewService {
 	readonly _serviceBrand: undefined;
 
 	readonly menus: ISCMMenus;
+	readonly selectionModeConfig: IObservable<ISCMRepositorySelectionMode>;
+	readonly explorerEnabledConfig: IObservable<boolean>;
+	readonly graphShowIncomingChangesConfig: IObservable<boolean>;
+	readonly graphShowOutgoingChangesConfig: IObservable<boolean>;
 
 	repositories: ISCMRepository[];
 	readonly onDidChangeRepositories: Event<ISCMViewVisibleRepositoryChangeEvent>;
+	readonly didFinishLoadingRepositories: IObservable<boolean>;
 
 	visibleRepositories: readonly ISCMRepository[];
 	readonly onDidChangeVisibleRepositories: Event<ISCMViewVisibleRepositoryChangeEvent>;
@@ -232,15 +274,18 @@ export interface ISCMViewService {
 	toggleVisibility(repository: ISCMRepository, visible?: boolean): void;
 
 	toggleSortKey(sortKey: ISCMRepositorySortKey): void;
+	toggleSelectionMode(selectionMode: ISCMRepositorySelectionMode): void;
 
 	readonly focusedRepository: ISCMRepository | undefined;
 	readonly onDidFocusRepository: Event<ISCMRepository | undefined>;
 	focus(repository: ISCMRepository): void;
 
 	/**
-	 * Focused repository or the repository for the active editor
+	 * The active repository is the repository selected in the Source Control Repositories view
+	 * or the repository associated with the active editor. The active repository is shown in the
+	 * Source Control Repository status bar item.
 	 */
-	readonly activeRepository: IObservable<ISCMRepository | undefined>;
+	readonly activeRepository: IObservable<{ repository: ISCMRepository; pinned: boolean } | undefined>;
 	pinActiveRepository(repository: ISCMRepository | undefined): void;
 
 	/**
@@ -250,4 +295,24 @@ export interface ISCMViewService {
 	readonly scopedRepository: ISCMRepository | undefined;
 	readonly onDidChangeScopedRepository: Event<void>;
 	scopeRepository(repository: ISCMRepository | undefined): void;
+
+	/**
+	 * The notice shown for a repository in the Source Control view, if any.
+	 */
+	getRepositoryNotice(repository: ISCMRepository): IObservable<ISCMRepositoryNotice | undefined>;
+
+	/**
+	 * Shows a notice for a repository, replacing the notice it shows. Dispose the
+	 * result to remove the notice.
+	 */
+	setRepositoryNotice(repository: ISCMRepository, notice: ISCMRepositoryNotice): IDisposable;
+
+	/**
+	 * Whether structural changes are shown, below the files of the Source Control view, of the Source Control Graph view
+	 * and of the file list of the multi-file diff editor. They require the `scm.structuralDiff.enabled` setting, and the
+	 * user can hide them in a workspace with "Show Structural Diff" in the View & Sort menu of the Source Control view.
+	 */
+	readonly showStructuralDiff: IObservable<boolean>;
+	/** Shows or hides structural changes in this workspace, see {@link showStructuralDiff}. */
+	setShowStructuralDiff(show: boolean): void;
 }

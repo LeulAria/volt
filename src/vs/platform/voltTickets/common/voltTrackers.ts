@@ -7,8 +7,8 @@ import { Event } from '../../../base/common/event.js';
 import { IVoltTicket, IVoltTicketRef, IVoltTicketSummary, VoltTicketProvider, VoltTicketState } from './voltTickets.js';
 
 /**
- * Issue trackers as Volt sees them: one model for Linear, Jira, GitHub Issues, GitLab Issues and
- * Trello, with each tracker's own words, shape and limits kept. Nothing here is invented for a
+ * Trackers as Volt sees them: one model for Linear, Jira, GitHub Issues, GitLab Issues, Trello,
+ * Sentry, Asana, ClickUp, Shortcut and YouTrack, with each tracker's own words, shape and limits kept. Nothing here is invented for a
  * tracker that lacks it: what a tracker can do is said in {@link IVoltTrackerCapabilities}, what
  * its levels are called in {@link IVoltTrackerShape}, and what Volt did not model rides along in
  * `raw`.
@@ -85,6 +85,16 @@ export const VOLT_TRACKER_SHAPES: Record<VoltTicketProvider, IVoltTrackerShape> 
 	gitlab: { workspace: level('Group', 'Groups'), container: level('Project', 'Projects'), groupings: [{ kind: 'milestone', ...level('Milestone', 'Milestones') }, { kind: 'iteration', ...level('Iteration', 'Iterations') }, { kind: 'epic', ...level('Epic', 'Epics') }], issue: level('Issue', 'Issues') },
 	// Workspace > Board > List > Card
 	trello: { workspace: level('Workspace', 'Workspaces'), container: level('Board', 'Boards'), groupings: [{ kind: 'list', ...level('List', 'Lists') }], issue: level('Card', 'Cards') },
+	// Organization > Project > Issue (an issue is an error Sentry grouped, not something a person filed)
+	sentry: { workspace: level('Organization', 'Organizations'), container: level('Project', 'Projects'), groupings: [], issue: level('Issue', 'Issues') },
+	// Workspace > Project > Section > Task (a section is the task's column, as a list is a Trello card's)
+	asana: { workspace: level('Workspace', 'Workspaces'), container: level('Project', 'Projects'), groupings: [{ kind: 'list', ...level('Section', 'Sections') }], issue: level('Task', 'Tasks') },
+	// Workspace > Space > Folder > List > Task: tasks live in a list, which is named with its space and folder
+	clickup: { workspace: level('Workspace', 'Workspaces'), container: level('List', 'Lists'), groupings: [], issue: level('Task', 'Tasks') },
+	// Workspace > Team > Epic > Iteration > Story
+	shortcut: { workspace: level('Workspace', 'Workspaces'), container: level('Team', 'Teams'), groupings: [{ kind: 'epic', ...level('Epic', 'Epics') }, { kind: 'iteration', ...level('Iteration', 'Iterations') }], issue: level('Story', 'Stories') },
+	// Site > Project > Issue
+	youtrack: { workspace: level('Site', 'Sites'), container: level('Project', 'Projects'), groupings: [], issue: level('Issue', 'Issues') },
 	// Linked account > Collection > Ticket (a collection is the tracker's own project, list or board)
 	merge: { workspace: level('Account', 'Accounts'), container: level('Collection', 'Collections'), groupings: [], issue: level('Ticket', 'Tickets') },
 };
@@ -119,6 +129,35 @@ export const VOLT_TRACKER_CAPABILITIES: Record<VoltTicketProvider, IVoltTrackerC
 		supportsEpics: false, supportsSprints: false, supportsMilestones: false, supportsBoards: true, supportsPullRequests: true,
 		supportsStatusUpdates: true, supportsComments: true, supportsPriorities: false, supportsLabels: true, supportsAssignees: true,
 		supportsMultipleAssignees: true, supportsDueDates: true, supportsParents: false, supportsCreate: true, supportsDelete: true, supportsRelations: false, supportsOAuth: false, supportsWebhooks: true,
+	},
+	// Issues are errors Sentry groups by itself: none is created by hand, and a status is unresolved, resolved or archived.
+	sentry: {
+		supportsEpics: false, supportsSprints: false, supportsMilestones: false, supportsBoards: false, supportsPullRequests: false,
+		supportsStatusUpdates: true, supportsComments: true, supportsPriorities: true, supportsLabels: false, supportsAssignees: true,
+		supportsMultipleAssignees: false, supportsDueDates: false, supportsParents: false, supportsCreate: false, supportsDelete: true, supportsRelations: false, supportsOAuth: false, supportsWebhooks: true,
+	},
+	// Relations are dependencies: blocks and blocked by.
+	asana: {
+		supportsEpics: false, supportsSprints: false, supportsMilestones: false, supportsBoards: true, supportsPullRequests: false,
+		supportsStatusUpdates: true, supportsComments: true, supportsPriorities: false, supportsLabels: true, supportsAssignees: true,
+		supportsMultipleAssignees: false, supportsDueDates: true, supportsParents: true, supportsCreate: true, supportsDelete: true, supportsRelations: true, supportsOAuth: false, supportsWebhooks: true,
+	},
+	clickup: {
+		supportsEpics: false, supportsSprints: false, supportsMilestones: false, supportsBoards: true, supportsPullRequests: false,
+		supportsStatusUpdates: true, supportsComments: true, supportsPriorities: true, supportsLabels: true, supportsAssignees: true,
+		supportsMultipleAssignees: true, supportsDueDates: true, supportsParents: true, supportsCreate: true, supportsDelete: true, supportsRelations: true, supportsOAuth: false, supportsWebhooks: true,
+	},
+	// A pull request is an external link on the story; Shortcut's own GitHub and GitLab integrations add theirs by branch name.
+	shortcut: {
+		supportsEpics: true, supportsSprints: true, supportsMilestones: false, supportsBoards: true, supportsPullRequests: true,
+		supportsStatusUpdates: true, supportsComments: true, supportsPriorities: false, supportsLabels: true, supportsAssignees: true,
+		supportsMultipleAssignees: true, supportsDueDates: true, supportsParents: false, supportsCreate: true, supportsDelete: true, supportsRelations: true, supportsOAuth: false, supportsWebhooks: true,
+	},
+	// State, Priority and Assignee are a project's custom fields: a project without one of them cannot set it.
+	youtrack: {
+		supportsEpics: false, supportsSprints: false, supportsMilestones: false, supportsBoards: true, supportsPullRequests: false,
+		supportsStatusUpdates: true, supportsComments: true, supportsPriorities: true, supportsLabels: true, supportsAssignees: true,
+		supportsMultipleAssignees: false, supportsDueDates: false, supportsParents: true, supportsCreate: true, supportsDelete: true, supportsRelations: true, supportsOAuth: false, supportsWebhooks: false,
 	},
 	// What Merge's common ticketing model carries for every tracker behind it. Tags are read, not written.
 	merge: {
@@ -172,6 +211,9 @@ export interface IVoltTrackerConnection {
  * - Jira Cloud: `host` (the site), `email`, `token` (an API token). Data Center: `host`, `token` (a personal access token).
  * - GitHub, GitLab: `auth: 'cli'` uses the `gh` / `glab` login; or `token` (a personal access token), `host` for a self-hosted server.
  * - Trello: `apiKey` and `token`.
+ * - Sentry: `token` (a personal token); `host` for a server of one's own.
+ * - Asana, ClickUp, Shortcut: `token` (a personal access token, a personal API token, an API token).
+ * - YouTrack: `host` (the site) and `token` (a permanent token).
  * - Merge: `token` (the Merge API key) and `accountToken` (the linked account's token); `host` for the EU or AP region.
  */
 export interface IVoltTrackerConnectRequest {
@@ -293,6 +335,11 @@ export interface IVoltTrackerIssue extends IVoltTicketSummary {
 	readonly status: IVoltTrackerStatus;
 	readonly priority?: IVoltTrackerPriority;
 	readonly assigneeUsers: readonly IVoltTrackerUser[];
+	/** Who opened it: GitHub's and GitLab's author, Jira's reporter, Linear's and Merge's creator. Trello lists do not say. */
+	readonly creator?: IVoltTrackerUser;
+	/** Jira's components and fix versions, by name. */
+	readonly components?: readonly string[];
+	readonly fixVersions?: readonly string[];
 	readonly labelItems: readonly IVoltTrackerLabel[];
 	readonly container?: { readonly id: string; readonly name: string; readonly key?: string };
 	/** Its epic, sprint, cycle, milestone, project or list. */
@@ -394,6 +441,12 @@ export interface IVoltTrackerIssueDraft {
 	readonly labelIds?: readonly string[];
 	readonly priorityId?: string;
 	readonly grouping?: { readonly kind: VoltTrackerGroupingKind; readonly id: string };
+	/**
+	 * Makes it a sub-issue of this one (where {@link IVoltTrackerCapabilities.supportsParents}): a Linear
+	 * sub-issue, a GitHub sub-issue, a Jira sub-task, or a Jira issue in an epic when `epic` is set.
+	 * `id` is the parent's tracker id ({@link IVoltTrackerIssue.id}), `label` its key (`ENG-12`, `#45`).
+	 */
+	readonly parent?: { readonly id: string; readonly label: string; readonly epic?: boolean };
 }
 
 /** The choices an issue's fields are picked from in one container. */
@@ -466,6 +519,11 @@ export const VOLT_TRACKER_DEFAULT_HOSTS: Record<VoltTicketProvider, string | und
 	linear: 'linear.app',
 	jira: undefined,
 	trello: 'trello.com',
+	sentry: 'sentry.io',
+	asana: 'app.asana.com',
+	clickup: 'app.clickup.com',
+	shortcut: 'app.shortcut.com',
+	youtrack: undefined,
 	merge: 'api.merge.dev',
 };
 

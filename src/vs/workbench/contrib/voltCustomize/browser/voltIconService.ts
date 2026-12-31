@@ -121,7 +121,7 @@ export class VoltIconService implements IVoltIconService {
 		if (stored) {
 			return stored;
 		}
-		const context = await this.requestService.request({ type: 'GET', url: `${ARIA_ICONS_API}/icon?id=${encodeURIComponent(id)}`, timeout: 10_000 }, CancellationToken.None);
+		const context = await this.requestService.request({ callSite: 'volt.voltIconService', type: 'GET', url: `${ARIA_ICONS_API}/icon?id=${encodeURIComponent(id)}`, timeout: 10_000 }, CancellationToken.None);
 		const body = await asJson<{ svg?: unknown }>(context);
 		const svg = typeof body?.svg === 'string' ? body.svg : undefined;
 		if (svg && isSafeIconSvg(svg)) {
@@ -146,7 +146,7 @@ export class VoltIconService implements IVoltIconService {
 		if (options?.set) {
 			params.set('set', options.set);
 		}
-		const context = await this.requestService.request({ type: 'GET', url: `${ARIA_ICONS_API}/search?${params.toString()}`, timeout: 10_000 }, CancellationToken.None);
+		const context = await this.requestService.request({ callSite: 'volt.voltIconService', type: 'GET', url: `${ARIA_ICONS_API}/search?${params.toString()}`, timeout: 10_000 }, CancellationToken.None);
 		const body = await asJson<{ icons?: { id?: unknown; set?: unknown; name?: unknown }[] }>(context);
 		return (body?.icons ?? []).flatMap(icon => typeof icon.id === 'string' && /^[a-z0-9-]+:[a-z0-9-]+$/.test(icon.id)
 			? [{ id: icon.id, set: String(icon.set ?? ''), name: String(icon.name ?? '') }]

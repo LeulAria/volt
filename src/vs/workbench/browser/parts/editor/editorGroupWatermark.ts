@@ -4,13 +4,19 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { $, addDisposableListener, append, clearNode, h } from '../../../../base/browser/dom.js';
+import { BaseActionViewItem } from '../../../../base/browser/ui/actionbar/actionViewItems.js';
+import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { KeybindingLabel } from '../../../../base/browser/ui/keybindingLabel/keybindingLabel.js';
+import { IAction } from '../../../../base/common/actions.js';
+import { ResolvedKeybinding } from '../../../../base/common/keybindings.js';
 import { Disposable, DisposableStore } from '../../../../base/common/lifecycle.js';
 import { isWeb, OS } from '../../../../base/common/platform.js';
+import { ThemeIcon } from '../../../../base/common/themables.js';
 import { localize } from '../../../../nls.js';
 import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
 import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
 import { ContextKeyExpression, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
+import { IHoverService } from '../../../../platform/hover/browser/hover.js';
 import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
 import { IStorageService, StorageScope, StorageTarget, WillSaveStateReason } from '../../../../platform/storage/common/storage.js';
 import { defaultKeybindingLabelStyles } from '../../../../platform/theme/browser/defaultStyles.js';
@@ -172,6 +178,38 @@ export class EditorGroupWatermark extends Disposable {
 			.filter(entry => (isWeb && !entry.when?.web) || (!isWeb && !entry.when?.native) || this.cachedWhen[entry.id])
 			.filter(entry => !!CommandsRegistry.getCommand(entry.id))
 			.filter(entry => !!this.keybindingService.lookupKeybinding(entry.id));
+	}
+}
+
+/**
+ * A row of the editor group watermark: icon, label and keybinding. Also used by the empty editor hint.
+ */
+export class WatermarkActionViewItem extends BaseActionViewItem {
+
+	constructor(
+		action: IAction,
+		private readonly icon: ThemeIcon,
+		private readonly keybinding: ResolvedKeybinding | undefined,
+		@IHoverService private readonly hoverService: IHoverService,
+	) {
+		super(undefined, action);
+	}
+
+	override render(container: HTMLElement): void {
+		const row = append(container, $('a.action-label.watermark-entry'));
+		super.render(row);
+		row.setAttribute('role', 'button');
+		const keybindingAriaLabel = this.keybinding?.getAriaLabel();
+		row.setAttribute('aria-label', keybindingAriaLabel ? localize('watermark.shortcutAriaLabel', "{0} ({1})", this._action.label, keybindingAriaLabel) : this._action.label);
+
+		const icon = append(row, renderIcon(this.icon));
+		icon.classList.add('watermark-icon');
+		icon.setAttribute('aria-hidden', 'true');
+		append(row, $('span.watermark-label')).textContent = this._action.label;
+		if (this.keybinding) {
+			this._register(new KeybindingLabel(append(row, $('span.watermark-keybinding')), OS, defaultKeybindingLabelStyles)).set(this.keybinding);
+		}
+		this._register(this.hoverService.setupDelayedHover(row, { content: this._action.label }));
 	}
 }
 

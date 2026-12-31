@@ -425,8 +425,10 @@
 
 /*
  * One per chat (AgentThreadView.content): the shown chat's exchanges. A chat the pane left stays here,
- * parked: `content-visibility: hidden` keeps its layout while it skips style, layout and paint, and its
- * size containment makes it take no room, so showing it again is a flip, not a re-layout.
+ * parked, without a box: after every layout Chromium 156 walks the whole box tree (drag regions among
+ * others), and with `content-visibility: hidden` that went through every parked transcript, 10 ms for
+ * each measurement anyone makes. Showing it again lays out its visible part only (the exchanges off
+ * screen are `content-visibility: auto`), which costs less than keeping a dozen laid out.
  */
 .volt-agent-thread-chat {
 	display: flex;
@@ -444,7 +446,7 @@
 }
 
 .volt-agent-thread-chat.parked {
-	content-visibility: hidden;
+	display: none;
 }
 
 .volt-agent-thread-chat > .volt-agent-exchange:first-child {
@@ -1724,7 +1726,7 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-term-sweep {
+.monaco-workbench.monaco-reduce-motion .volt-agent-term-sweep {
 	display: none;
 }
 
@@ -1763,7 +1765,7 @@ pre.volt-agent-searchable {
 }
 
 .volt-agent-status-swap.is-switching .phrase-in {
-	animation: volt-agent-status-in 420ms cubic-bezier(0.22, 0.8, 0.24, 1) both;
+	animation: volt-agent-status-in 420ms cubic-bezier(0.22, 0.8, 0.24, 1) backwards;
 }
 
 /*
@@ -3369,10 +3371,10 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.changes:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.commit:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.changes.leaving,
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.commit.leaving {
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.changes:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.commit:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.changes.leaving,
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.commit.leaving {
 	animation: none;
 }
 
@@ -3393,12 +3395,12 @@ pre.volt-agent-searchable {
 }
 
 .volt-agent-composer-chip.scroll-bottom:not(.hidden) {
-	animation: volt-agent-scroll-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: volt-agent-scroll-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 /* Alone in the row there is no neighbor to slide out from, so it only fades. */
 .volt-agent-composer-chip.scroll-bottom.solo:not(.hidden) {
-	animation: volt-agent-scroll-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+	animation: volt-agent-scroll-fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes volt-agent-scroll-enter {
@@ -3458,10 +3460,10 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom.solo:not(.hidden),
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom.leaving,
-.monaco-workbench.reduce-motion .volt-agent-composer-chip.scroll-bottom.solo.leaving {
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom.solo:not(.hidden),
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom.leaving,
+.monaco-workbench.monaco-reduce-motion .volt-agent-composer-chip.scroll-bottom.solo.leaving {
 	animation: none;
 }
 
@@ -4511,9 +4513,16 @@ pre.volt-agent-searchable {
 .volt-agent-tasks-actions {
 	flex: none;
 	display: inline-flex;
-	gap: 2px;
+	align-items: center;
+	gap: 4px;
 	margin-left: auto;
 	opacity: 0;
+	transition: opacity 120ms ease-out;
+}
+
+/* After the time, the time already took the free space. */
+.volt-agent-tasks-time + .volt-agent-tasks-actions {
+	margin-left: 0;
 }
 
 .volt-agent-tasks-item:hover > .volt-agent-tasks-actions,
@@ -4521,15 +4530,36 @@ pre.volt-agent-searchable {
 	opacity: 1;
 }
 
-.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-agent-tasks-action {
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-button-outline.volt-agent-tasks-action {
 	width: 22px;
-	height: 22px;
+	height: 20px;
 	padding: 0;
-	border-radius: 4px;
+	gap: 0;
+	border-radius: 5px;
+	color: var(--vscode-icon-foreground);
+	transition: background-color 120ms ease-out, border-color 120ms ease-out, color 120ms ease-out;
 }
 
-.volt-agent-tasks-card .volt-agent-tasks-actions .volt-agent-tasks-action .codicon {
-	font-size: 14px;
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-button-outline.volt-agent-tasks-action:hover {
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-button-outline.volt-agent-tasks-action:active {
+	background: color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+}
+
+.monaco-workbench .volt-agent-tasks-actions .volt-button.volt-agent-tasks-action.disabled {
+	opacity: 0.45;
+}
+
+.volt-agent-tasks-action > .volt-agent-svg-icon {
+	display: inline-flex;
+	pointer-events: none;
+}
+
+.volt-agent-tasks-action > .volt-agent-svg-icon > svg {
+	width: 14px;
+	height: 14px;
 }
 
 /* An open task the user can drag (or move with Alt+Up / Alt+Down). */
@@ -10260,7 +10290,9 @@ pre.volt-agent-searchable {
 	transition: opacity 140ms ease;
 }
 
+/* Like the mini device: its actions (minimize, side panel, window, close) show while the pointer is anywhere over it. */
 .volt-agent-tools-area.floating.show-float-bar .volt-agent-float-bar,
+.volt-agent-tools-area.floating:hover .volt-agent-float-bar,
 .volt-agent-tools-area.floating .volt-agent-float-bar:hover,
 .volt-agent-tools-area.floating .volt-agent-float-bar:focus-within {
 	opacity: 1;
@@ -10964,7 +10996,7 @@ pre.volt-agent-searchable {
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-agent-fresh-text {
+.monaco-workbench.monaco-reduce-motion .volt-agent-fresh-text {
 	animation: none;
 }
 

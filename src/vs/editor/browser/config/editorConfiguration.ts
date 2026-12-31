@@ -13,11 +13,12 @@ import { ElementSizeObserver } from './elementSizeObserver.js';
 import { FontMeasurements } from './fontMeasurements.js';
 import { migrateOptions } from './migrateOptions.js';
 import { TabFocus } from './tabFocus.js';
-import { ComputeOptionsMemory, ConfigurationChangedEvent, EditorOption, editorOptionsRegistry, FindComputedEditorOptionValueById, IComputedEditorOptions, IEditorOptions, IEnvironmentalOptions } from '../../common/config/editorOptions.js';
+import { ComputeOptionsMemory, ConfigurationChangedEvent, EditorOption, editorGpuAcceleration, editorOptionsRegistry, FindComputedEditorOptionValueById, IComputedEditorOptions, IEditorOptions, IEnvironmentalOptions } from '../../common/config/editorOptions.js';
 import { EditorZoom } from '../../common/config/editorZoom.js';
 import { BareFontInfo, FontInfo, IValidatedEditorOptions } from '../../common/config/fontInfo.js';
+import { createBareFontInfoFromValidatedSettings } from '../../common/config/fontInfoFromSettings.js';
 import { IDimension } from '../../common/core/2d/dimension.js';
-import { IEditorConfiguration } from '../../common/config/editorConfiguration.js';
+import { IEditorConfiguration, IEditorViewBackgrounds } from '../../common/config/editorConfiguration.js';
 import { AccessibilitySupport, IAccessibilityService } from '../../../platform/accessibility/common/accessibility.js';
 import { getWindow, getWindowById } from '../../../base/browser/dom.js';
 import { PixelRatio } from '../../../base/browser/pixelRatio.js';
@@ -46,6 +47,7 @@ export class EditorConfiguration extends Disposable implements IEditorConfigurat
 
 	public readonly isSimpleWidget: boolean;
 	public readonly contextMenuId: MenuId;
+	public readonly editorViewBackgrounds: IEditorViewBackgrounds | undefined;
 	private readonly _containerObserver: ElementSizeObserver;
 
 	private _isDominatedByLongLines: boolean = false;
@@ -74,11 +76,13 @@ export class EditorConfiguration extends Disposable implements IEditorConfigurat
 		contextMenuId: MenuId,
 		options: Readonly<IEditorConstructionOptions>,
 		container: HTMLElement | null,
+		editorViewBackgrounds: IEditorViewBackgrounds | undefined,
 		@IAccessibilityService private readonly _accessibilityService: IAccessibilityService
 	) {
 		super();
 		this.isSimpleWidget = isSimpleWidget;
 		this.contextMenuId = contextMenuId;
+		this.editorViewBackgrounds = editorViewBackgrounds;
 		this._containerObserver = this._register(new ElementSizeObserver(container, options.dimension));
 		this._targetWindowId = getWindow(container).vscodeWindowId;
 
@@ -97,6 +101,10 @@ export class EditorConfiguration extends Disposable implements IEditorConfigurat
 		this._register(PixelRatio.getInstance(getWindow(container)).onDidChange(() => this._recomputeOptions()));
 		this._register(this._accessibilityService.onDidChangeScreenReaderOptimized(() => this._recomputeOptions()));
 		this._register(InputMode.onDidChangeInputMode(() => this._recomputeOptions()));
+		this._register(editorGpuAcceleration.onDidChangeAvailability(() => {
+			this._validatedOptions = EditorOptionsUtil.validateOptions(this._rawOptions);
+			this._recomputeOptions();
+		}));
 	}
 
 	private _recomputeOptions(): void {
@@ -114,7 +122,7 @@ export class EditorConfiguration extends Disposable implements IEditorConfigurat
 
 	private _computeOptions(): ComputedEditorOptions {
 		const partialEnv = this._readEnvConfiguration();
-		const bareFontInfo = BareFontInfo.createFromValidatedSettings(this._validatedOptions, partialEnv.pixelRatio, this.isSimpleWidget);
+		const bareFontInfo = createBareFontInfoFromValidatedSettings(this._validatedOptions, partialEnv.pixelRatio, this.isSimpleWidget);
 		const fontInfo = this._readFontInfo(bareFontInfo);
 		const env: IEnvironmentalOptions = {
 			memory: this._computeOptionsMemory,
@@ -143,13 +151,20 @@ export class EditorConfiguration extends Disposable implements IEditorConfigurat
 			outerHeight: this._containerObserver.getHeight(),
 			emptySelectionClipboard: browser.isWebKit || browser.isFirefox,
 			pixelRatio: PixelRatio.getInstance(getWindowById(this._targetWindowId, true).window).value,
+			// eslint-disable-next-line local/code-no-any-casts, @typescript-eslint/no-explicit-any
 			editContextSupported: typeof (globalThis as any).EditContext === 'function',
-			accessibilitySupport: (
-				this._accessibilityService.isScreenReaderOptimized()
-					? AccessibilitySupport.Enabled
-					: this._accessibilityService.getAccessibilitySupport()
-			)
+			accessibilitySupport: this._readAccessibilitySupport()
 		};
+	}
+
+	private _readAccessibilitySupport(): AccessibilitySupport {
+		if (this._accessibilityService.isScreenReaderOptimized()) {
+			return AccessibilitySupport.Enabled;
+		}
+		// A screen reader can be detected while `editor.accessibilitySupport` is `off`.
+		// Report it as disabled so editors that leave the option on `auto` honor that setting.
+		const platformSupport = this._accessibilityService.getAccessibilitySupport();
+		return platformSupport === AccessibilitySupport.Enabled ? AccessibilitySupport.Disabled : platformSupport;
 	}
 
 	protected _readFontInfo(bareFontInfo: BareFontInfo): FontInfo {
@@ -254,12 +269,12 @@ export interface IEnvConfiguration {
 }
 
 class ValidatedEditorOptions implements IValidatedEditorOptions {
-	private readonly _values: any[] = [];
+	private readonly _values: unknown[] = [];
 	public _read<T>(option: EditorOption): T {
-		return this._values[option];
+		return this._values[option] as T;
 	}
 	public get<T extends EditorOption>(id: T): FindComputedEditorOptionValueById<T> {
-		return this._values[id];
+		return this._values[id] as FindComputedEditorOptionValueById<T>;
 	}
 	public _write<T>(option: EditorOption, value: T): void {
 		this._values[option] = value;
@@ -267,12 +282,12 @@ class ValidatedEditorOptions implements IValidatedEditorOptions {
 }
 
 export class ComputedEditorOptions implements IComputedEditorOptions {
-	private readonly _values: any[] = [];
+	private readonly _values: unknown[] = [];
 	public _read<T>(id: EditorOption): T {
 		if (id >= this._values.length) {
 			throw new Error('Cannot read uninitialized value');
 		}
-		return this._values[id];
+		return this._values[id] as T;
 	}
 	public get<T extends EditorOption>(id: T): FindComputedEditorOptionValueById<T> {
 		return this._read(id);
@@ -287,7 +302,7 @@ class EditorOptionsUtil {
 	public static validateOptions(options: IEditorOptions): ValidatedEditorOptions {
 		const result = new ValidatedEditorOptions();
 		for (const editorOption of editorOptionsRegistry) {
-			const value = (editorOption.name === '_never_' ? undefined : (options as any)[editorOption.name]);
+			const value = (editorOption.name === '_never_' ? undefined : (options as Record<string, unknown>)[editorOption.name]);
 			result._write(editorOption.id, editorOption.validate(value));
 		}
 		return result;
@@ -340,8 +355,8 @@ class EditorOptionsUtil {
 		let changed = false;
 		for (const editorOption of editorOptionsRegistry) {
 			if (update.hasOwnProperty(editorOption.name)) {
-				const result = editorOption.applyUpdate((options as any)[editorOption.name], (update as any)[editorOption.name]);
-				(options as any)[editorOption.name] = result.newValue;
+				const result = editorOption.applyUpdate((options as Record<string, unknown>)[editorOption.name], (update as Record<string, unknown>)[editorOption.name]);
+				(options as Record<string, unknown>)[editorOption.name] = result.newValue;
 				changed = changed || result.didChange;
 			}
 		}

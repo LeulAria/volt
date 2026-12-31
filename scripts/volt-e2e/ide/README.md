@@ -12,7 +12,7 @@ Drivers behind `docs/volt-e2e-review/02-code-intelligence.md`. Results go to
 | `/tmp/volt-e2e/ide/mcp-volt.json` | `{ "mcpServers": { "volt": { "url", "headers" } } }` for a Supervised (sandboxed) chat of a test instance on the hotel folder: the URL and `Authorization` header Volt hands its agents. Copy it from a live agent's MCP config. Secret, never commit it. |
 | `/tmp/volt-e2e/ide/mcp-volt-full.json` | The same for a Full access chat (`ideTasks.mjs`). |
 | `/tmp/volt-e2e/ide/runs/` | Raw `stream-json` of every headless Claude Code run (`rescore.mjs` re-grades from these). |
-| `out/` | A transpiled tree (`npm run transpile-client-oxc`): `indexBench.mjs` and `lead.mjs` import Volt's code from it. |
+| `out/` | A transpiled tree (`pnpm run transpile-client-oxc`): `indexBench.mjs` and `lead.mjs` import Volt's code from it. |
 
 The chat behind an MCP config must have run a turn since its agent server started: host tools
 find a chat's folder from its run, and until then answer "this chat has no folder".

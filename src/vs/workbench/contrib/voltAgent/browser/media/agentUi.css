@@ -63,7 +63,7 @@
 
 /* A component that arrives after the surface was drawn eases in; nothing else moves. */
 .volt-ui-enter {
-	animation: volt-ui-enter 180ms ease-out both;
+	animation: volt-ui-enter 180ms ease-out backwards;
 }
 
 @keyframes volt-ui-enter {
@@ -1598,16 +1598,104 @@
 
 /* --- Media and files --- */
 
-.volt-ui-media {
+/*
+ * A picture (media, gallery) is a card like an edit's in the transcript: a 30px head with the file's
+ * own icon, its name and the caption, then the picture under a hairline, like a diff under its file.
+ */
+.volt-ui-media,
+.volt-ui-gallery-item {
 	margin: 0;
 	min-width: 0;
+	overflow: hidden;
+	border: 1px solid var(--volt-md-stroke, var(--volt-ui-line));
+	border-radius: 8px;
+	background: var(--volt-md-card-bg, var(--volt-ui-well));
+}
+
+/* A PDF is its own row (the doc card), with no head around it. */
+.volt-ui-media[data-kind="pdf"] {
+	overflow: visible;
+	border: none;
+	border-radius: 0;
+	background: none;
+}
+
+.volt-ui-media[data-kind="pdf"] > .volt-ui-media-head {
+	display: none;
+}
+
+.volt-ui-media-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 10px;
+	border-bottom: 1px solid var(--volt-md-stroke, var(--volt-ui-line));
+	font-size: 13px;
+	line-height: 30px;
+	min-width: 0;
+}
+
+.volt-ui-media-icon {
+	position: relative;
+	flex: 0 0 16px;
+	width: 16px;
+	height: 16px;
+	overflow: hidden;
+}
+
+.volt-ui-media-head.show-file-icons .volt-ui-media-icon::before {
+	position: absolute;
+	inset: 0;
+	display: block;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	padding: 0;
+	background-size: 16px 16px;
+	background-repeat: no-repeat;
+	background-position: center;
+	font-size: 16px;
+	line-height: 16px;
+}
+
+.volt-ui-media-name {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--volt-md-fg-secondary, var(--vscode-foreground));
+	cursor: pointer;
+}
+
+.volt-ui-media-name:hover {
+	color: var(--volt-md-fg, var(--vscode-foreground));
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.volt-ui-media-note {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-ui-media-note:empty {
+	display: none;
 }
 
 .volt-ui-media-frame {
 	overflow: hidden;
-	border: 1px solid var(--volt-ui-line);
-	border-radius: 8px;
 	background: var(--volt-ui-well);
+}
+
+.volt-ui-media[data-kind="pdf"] > .volt-ui-media-frame {
+	background: none;
 }
 
 .volt-ui-media-frame .volt-ui-empty {
@@ -1631,25 +1719,10 @@
 	width: 100%;
 }
 
-.volt-ui-media-caption,
-.volt-ui-gallery-caption {
-	font-size: 12px;
-	color: var(--vscode-descriptionForeground);
-}
-
-.volt-ui-media-caption {
-	margin-top: 6px;
-}
-
 .volt-ui-gallery {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(max(140px, calc((100% - (var(--volt-ui-columns, 3) - 1) * 10px) / var(--volt-ui-columns, 3))), 1fr));
 	gap: 10px;
-}
-
-.volt-ui-gallery-item {
-	margin: 0;
-	min-width: 0;
 }
 
 .volt-ui-gallery-frame {
@@ -1660,8 +1733,8 @@
 	aspect-ratio: 16 / 10;
 	padding: 0;
 	overflow: hidden;
-	border: 1px solid var(--volt-ui-line);
-	border-radius: 8px;
+	border: none;
+	border-radius: 0;
 	background: var(--volt-ui-well);
 	cursor: zoom-in;
 }
@@ -1679,21 +1752,6 @@
 
 .volt-ui-gallery-frame:hover img {
 	transform: scale(1.02);
-}
-
-.volt-ui-gallery-item figcaption {
-	display: flex;
-	flex-direction: column;
-	margin-top: 6px;
-	min-width: 0;
-}
-
-.volt-ui-gallery-name {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12px;
-	font-weight: 500;
 }
 
 .volt-ui-file,
@@ -2004,16 +2062,22 @@
 	}
 }
 
-.monaco-workbench.reduce-motion .volt-ui-shimmer,
-.monaco-workbench.reduce-motion .volt-ui-enter,
-.monaco-workbench.reduce-motion .volt-ui-activity-mark.pulse,
-.monaco-workbench.reduce-motion .volt-ui-activity-mark.settle,
-.monaco-workbench.reduce-motion .volt-ui-progress.indeterminate .volt-ui-bar > i {
+.monaco-workbench.monaco-reduce-motion .volt-ui-shimmer,
+.monaco-workbench.monaco-reduce-motion .volt-ui-enter,
+.monaco-workbench.monaco-reduce-motion .volt-ui-activity-mark.pulse,
+.monaco-workbench.monaco-reduce-motion .volt-ui-activity-mark.settle,
+.monaco-workbench.monaco-reduce-motion .volt-ui-progress.indeterminate .volt-ui-bar > i {
 	animation: none;
 }
 
-.monaco-workbench.reduce-motion .volt-ui-shimmer {
+.monaco-workbench.monaco-reduce-motion .volt-ui-shimmer {
 	background-image: none;
 	-webkit-text-fill-color: unset;
 	color: var(--vscode-foreground);
+}
+
+/* Inside its card, the picture's focus ring is drawn inside the edge, not clipped by it. */
+.volt-ui-gallery-frame:focus-visible {
+	outline-offset: -2px;
+	border-radius: 0;
 }

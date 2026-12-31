@@ -85,7 +85,7 @@ suite('Volt HTTP client transport (main process)', () => {
 		servers.push(api.server);
 		const client = windowClient();
 
-		const context = await client.request({ type: 'POST', url: `${api.base}/items`, headers: { 'content-type': 'application/json' }, data: '{"name":"x"}', followRedirects: 5, disableCache: true }, CancellationToken.None);
+		const context = await client.request({ callSite: 'volt.voltHttpTransportMain', type: 'POST', url: `${api.base}/items`, headers: { 'content-type': 'application/json' }, data: '{"name":"x"}', followRedirects: 5, disableCache: true }, CancellationToken.None);
 		assert.strictEqual(context.res.statusCode, 201);
 		assert.strictEqual((await streamToBuffer(context.stream)).toString(), '{"ok":true}');
 		assert.deepStrictEqual(context.res.headers['set-cookie'], ['session=abc; HttpOnly', 'theme=dark']);
@@ -103,7 +103,7 @@ suite('Volt HTTP client transport (main process)', () => {
 		servers.push(api.server);
 		const client = windowClient();
 
-		const context = await client.request({ type: 'GET', url: `${api.base}/old`, followRedirects: 0, disableCache: true }, CancellationToken.None);
+		const context = await client.request({ callSite: 'volt.voltHttpTransportMain', type: 'GET', url: `${api.base}/old`, followRedirects: 0, disableCache: true }, CancellationToken.None);
 		assert.strictEqual(context.res.statusCode, 302);
 		assert.strictEqual(context.res.headers['location'], `${elsewhere.base}/internal`);
 		assert.strictEqual((await streamToBuffer(context.stream)).byteLength, 0);
@@ -111,7 +111,7 @@ suite('Volt HTTP client transport (main process)', () => {
 		assert.strictEqual(elsewhere.served.length, 0, 'the location was not requested');
 
 		// The user's own send (followRedirects > 0) still follows.
-		const followed = await client.request({ type: 'GET', url: `${api.base}/old`, followRedirects: 5, disableCache: true }, CancellationToken.None);
+		const followed = await client.request({ callSite: 'volt.voltHttpTransportMain', type: 'GET', url: `${api.base}/old`, followRedirects: 5, disableCache: true }, CancellationToken.None);
 		assert.strictEqual((await streamToBuffer(followed.stream)).toString(), 'should not be reached');
 		assert.deepStrictEqual(elsewhere.served.map(item => item.url), ['/internal']);
 	});
@@ -139,7 +139,7 @@ suite('Volt HTTP client transport (main process)', () => {
 	test('the negotiated HTTP version comes back with the headers', async () => {
 		const api = await listen((_req, res) => res.end('ok'));
 		servers.push(api.server);
-		const context = await windowClient().request({ type: 'GET', url: `${api.base}/`, followRedirects: 0, disableCache: true }, CancellationToken.None);
+		const context = await windowClient().request({ callSite: 'volt.voltHttpTransportMain', type: 'GET', url: `${api.base}/`, followRedirects: 0, disableCache: true }, CancellationToken.None);
 		assert.strictEqual(context.res.headers[VOLT_HTTP_VERSION_HEADER], '1.1');
 		await streamToBuffer(context.stream);
 	});

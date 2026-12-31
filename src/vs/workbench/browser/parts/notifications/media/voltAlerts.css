@@ -1,0 +1,126 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Volt alerts: notification toasts and the notification center, flat and quiet.
+ *
+ * - An opaque card with 8px corners, a 1px neutral ring and one soft shadow. No gradients, no
+ *   inset highlights, no raised buttons.
+ * - The severity icon stands on its own in its colour (VS Code colours it); the warning is Volt's
+ *   rounded line triangle, drawn over the codicon with a mask.
+ *
+ * VS Code's row geometry (42px rows, a 30px icon column) is untouched, so the heights measured in
+ * notificationsViewer.ts still match. The Modern UI (`.modern-ui-notifications-dialogs`) and high
+ * contrast themes keep their own look.
+ */
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs):not(.hc-black):not(.hc-light) {
+	--volt-alert-ring: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	--volt-alert-divider: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	--volt-alert-shadow: 0 0 0 1px var(--volt-alert-ring), 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.monaco-workbench.vs:not(.modern-ui-notifications-dialogs) {
+	--volt-alert-shadow: 0 0 0 1px var(--volt-alert-ring), 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+/* ---------------------------------------------------------------- Toasts */
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs):not(.hc-black):not(.hc-light) > .notifications-toasts .notification-toast-container > .notification-toast {
+	border: none !important;
+	box-shadow: var(--volt-alert-shadow) !important;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-toasts .notification-toast-container > .notification-toast,
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-toasts .notification-toast-container > .notification-toast .monaco-scrollable-element,
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-toasts .notification-toast-container > .notification-toast .monaco-list:not(.element-focused):focus::before,
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-toasts .notification-toast-container > .notification-toast .monaco-list-row {
+	border-radius: 8px;
+}
+
+/* Stacked toasts sit 8px apart. */
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-toasts .notification-toast-container:not(:last-child) > .notification-toast {
+	margin-bottom: 8px;
+}
+
+/* --------------------------------------------------- Notification center */
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs):not(.hc-black):not(.hc-light) > .notifications-center {
+	border: none !important;
+	border-radius: 8px;
+	box-shadow: var(--volt-alert-shadow) !important;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-center .notifications-list-container .monaco-list-row:last-child {
+	border-radius: 0 0 8px 8px;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-center > .notifications-center-header {
+	border-bottom: 1px solid var(--volt-alert-divider, var(--vscode-notifications-border));
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-center > .notifications-center-header > .notifications-center-header-title {
+	text-transform: none;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) > .notifications-center .notifications-list-container .monaco-list-row:not(:last-child) > .notification-list-item {
+	border-bottom-color: var(--volt-alert-divider, var(--vscode-notifications-border));
+}
+
+/* --------------------------------------------- Rows (toasts and center) */
+
+/*
+ * Every severity icon in a true 16px box (VS Code draws them at 18px in a 16px slot), so each
+ * message starts at the same place whatever its icon.
+ */
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-icon {
+	flex: 0 0 16px;
+	width: 16px;
+	font-size: 16px;
+	justify-content: center;
+}
+
+/* The warning: Volt's line triangle in the icon's own colour, in place of the codicon glyph. */
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-icon.codicon-warning::before {
+	content: '';
+	display: block;
+	width: 16px;
+	height: 16px;
+	background-color: currentColor;
+	-webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.0429 21H3.95705C2.41902 21 1.45658 19.3364 2.22324 18.0031L10.2662 4.01533C11.0352 2.67792 12.9648 2.67791 13.7338 4.01532L21.7768 18.0031C22.5434 19.3364 21.581 21 20.0429 21Z'/%3E%3Cpath d='M12 9V13'/%3E%3Cpath d='M12 17.01L12.01 16.9989'/%3E%3C/svg%3E") center / contain no-repeat;
+	mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.0429 21H3.95705C2.41902 21 1.45658 19.3364 2.22324 18.0031L10.2662 4.01533C11.0352 2.67792 12.9648 2.67791 13.7338 4.01532L21.7768 18.0031C22.5434 19.3364 21.581 21 20.0429 21Z'/%3E%3Cpath d='M12 9V13'/%3E%3Cpath d='M12 17.01L12.01 16.9989'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-toolbar-container .action-label {
+	border-radius: 4px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-toolbar-container .action-label:hover {
+	color: var(--vscode-foreground);
+}
+
+/* Action buttons: flat, with Volt's corners. */
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-buttons-container .monaco-text-button {
+	padding: 3px 12px;
+	line-height: 18px;
+	border-radius: 6px;
+	box-shadow: none;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-buttons-container > .monaco-button-dropdown {
+	border-radius: 6px;
+	overflow: hidden;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-buttons-container > .monaco-button-dropdown .monaco-text-button {
+	border-radius: 6px 0 0 6px;
+}
+
+.monaco-workbench:not(.modern-ui-notifications-dialogs) .notifications-list-container .notification-list-item .notification-list-item-buttons-container > .monaco-button-dropdown .monaco-dropdown-button {
+	border-radius: 0 6px 6px 0;
+}

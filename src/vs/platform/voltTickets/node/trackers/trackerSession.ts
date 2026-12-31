@@ -327,10 +327,11 @@ function count(value: string | undefined): number | undefined {
 /**
  * Each tracker's rate limit headers. GitHub: `x-ratelimit-*`, reset in epoch seconds. GitLab:
  * `ratelimit-*`. Linear: `x-ratelimit-requests-*`, reset in epoch milliseconds. Jira:
- * `x-ratelimit-remaining` and `retry-after`. Trello sends none: a 429 is all it says.
+ * `x-ratelimit-remaining` and `retry-after`. Sentry: `x-sentry-rate-limit-*`, reset in epoch seconds. ClickUp:
+ * `x-ratelimit-*`. Trello, Asana and Shortcut send none: a 429 (with `retry-after` on Asana) is all they say.
  */
 export function readRateLimit(provider: VoltTicketProvider, headers: Readonly<Record<string, string>>, now: number): { readonly info?: ITrackerRateLimitInfo; readonly retryAfterMs?: number } {
-	const prefix = provider === 'gitlab' ? 'ratelimit' : provider === 'linear' ? 'x-ratelimit-requests' : 'x-ratelimit';
+	const prefix = provider === 'gitlab' ? 'ratelimit' : provider === 'linear' ? 'x-ratelimit-requests' : provider === 'sentry' ? 'x-sentry-rate-limit' : 'x-ratelimit';
 	const remaining = provider === 'trello' ? undefined : count(headers[`${prefix}-remaining`]);
 	const limit = count(headers[`${prefix}-limit`]);
 	const resetAt = moment(headers[`${prefix}-reset`]);
