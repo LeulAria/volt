@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Schemas } from '../../../../../base/common/network.js';
 import { runWhenWindowIdle } from '../../../../../base/browser/dom.js';
 import { mainWindow } from '../../../../../base/browser/window.js';
 import { Disposable, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
@@ -505,7 +504,7 @@ class AgentPanelTabsContribution extends Disposable {
 		let nonAgentEditors = 0;
 		for (const group of this.editorGroupsService.mainPart.groups) {
 			const active = group.activeEditor;
-			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput) && !(active instanceof AgentFleetPageInput) && active.resource?.scheme !== Schemas.voltTicket) {
+			if (active && !(active instanceof AgentEditorInput) && active.typeId !== AGENT_USAGE_INPUT_ID && active.typeId !== AUTOMATIONS_EDITOR_INPUT_TYPE_ID && active.typeId !== SKILLS_EDITOR_INPUT_TYPE_ID && !(active instanceof ScratchBoardEditorInput) && !(active instanceof AgentPullRequestsPageInput) && !(active instanceof AgentFleetPageInput)) {
 				nonAgentEditors++;
 			}
 		}

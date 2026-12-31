@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { githubIssue, IVoltTicketRef, ticketKey } from '../../../../../platform/voltTickets/common/voltTickets.js';
-import { IAgentTicketLink, linkedChats, parseTicketLinks, serializeTicketLinks, spinOffContext, spinOffPrompt, TICKET_ACTIVITY_RANK, ticketActivity, ticketProgress, ticketWorkflow, looksLikeTesting, toTicketSnapshot } from '../../common/agentTickets.js';
+import { IAgentTicketLink, linkedChats, parseTicketLinks, serializeTicketLinks, spinOffContext, spinOffPrompt, TICKET_ACTIVITY_RANK, ticketActivity, ticketWorkflow, looksLikeTesting, toTicketSnapshot } from '../../common/agentTickets.js';
 
 suite('Agent tickets', () => {
 
@@ -70,16 +70,6 @@ suite('Agent tickets', () => {
 		assert.strictEqual(ticketActivity([chat('done', { unread: true, turnCount: 0 })]), 'idle', 'a draft has nothing to read');
 		assert.strictEqual(ticketActivity([chat('done')]), 'idle');
 		assert.ok(TICKET_ACTIVITY_RANK.needsYou < TICKET_ACTIVITY_RANK.working && TICKET_ACTIVITY_RANK.working < TICKET_ACTIVITY_RANK.none);
-	});
-
-	test('progress: no chat, a chat, a pull request in review, merged, closed', () => {
-		const states = (input: Parameters<typeof ticketProgress>[0]) => { const p = ticketProgress(input); return [p.stage, ...p.steps.map(step => step.state)].join(' '); };
-		assert.strictEqual(states({ state: 'open', chats: 0, pullRequests: [] }), 'todo todo todo todo todo');
-		assert.strictEqual(states({ state: 'open', chats: 2, pullRequests: [] }), 'working current todo todo todo');
-		assert.strictEqual(states({ state: 'started', chats: 1, pullRequests: ['closed', 'open'] }), 'review done current todo todo');
-		assert.strictEqual(states({ state: 'open', chats: 1, pullRequests: ['merged'] }), 'merged done done current todo', 'merged, the tracker not closed yet');
-		assert.strictEqual(states({ state: 'done', chats: 1, pullRequests: ['merged'] }), 'done done done done done');
-		assert.strictEqual(ticketProgress({ state: 'canceled', chats: 0, pullRequests: [] }).stage, 'done', 'closed in the tracker ends it, work or not');
 	});
 
 	test('workflow: backlog, agent, test, review, pull request, done, and why it waits on you', () => {

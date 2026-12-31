@@ -2228,23 +2228,6 @@
 	opacity: 0.7;
 }
 
-/* The ticket page shows a ticket with the same issue view. */
-.volt-ticket-page-issue {
-	display: none !important;
-	min-width: 0;
-	height: 100%;
-}
-
-.volt-ticket-page.issue-open .volt-ticket-page-issue {
-	display: flex !important;
-}
-
-.volt-ticket-page.issue-open .volt-ticket-page-work,
-.volt-ticket-page.issue-open.chat-open .volt-ticket-page-issue,
-.volt-ticket-page.issue-open.pr-open .volt-ticket-page-issue {
-	display: none !important;
-}
-
 /* Menus open outside the Issues root, so their marks carry their own colours. */
 .volt-fleet-status-icon.codicon { font-size: 14px; }
 .volt-fleet-status-icon.state-open { color: var(--vscode-charts-green, #3fbf75); }

@@ -24,7 +24,7 @@ import {
  */
 export const IAgentTrackerService = createDecorator<IAgentTrackerService>('agentTrackerService');
 
-/** A container the user chose to see in the explorer. Enough to show it before the tracker answers. */
+/** A container the user chose to work in. Enough to show it before the tracker answers. */
 export interface ITrackerPinnedContainer {
 	readonly id: string;
 	readonly name: string;
@@ -199,7 +199,7 @@ export interface IAgentTrackerService {
 	linkIssues(ref: IVoltTicketRef, target: IVoltTicketRef, kind: VoltTrackerRelationKind, source: TrackerChangeSource, sessionId?: string): Promise<void>;
 
 	readonly automation: ITrackerAutomationRules;
-	/** The last changes Volt made to trackers this session (the status bar and a ticket's timeline show them). */
+	/** The last changes Volt made to trackers this session (a ticket's timeline and the Integrations page show them). */
 	readonly recentChanges: readonly ITrackerChangeRecord[];
 	readonly onDidRecordChange: Event<ITrackerChangeRecord>;
 
@@ -207,7 +207,7 @@ export interface IAgentTrackerService {
 
 	//#region Background
 
-	/** A read is in flight on any connection (the status bar spins). */
+	/** A read is in flight on any connection. */
 	readonly syncing: boolean;
 	readonly onDidChangeSyncing: Event<void>;
 	/** When anything was last read from the connection (ms). */
@@ -218,9 +218,9 @@ export interface IAgentTrackerService {
 
 /** Opens Volt Settings on Integrations (optionally straight into connecting `provider`). */
 export const OPEN_TRACKER_INTEGRATIONS_COMMAND_ID = 'volt.tickets.openIntegrations';
-/** Opens the issue explorer (the Tickets page); `{ connectionId?, containerId?, ref? }` goes to that place. */
+/** Opens Fleet's Tracker tab; `{ ref? }` goes to that issue. */
 export const OPEN_ISSUE_EXPLORER_COMMAND_ID = 'volt.tickets.openExplorer';
-/** Picks which teams, projects, repositories or boards of a connection show in the explorer (`connectionId`). */
+/** Picks the teams, projects, repositories or boards the user works in on a connection (`connectionId`). */
 export const PICK_TRACKER_CONTAINERS_COMMAND_ID = 'volt.tickets.pickContainers';
 /** Makes a branch for a ticket in a project and checks it out there (`{ ref, root }`). */
 export const CREATE_TICKET_BRANCH_COMMAND_ID = 'volt.ticket.createBranch';
@@ -230,28 +230,3 @@ export const CREATE_TICKET_BRANCH_COMMAND_ID = 'volt.ticket.createBranch';
  * there linked to the ticket and sends the ticket as its first message. Resolves to the chat's id.
  */
 export const START_TICKET_AGENT_COMMAND_ID = 'volt.ticket.startAgent';
-
-/**
- * What the explorer's navigator has selected: the issues the middle of the page lists.
- * - `mine`: assigned to the user across the connection.
- * - `volt`: tickets Volt chats work on (every connection), ranked by whose turn it is.
- * - `container`: every issue of a team, project, repository or board.
- * - `backlog`: a container's issues in no sprint or cycle.
- * - `grouping`: the issues of one epic, sprint, cycle, milestone, project or list.
- */
-export interface IIssueScope {
-	readonly kind: 'mine' | 'volt' | 'container' | 'backlog' | 'grouping';
-	readonly connectionId: string;
-	readonly container?: ITrackerPinnedContainer;
-	readonly grouping?: IVoltTrackerGrouping;
-	/** For `backlog`: the kind issues are in none of (`sprint`, `cycle`). */
-	readonly backlogOf?: VoltTrackerGroupingKind;
-	/** The scope's own name ("Cycle 12", "Backlog", "My Issues"). */
-	readonly label: string;
-	/** The names above it, outermost first ("Acme", "Engineering"), for the breadcrumb. */
-	readonly trail: readonly string[];
-}
-
-export function issueScopeId(scope: IIssueScope): string {
-	return [scope.connectionId, scope.kind, scope.container?.id ?? '', scope.grouping ? `${scope.grouping.kind}:${scope.grouping.id}` : scope.backlogOf ?? ''].join('|');
-}

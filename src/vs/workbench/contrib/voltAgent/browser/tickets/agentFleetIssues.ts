@@ -33,7 +33,7 @@ import { INotificationService } from '../../../../../platform/notification/commo
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { defaultInputBoxStyles } from '../../../../../platform/theme/browser/defaultStyles.js';
-import { IVoltTicketSummary, ticketKey, VOLT_TICKET_PROVIDER_LABELS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
+import { IVoltTicketSummary, ticketKey, ticketLabel, VOLT_TICKET_PROVIDER_LABELS, voltTicketErrorMessage } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerIssue, IVoltTrackerIssueQuery, IVoltTrackerStatus } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { ICloudMachine } from '../../../../../platform/voltCloud/common/voltCloud.js';
 import { describeMachine, isLiveMachine, machineLabel, machineStateLabel } from '../../../../services/voltRuntime/common/cloud/cloudMachines.js';
@@ -55,6 +55,7 @@ import { createFleetBar, createFleetChipBar, createFleetIconButton, createFleetS
 import { FLEET_DONE_WINDOW_MS, FLEET_ISSUE_CHIPS, fleetGroupSummary, FleetIssueChip, fleetIssueStats, IFleetIssueFilters, isBugLabel, isFleetIssueListed, matchesFleetIssueChip, matchesFleetIssueFilters, NO_FLEET_ISSUE_FILTERS } from '../../common/agentFleetIssueStats.js';
 import { AgentFleetIssueComposer, IFleetIssueCreated } from './agentFleetIssueComposer.js';
 import { AgentFleetIssueTable } from './agentFleetIssueTable.js';
+import { IAgentTicketPageTarget } from './agentTicketPageInput.js';
 import { IAgentTicketService } from './agentTicketService.js';
 import { trackerIcon } from './agentTrackerIcons.js';
 import { createHomeFolderIcon, createHomeNewChatIcon, createHomeNewIssueIcon } from '../home/agentHomeIcons.js';
@@ -586,6 +587,10 @@ export class AgentFleetIssues extends Disposable {
 	private readonly askedMeta = new Set<string>();
 	/** The tracker connections were read; before that, none of them means nothing. */
 	private ready = false;
+	/** The issue last opened by its reference ({@link openRef}). */
+	private asked: { readonly summary: IVoltTicketSummary; readonly root?: URI; readonly projectName?: string } | undefined;
+	/** Moves on with every issue opened, so a slow read never replaces a later one. */
+	private askedSeq = 0;
 	private selectedKey: string | undefined;
 	private detailShown: string | undefined;
 	private treeShown: string | undefined;
@@ -2123,8 +2128,46 @@ export class AgentFleetIssues extends Disposable {
 
 	//#region Actions
 
+	/** Opens an issue by its reference (a link, a chat's ticket), also one the list does not have. */
+	async openRef(target: IAgentTicketPageTarget): Promise<void> {
+		const { ref, root, projectName } = target;
+		const seq = ++this.askedSeq;
+		try {
+			await this.trackers.whenReady;
+			const key = ticketKey(ref);
+			const listed = this.issues.find(issue => issue.key === key);
+			const summary = listed ? undefined : this.trackers.knownIssue(ref) ?? await (this.trackers.connectionFor(ref) ? this.trackers.readIssue(ref) : this.tickets.read(ref));
+			// Another issue was opened while this one was read.
+			if (this._store.isDisposed || seq !== this.askedSeq) {
+				return;
+			}
+			if (summary) {
+				this.asked = { summary, root, projectName };
+			}
+			const issue = listed ?? this.askedIssue(summary!.key);
+			if (issue) {
+				this.open(issue);
+			}
+		} catch (err) {
+			if (!this._store.isDisposed && seq === this.askedSeq) {
+				this.notifications.error(`${ticketLabel(ref)}: ${voltTicketErrorMessage(err)}`);
+			}
+		}
+	}
+
+	/** The issue opened by its reference, as it is now; it is on its page only, never in the list. */
+	private askedIssue(key: string): IFleetIssue | undefined {
+		if (this.asked?.summary.key !== key) {
+			return undefined;
+		}
+		const { summary, root, projectName } = this.asked;
+		const tracker = this.trackers.knownIssue(summary.ref);
+		return fleetIssueFor({ summary: tracker ?? summary, tracker, root, projectName }, this.tickets, this.history, this.pullRequests);
+	}
+
 	/** Opens the issue on its own page in the tab, as Linear does; Esc comes back. */
 	private open(issue: IFleetIssue): void {
+		this.askedSeq++;
 		// A menu anchored to the list's bar would float over the page once the bar hides.
 		this.filterMenu.clear();
 		this.select(issue.key);
@@ -2171,7 +2214,7 @@ export class AgentFleetIssues extends Disposable {
 	}
 
 	private pageHost(): IFleetIssuePageHost {
-		const find = (key: string) => this.issues.find(issue => issue.key === key);
+		const find = (key: string) => this.issues.find(issue => issue.key === key) ?? this.askedIssue(key);
 		return {
 			issue: key => find(key),
 			position: key => ({ index: this.order.indexOf(key), total: this.order.length }),
@@ -2198,7 +2241,8 @@ export class AgentFleetIssues extends Disposable {
 
 	private focusedIssue(): IFleetIssue | undefined {
 		if (this.page.visible) {
-			return this.page.currentKey ? this.issues.find(issue => issue.key === this.page.currentKey) : undefined;
+			const key = this.page.currentKey;
+			return key ? this.issues.find(issue => issue.key === key) ?? this.askedIssue(key) : undefined;
 		}
 		if (this.view === 'table') {
 			return this.table.focusedIssue() ?? this.selected();

@@ -678,7 +678,7 @@ class AgentViewSidebarsContribution extends Disposable {
 		for (const action of this.dockActions()) {
 			this.createRailButton(rail, action);
 		}
-		// The chat's ticket, while it has one: the same page the toolbar's Ticket row opens.
+		// The chat's ticket, while it has one: opens where the toolbar's Ticket row does.
 		const ticketControl = this.ticketControl;
 		if (ticketControl) {
 			const ticketRail = this.createRailButton(rail, {

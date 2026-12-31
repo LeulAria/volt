@@ -92,7 +92,7 @@ export type AgentHomeElement =
 	/** A "then by" header inside a group: the chats of one status, date range, environment or user group there. `key` is its rows' group key. */
 	| { readonly type: 'subgroup'; readonly key: string; readonly label: string; readonly count: number; readonly nested: boolean; /** Its id in the level (`done`, a user group's id, {@link AGENT_HOME_NO_GROUP_ID}), and the level. */ readonly id: string; readonly by: Exclude<AgentHomeSubGrouping, 'none'>; /** Indent steps (8px each) past a group's own rows: a folder in a folder, and what is inside it. */ readonly shift?: number; /** On a ticket's row among a status group's chats: what its second line says. */ readonly ticket?: { readonly project?: string; readonly updatedAt: number } }
 	| { readonly type: 'more'; readonly groupKey: string; readonly hidden: number; readonly nested: boolean; readonly tail?: boolean; readonly loose?: boolean; readonly shift?: number }
-	/** A ticket's group: the ticket itself, first in the group; opens the ticket page through one of its chats (`sessionId`). */
+	/** A ticket's group: the ticket itself, first in the group; opens the ticket in Fleet through one of its chats (`sessionId`). */
 	/**
 	 * Under a chat's row, what it has to open (folded until the user opens the chat's row): each pull request,
 	 * opening its page; its changes waiting for review, opening the review.

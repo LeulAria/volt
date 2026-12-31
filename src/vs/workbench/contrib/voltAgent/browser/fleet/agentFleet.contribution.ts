@@ -3,7 +3,6 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { Schemas } from '../../../../../base/common/network.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { localize, localize2 } from '../../../../../nls.js';
 import { Action2, registerAction2 } from '../../../../../platform/actions/common/actions.js';
@@ -14,7 +13,7 @@ import { Registry } from '../../../../../platform/registry/common/platform.js';
 import { EditorPaneDescriptor, IEditorPaneRegistry } from '../../../../browser/editor.js';
 import { EditorExtensions, IEditorFactoryRegistry } from '../../../../common/editor.js';
 import { IEditorService } from '../../../../services/editor/common/editorService.js';
-import { Disposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable } from '../../../../../base/common/lifecycle.js';
 import { IStorageService, StorageScope, StorageTarget } from '../../../../../platform/storage/common/storage.js';
 import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
@@ -25,7 +24,7 @@ import { AgentFleetBoardService, IAgentFleetBoardService } from './agentFleetBoa
 import { AgentFleetPage } from './agentFleetPage.js';
 import './agentFleetProcessesService.js';
 import { AGENT_FLEET_PAGE_EDITOR_ID, AgentFleetPageInput, AgentFleetPageInputSerializer, OPEN_FLEET_COMMAND_ID } from './agentFleetPageInput.js';
-import { AgentTicketPageInput } from '../tickets/agentTicketPageInput.js';
+import { IAgentTicketPageTarget } from '../tickets/agentTicketPageInput.js';
 
 // Window side only: the board reads this window's chats and answers its requests.
 registerSingleton(IAgentFleetBoardService, AgentFleetBoardService, InstantiationType.Delayed);
@@ -41,14 +40,18 @@ registerAction2(class extends Action2 {
 	constructor() {
 		super({ id: OPEN_FLEET_COMMAND_ID, visibility: 'public', title: localize2('voltFleet.open', "Show Fleet"), category: localize2('volt', "Volt"), f1: true, icon: Codicon.inbox });
 	}
-	/** A page in the main panel, like Usage and Pull Requests. */
-	override async run(accessor: ServicesAccessor): Promise<void> {
+	/** A page in the main panel, like Usage and Pull Requests; `{ tab: 'tickets', issue? }` shows its Tracker tab, on that issue. */
+	override async run(accessor: ServicesAccessor, target?: { readonly tab?: 'tickets'; readonly issue?: IAgentTicketPageTarget }): Promise<void> {
 		const editorService = accessor.get(IEditorService);
 		const existing = editorService.editors.find((editor): editor is AgentFleetPageInput => editor instanceof AgentFleetPageInput);
-		if (existing && editorService.activeEditor === existing) {
+		const toTickets = target?.tab === 'tickets';
+		if (!toTickets && existing && editorService.activeEditor === existing) {
 			return;
 		}
-		await editorService.openEditor(existing ?? accessor.get(IInstantiationService).createInstance(AgentFleetPageInput), { pinned: true });
+		const pane = await editorService.openEditor(existing ?? accessor.get(IInstantiationService).createInstance(AgentFleetPageInput), { pinned: true });
+		if (toTickets && pane instanceof AgentFleetPage) {
+			pane.showIssues(target.issue);
+		}
 	}
 });
 
@@ -74,22 +77,12 @@ class AgentFleetSidebarContribution extends Disposable implements IWorkbenchCont
 		@IStorageService private readonly storageService: IStorageService,
 	) {
 		super();
-		this._register(this.editorService.onDidActiveEditorChange(() => {
-			// The ticket page switches between one ticket alone and the full page in place: follow it.
-			const active = this.editorService.activeEditor;
-			this.ticketTarget.value = active instanceof AgentTicketPageInput ? active.onDidChangeTarget(() => this.sync()) : undefined;
-			this.sync();
-		}));
+		this._register(this.editorService.onDidActiveEditorChange(() => this.sync()));
 		this.sync();
 	}
 
-	private readonly ticketTarget = this._register(new MutableDisposable());
-
 	private sync(): void {
-		// The ticket page lists the tickets on its own left: the chat list beside it folds too. Not when it
-		// shows one ticket alone, opened from that ticket's group in the chat list: the list stays.
-		const active = this.editorService.activeEditor;
-		const onFleet = active instanceof AgentFleetPageInput || (active?.resource?.scheme === Schemas.voltTicket && !(active instanceof AgentTicketPageInput && active.target?.detailOnly));
+		const onFleet = this.editorService.activeEditor instanceof AgentFleetPageInput;
 		// The width the list had when Fleet hid it; 0: Fleet did not hide it.
 		const stored = this.storageService.get(FLEET_HID_SIDEBAR_KEY, StorageScope.WORKSPACE);
 		const folded = stored === FLEET_FOLDED_TO_ICONS;
