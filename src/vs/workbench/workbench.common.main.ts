@@ -224,6 +224,9 @@ import './services/voltRuntime/browser/codeIntelligence.contribution.js';
 // VS Code's scrollbar on everything that scrolls natively (desktop and web)
 import './contrib/voltAgent/browser/chrome/voltScrollbars.contribution.js';
 
+// Volt's tooltip in place of every native `title` tooltip (desktop and web)
+import './contrib/voltAgent/browser/chrome/agentTooltip.contribution.js';
+
 // New Agent editor
 import './contrib/voltAgent/browser/editor/agentEditor.contribution.js';
 import './contrib/voltAgent/browser/history/agentHistory.contribution.js';

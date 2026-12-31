@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { $, addDisposableListener, append, getWindow } from '../../../../../base/browser/dom.js';
+import { $, addDisposableListener, append, getWindow, isHTMLElement } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, IDisposable, markAsSingleton, toDisposable } from '../../../../../base/common/lifecycle.js';
@@ -513,6 +513,41 @@ function tooltipRowsFor(target: HTMLElement): IAgentTooltipRow[] {
 	return rows;
 }
 
+/** Elements whose `title` names them for assistive tech and never shows as a tooltip. */
+const TITLE_IS_NAME_TAGS = new Set(['IFRAME', 'WEBVIEW', 'FRAME', 'OBJECT', 'EMBED']);
+
+/**
+ * Volt draws every tooltip itself: a native `title` on the pointer's path (on the element or any
+ * parent) moves to `data-volt-tooltip` before Chromium's own tooltip can appear. A title set again
+ * later (a button that updates its label) moves again on the next hover. An empty title stops the
+ * walk: it is how an element keeps its parent's tooltip off itself.
+ */
+function adoptNativeTitles(from: EventTarget | null): void {
+	for (let el = from instanceof Element ? from : null; el; el = el.parentElement) {
+		if (!isHTMLElement(el) || !el.hasAttribute('title') || TITLE_IS_NAME_TAGS.has(el.tagName)) {
+			continue;
+		}
+		const title = el.getAttribute('title') ?? '';
+		if (!title.trim()) {
+			return;
+		}
+		el.removeAttribute('title');
+		el.setAttribute(TOOLTIP_ATTR, title);
+		// The title was an icon-only control's only name; keep it for screen readers.
+		if (!el.hasAttribute('aria-label') && !el.hasAttribute('aria-labelledby') && !el.textContent?.trim()) {
+			el.setAttribute('aria-label', title);
+		}
+	}
+}
+
+/**
+ * Volt's tooltip in place of the native one across `doc` (see {@link adoptNativeTitles}). Called
+ * once for each window when it opens.
+ */
+export function installAgentTooltips(doc: Document): void {
+	ensureTooltipDelegate(doc);
+}
+
 function ensureTooltipDelegate(doc: Document): ITooltipDelegate {
 	let delegate = tooltipDelegates.get(doc);
 	if (delegate) {
@@ -536,6 +571,7 @@ function ensureTooltipDelegate(doc: Document): ITooltipDelegate {
 		}
 	};
 	doc.addEventListener('mouseover', e => {
+		adoptNativeTitles(e.target);
 		let target = (e.target as Element | null)?.closest?.(`[${TOOLTIP_ATTR}]`) as HTMLElement | null;
 		// A label that only repeats its own text has nothing to say while the text fits.
 		while (target?.hasAttribute(TOOLTIP_TRUNCATED_ATTR) && target.scrollWidth <= target.clientWidth) {
