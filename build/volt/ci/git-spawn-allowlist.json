@@ -18,5 +18,20 @@
 		"file": "src/vs/workbench/services/voltRuntime/browser/tools/gitTools.ts",
 		"match": "command: ['git', ...hostGitArgs(",
 		"reason": "A sandboxed chat's read-only git tool runs inside the chat's own OS sandbox (B-06) through the stdio service, with HostGit's guards (hostGitArgs: no fsmonitor, no hooks, no ext::). Unsandboxed chats use HostGit."
+	},
+	{
+		"file": "apps/docs/scripts/tour/tour.mjs",
+		"match": "run(\"git\", [\"clone\",",
+		"reason": "Docs tooling a developer runs by hand to film the product tour; it never ships in Volt. It clones the developer's own checkout into a temporary project, and a standalone script cannot import HostGit from src/vs."
+	},
+	{
+		"file": "apps/docs/scripts/tour/tour.mjs",
+		"match": "run(\"git\", [\"-C\", repo, \"remote\", \"get-url\"",
+		"reason": "Docs tooling a developer runs by hand to film the product tour; it never ships in Volt. It clones the developer's own checkout into a temporary project, and a standalone script cannot import HostGit from src/vs."
+	},
+	{
+		"file": "apps/docs/scripts/tour/tour.mjs",
+		"match": "run(\"git\", [\"-C\", project, \"remote\", \"set-url\"",
+		"reason": "Docs tooling a developer runs by hand to film the product tour; it never ships in Volt. It clones the developer's own checkout into a temporary project, and a standalone script cannot import HostGit from src/vs."
 	}
 ]
