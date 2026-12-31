@@ -2,9 +2,11 @@ import { Accordion, Accordions } from "fumadocs-ui/components/accordion";
 import { File, Files, Folder } from "fumadocs-ui/components/files";
 import { Step, Steps } from "fumadocs-ui/components/steps";
 import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { ImageZoom } from "fumadocs-ui/components/image-zoom";
 import { TypeTable } from "fumadocs-ui/components/type-table";
 import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
+import type { ComponentProps } from "react";
 import { Callout } from "@/components/docs/callout";
 import {
   BetaNote,
@@ -29,6 +31,10 @@ import { Screenshot } from "@/components/docs/screenshot";
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
+    // Any image in a page opens at full size on a click.
+    img: (props) => (
+      <ImageZoom {...(props as ComponentProps<typeof ImageZoom>)} />
+    ),
     Accordion,
     Accordions,
     Callout,

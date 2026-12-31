@@ -1600,6 +1600,14 @@ html:has(body[data-scroll-locked]) {
   height: auto;
   margin: 0;
 }
+/* Zoomed (fumadocs' ImageZoom): the page dims behind the shot, which keeps its corners. */
+[data-rmiz-modal-overlay="visible"] {
+  background-color: rgb(6 8 7 / 0.92);
+}
+[data-rmiz-modal-img] {
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 30px 80px -20px rgb(0 0 0 / 0.8);
+}
 .docs-shot figcaption {
   margin-top: 0.7rem;
   font-size: 13.5px;
