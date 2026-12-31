@@ -287,7 +287,7 @@ export class AgentIdeService extends Disposable implements IAgentIdeService {
 		const logKey = `${chatId}\u0000${key}`;
 		this.logs.set(logKey, [...(this.logs.get(logKey) ?? []), entry].slice(-MAX_LOG_ENTRIES));
 		this._onDidLog.fire({ chatId, key });
-		void this.commandService.executeCommand(OPEN_IDE_ACTIVITY_TAB_COMMAND_ID, { chatId, sessionId: call?.sessionId, root: (call?.cwd ? URI.file(call.cwd) : this.workspace.getWorkspace().folders[0]?.uri)?.toString(), key, op, args: opArgs }).catch(() => undefined);
+		void this.commandService.executeCommand(OPEN_IDE_ACTIVITY_TAB_COMMAND_ID, { chatId, sessionId: call?.sessionId, root: (call?.cwd ? URI.file(call.cwd) : this.workspace.getWorkspace().folders[0]?.uri)?.toString(), key, op, args: opArgs, ok: entry.ok }).catch(() => undefined);
 	}
 
 	/**

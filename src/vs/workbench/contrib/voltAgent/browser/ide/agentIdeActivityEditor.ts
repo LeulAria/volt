@@ -61,7 +61,7 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 		[IDE_AUTO_OPEN_SETTING]: {
 			type: 'boolean',
 			default: true,
-			description: localize('voltIde.autoOpen', "When an agent uses the IDE (tests, debugger, git, notebooks, Docker, Kubernetes, CI, coverage, Volt Client...), open what it works on as a tab beside the chat. Closing a tab keeps it closed for that chat."),
+			description: localize('voltIde.autoOpen', "When an agent uses the IDE (debugger, git, notebooks, Docker, Kubernetes, CI, coverage, Volt Client...), open what it works on as a tab beside the chat. Test runs show on the run card above the composer instead, and a call that failed opens nothing. Closing a tab keeps it closed for that chat."),
 		},
 	},
 });
@@ -247,6 +247,8 @@ interface IOpenTabRequest {
 	readonly key: AgentIdeTabKey;
 	readonly op: string;
 	readonly args: Readonly<Record<string, unknown>>;
+	/** Whether the call worked: a failed one (no such test, no session) opens nothing, its error is in the chat. */
+	readonly ok?: boolean;
 }
 
 /** Opens `input` beside the chat on screen; in the IDE layout, as a background tab. */
@@ -268,9 +270,11 @@ registerAction2(class extends Action2 {
 	override async run(accessor: ServicesAccessor, request?: IOpenTabRequest): Promise<void> {
 		// Remote connections, the editor and the profiler open no activity tab: the first changes where
 		// the window runs, the second already shows the user the file it points at, and the profiler
-		// opens its own tab (the Profiler) with what the agent recorded, focused or noted. Nothing opens
-		// while the Dev environment feature is off.
-		if (!request?.chatId || request.key === 'remote' || request.key === 'editor' || request.key === 'profile' || accessor.get(IConfigurationService).getValue<boolean>(IDE_AUTO_OPEN_SETTING) === false
+		// opens its own tab (the Profiler) with what the agent recorded, focused or noted. Tests open
+		// none either: the run's card above the composer shows it live, and Test Explorer has the rest.
+		// A failed call opens nothing (a tab holding one error helps nobody), and nothing opens while
+		// the Dev environment feature is off.
+		if (!request?.chatId || request.ok === false || request.key === 'tests' || request.key === 'remote' || request.key === 'editor' || request.key === 'profile' || accessor.get(IConfigurationService).getValue<boolean>(IDE_AUTO_OPEN_SETTING) === false
 			|| accessor.getIfExists(IVoltFeatureService)?.isEnabled(DEV_ENVIRONMENT_FEATURE_ID) === false) {
 			return;
 		}

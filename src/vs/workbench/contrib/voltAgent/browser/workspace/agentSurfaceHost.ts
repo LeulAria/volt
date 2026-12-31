@@ -2251,6 +2251,9 @@ export class AgentSurfaceHost extends Disposable {
 		};
 		this._register(addDisposableListener(bar, 'pointerenter', reveal));
 		this._register(addDisposableListener(bar, 'pointerleave', conceal));
+		// Anywhere over the floating preview, as over the mini device (the page's webview takes the pointer, so CSS :hover alone can miss it).
+		this._register(addDisposableListener(this.area, 'pointerenter', () => this.presentation === 'floating' && reveal()));
+		this._register(addDisposableListener(this.area, 'pointerleave', () => this.presentation === 'floating' && conceal()));
 		for (const edge of ['move', 'n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']) {
 			const handle = append(this.area, $(`.volt-agent-float-edge.${edge}`));
 			this._register(addDisposableListener(handle, 'pointerenter', reveal));

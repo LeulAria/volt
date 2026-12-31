@@ -52,11 +52,13 @@ interface IArgs extends minimist.ParsedArgs {
 	workers?: string;
 	worker?: string;
 	workerDir?: string;
+	reporter?: string;
+	'reporter-option'?: string | string[];
 }
 
 const args = minimist<IArgs>(process.argv.slice(2), {
 	boolean: ['build', 'coverage', 'help'],
-	string: ['run', 'runList', 'grep', 'coveragePath', 'coverageFormats', 'timeout', 'rerun-failed-files', 'workers', 'worker', 'workerDir'],
+	string: ['run', 'runList', 'grep', 'coveragePath', 'coverageFormats', 'timeout', 'rerun-failed-files', 'workers', 'worker', 'workerDir', 'reporter', 'reporter-option'],
 	alias: {
 		h: 'help',
 		t: 'timeout'
@@ -225,10 +227,16 @@ function main() {
 	};
 
 
+	// mocha's own --reporter and --reporter-option (key=value), for tools that read a report (Volt's test runner: --reporter json --reporter-option output=<file>)
+	const reporterOptions = Object.fromEntries((Array.isArray(args['reporter-option']) ? args['reporter-option'] : args['reporter-option'] ? [args['reporter-option']] : [])
+		.flatMap(option => option.split(','))
+		.filter(pair => pair.indexOf('=') > 0)
+		.map(pair => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)] as const));
 	const runner = new Mocha({
 		ui: 'tdd',
 		grep: args.grep,
-		timeout: args.timeout ?? (IS_CI ? 30000 : 5000)
+		timeout: args.timeout ?? (IS_CI ? 30000 : 5000),
+		...(args.reporter ? { reporter: args.reporter, reporterOptions } : {})
 	});
 
 	// a worker process of a parallel run (see parallel.ts) only runs the test files it claims

@@ -10290,7 +10290,9 @@ pre.volt-agent-searchable {
 	transition: opacity 140ms ease;
 }
 
+/* Like the mini device: its actions (minimize, side panel, window, close) show while the pointer is anywhere over it. */
 .volt-agent-tools-area.floating.show-float-bar .volt-agent-float-bar,
+.volt-agent-tools-area.floating:hover .volt-agent-float-bar,
 .volt-agent-tools-area.floating .volt-agent-float-bar:hover,
 .volt-agent-tools-area.floating .volt-agent-float-bar:focus-within {
 	opacity: 1;
