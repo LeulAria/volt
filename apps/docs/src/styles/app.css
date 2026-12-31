@@ -2224,17 +2224,17 @@ html.dark:has(.docs-shell) #nd-sidebar {
 }
 
 /*
- * A book of Volt screens on a pale table, like a print mock-up: it opens, its pages turn, then it
- * riffles shut (homeBook.tsx). Each leaf turns on its left edge, the spine. Sizes inside the book
- * are in cqw so the type scales with it.
+ * A white book of Volt screens on the page's own ground, like a print mock-up film: it rests shut,
+ * the cover opens, the pages turn, then it riffles closed (homeBook.tsx). Two flat pages hold the
+ * spread; a turning leaf is cut into strips that each turn a little more, so the paper bends. Paper
+ * grain, a fold at the spine, page edges and a soft shadow make it read as an object. Sizes inside
+ * the book are in cqw so everything scales with it.
  */
 .docs-home-stage {
   position: relative;
   aspect-ratio: 21 / 17;
-  overflow: hidden;
-  background: #ebebe9;
-  border: 1px solid var(--color-fd-border);
-  border-radius: 20px;
+  overflow: visible;
+  background: transparent;
 }
 
 .book-table {
@@ -2242,134 +2242,208 @@ html.dark:has(.docs-shell) #nd-sidebar {
   inset: 0;
   display: grid;
   place-items: center;
+  perspective: 2600px;
+  perspective-origin: 50% 38%;
 }
 
 .book {
   position: relative;
-  width: 84%;
+  width: 86%;
   aspect-ratio: 3 / 2;
   container-type: inline-size;
+  transform-style: preserve-3d;
   translate: -25% 0;
-  transition: translate 1100ms cubic-bezier(0.45, 0.05, 0.25, 1);
+  transition: translate 1150ms cubic-bezier(0.45, 0.05, 0.25, 1);
 }
 
 .book.open {
   translate: 0 0;
 }
 
+/* The shadow the book throws on the ground: soft, longer to the lower right. */
 .book-shadow {
   position: absolute;
-  top: 2%;
-  bottom: -1%;
-  left: 50%;
-  right: 0;
-  box-shadow:
-    0 1.6cqw 3.2cqw -0.6cqw rgb(20 20 20 / 0.35),
-    0 0.3cqw 0.6cqw rgb(20 20 20 / 0.18);
-  transition: left 1100ms cubic-bezier(0.45, 0.05, 0.25, 1);
+  top: 3%;
+  bottom: -2%;
+  left: 51%;
+  right: -1%;
+  border-radius: 1cqw;
+  background: rgb(0 0 0 / 0.38);
+  filter: blur(3cqw);
+  transform: translate(1cqw, 1.4cqw);
+  transition: left 1150ms cubic-bezier(0.45, 0.05, 0.25, 1);
 }
 
 .book.open .book-shadow {
+  left: 1%;
+}
+
+.book-side {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+}
+
+.book-side.left {
   left: 0;
 }
 
-.book-base,
+.book-side.right {
+  left: 50%;
+}
+
+/*
+ * Page edges: the stack of leaves under the open spread shows as fine lines past the outer edge
+ * and the foot. The closed cover sits on the whole block.
+ */
+.book-side.right {
+  box-shadow:
+    0.08cqw 0.06cqw 0 #e9e8e4,
+    0.16cqw 0.12cqw 0 #d6d5d0,
+    0.24cqw 0.18cqw 0 #eceae6,
+    0.32cqw 0.24cqw 0 #cfcdc8;
+}
+
+.book-side.left.has-page {
+  box-shadow:
+    -0.08cqw 0.06cqw 0 #e9e8e4,
+    -0.16cqw 0.12cqw 0 #d6d5d0,
+    -0.24cqw 0.18cqw 0 #eceae6,
+    -0.32cqw 0.24cqw 0 #cfcdc8;
+}
+
+.book-side.right.closed {
+  box-shadow:
+    0.1cqw 0.08cqw 0 #ecebe7,
+    0.2cqw 0.16cqw 0 #d7d6d1,
+    0.3cqw 0.24cqw 0 #e9e8e4,
+    0.4cqw 0.32cqw 0 #cecdc8,
+    0.5cqw 0.4cqw 0 #e4e3df;
+}
+
+/* The lifted page's shadow on the page under it (drawn per frame). */
+.book-cast {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* The turning leaf, over the right page; its strips nest one in the next. */
 .book-leaf {
   position: absolute;
   top: 0;
   left: 50%;
   width: 50%;
   height: 100%;
+  z-index: 5;
+  transform-style: preserve-3d;
 }
 
-.book-leaf {
+.book-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(100% / var(--book-strips));
+  height: 100%;
   transform-origin: 0 50%;
   transform-style: preserve-3d;
-  transform: perspective(2600px) rotateY(0deg);
-  transition-property: transform;
-  transition-timing-function: cubic-bezier(0.45, 0.05, 0.25, 1);
 }
 
-.book-leaf.turned {
-  transform: perspective(2600px) rotateY(-180deg);
+.book-strip .book-strip {
+  left: 100%;
+  width: 100%;
 }
 
-.book-face {
+.book-slice {
   position: absolute;
   inset: 0;
   overflow: hidden;
   backface-visibility: hidden;
+  /* A hair wider, so no seam of light shows between strips. */
+  margin-right: -0.6px;
 }
 
-.book-face.back {
+.book-slice.back {
   transform: rotateY(180deg);
 }
 
-/* The light falls off as a page lifts and lands. */
-.book-face::before {
+.book-slice-page {
+  position: absolute;
+  top: 0;
+  width: calc(var(--book-strips) * 100%);
+  height: 100%;
+}
+
+.book-slice-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Paper */
+.book-page {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: #161616;
+  background: #fbfbf9;
+  font-family: var(--font-sans, system-ui), sans-serif;
+}
+
+/* The grain of the sheet, over everything printed on it. */
+.book-page::after {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 2;
   pointer-events: none;
-  opacity: 0;
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.04) 60%, rgb(255 255 255 / 0.08));
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.48 0 0 0 0 0.45 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-.book-face.back::before {
-  background: linear-gradient(270deg, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.04) 60%, rgb(255 255 255 / 0.08));
-}
-
-.book-leaf.moving .book-face::before {
-  animation: book-lift var(--book-turn, 1100ms) ease-in-out;
-}
-
-@keyframes book-lift {
-  0%, 100% { opacity: 0; }
-  50% { opacity: 1; }
-}
-
-/* The fold: a shadow along the spine on every inside page. */
-.book-face.front::after,
-.book-base::after,
-.book-face.back::after {
+/* The fold: every inside page darkens toward the spine and catches light at its outer edge. */
+.book-page::before {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 2;
   pointer-events: none;
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.03) 7%, transparent 14%);
 }
 
-.book-face.back::after {
-  background: linear-gradient(270deg, rgb(0 0 0 / 0.16), rgb(0 0 0 / 0.03) 7%, transparent 14%);
+.book-side.right .book-page::before,
+.book-slice.front .book-page::before {
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.2) 0%, rgb(0 0 0 / 0.06) 4%, transparent 11%, transparent 88%, rgb(255 255 255 / 0.08) 100%);
 }
 
-.book-face.front:has(> .book-cover)::after {
-  display: none;
-}
-
-.book-page {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  color: #141414;
-  font-family: var(--font-sans, system-ui), sans-serif;
+.book-side.left .book-page::before,
+.book-slice.back .book-page::before {
+  background: linear-gradient(270deg, rgb(0 0 0 / 0.22) 0%, rgb(0 0 0 / 0.07) 4%, transparent 12%, transparent 88%, rgb(255 255 255 / 0.06) 100%);
 }
 
 .book-page img {
   display: block;
   max-width: none;
+  /* Ink on paper: a touch less contrast and colour than a screen. */
+  filter: saturate(0.9) contrast(0.94) brightness(1.02);
 }
 
-.book-paper {
-  background: #fbfbfa;
+/* The bolt is printed in solid ink. */
+.book-page img:is(.book-cover-mark, .book-inside-mark) {
+  filter: brightness(0);
 }
 
-/* The cover: red, the bolt in the corner, the title running down the edge. */
-.book-cover,
-.book-inside {
-  background: #e4321f;
+/* The cover: white board, the bolt in the corner, the title down the edge. */
+.book-cover {
+  background: linear-gradient(100deg, #f4f4f1 0%, #fbfbf9 6%, #ffffff 60%, #f6f6f3 100%);
+}
+
+.book-side.right .book-cover::before,
+.book-slice.front .book-cover::before {
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.1) 0%, rgb(0 0 0 / 0.02) 2.5%, transparent 5%);
 }
 
 .book-cover-mark {
@@ -2391,7 +2465,7 @@ html.dark:has(.docs-shell) #nd-sidebar {
   font-size: 5.2cqw;
   line-height: 1;
   letter-spacing: -0.02em;
-  color: #fff;
+  color: #9a9a96;
 }
 
 .book-cover-title .book-ink {
@@ -2399,7 +2473,16 @@ html.dark:has(.docs-shell) #nd-sidebar {
 }
 
 .book-cover-title .book-sky {
-  color: #8fd3f4;
+  color: #4aa3d6;
+}
+
+.book-cover-foot {
+  position: absolute;
+  left: 3.4cqw;
+  bottom: 3cqw;
+  font-size: 0.85cqw;
+  letter-spacing: 0.02em;
+  color: rgb(0 0 0 / 0.45);
 }
 
 .book-inside-mark {
@@ -2407,12 +2490,12 @@ html.dark:has(.docs-shell) #nd-sidebar {
   top: 50%;
   left: 50%;
   width: auto;
-  height: 2.6cqw;
+  height: 2.4cqw;
   translate: -50% -50%;
   filter: brightness(0);
+  opacity: 0.85;
 }
 
-/* Contents: a short list, right of the middle, like a print book's. */
 .book-contents ul {
   position: absolute;
   top: 38%;
@@ -2432,7 +2515,7 @@ html.dark:has(.docs-shell) #nd-sidebar {
 }
 
 .book-contents li span:last-child {
-  color: #e4321f;
+  color: #4aa3d6;
 }
 
 .book-folio {
@@ -2447,6 +2530,33 @@ html.dark:has(.docs-shell) #nd-sidebar {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.book-plate-shot {
+  position: absolute;
+  top: 18%;
+  left: 12%;
+  right: 12%;
+  height: 52%;
+  overflow: hidden;
+}
+
+.book-plate-shot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 0 0;
+}
+
+.book-plate-caption {
+  position: absolute;
+  top: 74%;
+  left: 12%;
+  right: 12%;
+  margin: 0;
+  font-size: 0.95cqw;
+  line-height: 1.5;
+  color: rgb(0 0 0 / 0.55);
 }
 
 .book-inset-shot {
@@ -2472,7 +2582,7 @@ html.dark:has(.docs-shell) #nd-sidebar {
   left: 3.4cqw;
   margin: 0;
   font-size: 0.95cqw;
-  color: #e4321f;
+  color: #4aa3d6;
 }
 
 .book-title,
@@ -2510,7 +2620,7 @@ html.dark:has(.docs-shell) #nd-sidebar {
   left: 3.4cqw;
   margin: 0;
   font-size: 1cqw;
-  color: #e4321f;
+  color: #4aa3d6;
 }
 
 .book-note-title {
@@ -2521,30 +2631,6 @@ html.dark:has(.docs-shell) #nd-sidebar {
 
 .book-note .book-text {
   top: 50%;
-}
-
-/* A screen on a coloured page. */
-.book-color {
-  display: grid;
-  place-items: center;
-}
-
-.book-color img {
-  width: 82%;
-  height: auto;
-  box-shadow: 0 1cqw 2.4cqw -0.6cqw rgb(0 0 0 / 0.45);
-}
-
-.book-tone-blue {
-  background: #2f45ef;
-}
-
-.book-tone-red {
-  background: #e4321f;
-}
-
-.book-tone-ink {
-  background: #141414;
 }
 
 .docs-home-heading {
