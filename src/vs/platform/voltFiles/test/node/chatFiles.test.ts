@@ -17,7 +17,7 @@
 import assert from 'assert';
 import { ChildProcess, spawn } from 'child_process';
 import { existsSync, promises as fs } from 'fs';
-import { tmpdir } from 'os';
+import { homedir } from 'os';
 import { join } from '../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
 import { helperIntegrity } from '../../../voltHelpers/node/helperIntegrity.js';
@@ -52,7 +52,8 @@ interface IFixture {
 }
 
 async function fixture(): Promise<IFixture> {
-	const base = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'volt-chat-files-')));
+	// In the home folder: on Linux the temp folder is /tmp, which every sandboxed chat may read and write.
+	const base = await fs.realpath(await fs.mkdtemp(join(homedir(), '.volt-chat-files-')));
 	const ws = join(base, 'ws');
 	const home = join(base, 'home');
 	await fs.mkdir(join(ws, 'src'), { recursive: true });

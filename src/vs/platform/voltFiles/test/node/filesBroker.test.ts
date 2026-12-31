@@ -21,7 +21,7 @@
 import assert from 'assert';
 import { ChildProcess, spawn } from 'child_process';
 import { existsSync, promises as fs } from 'fs';
-import { tmpdir } from 'os';
+import { homedir } from 'os';
 import { DisposableStore } from '../../../../base/common/lifecycle.js';
 import { join } from '../../../../base/common/path.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
@@ -138,7 +138,8 @@ suite('Volt files broker (I.2)', function () {
 	});
 
 	setup(async () => {
-		base = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'volt-files-broker-')));
+		// In the home folder: on Linux the temp folder is /tmp, which every sandboxed chat may read and write.
+		base = await fs.realpath(await fs.mkdtemp(join(homedir(), '.volt-files-broker-')));
 		ws = join(base, 'ws');
 		home = join(base, 'home');
 		outside = join(base, 'elsewhere');

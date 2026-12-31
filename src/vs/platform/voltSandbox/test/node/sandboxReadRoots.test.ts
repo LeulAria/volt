@@ -85,7 +85,8 @@ function profileAllows(profile: string, operation: 'file-read*' | 'file-write*',
 	let temp: string;
 
 	setup(async () => {
-		base = await fs.realpath(await fs.mkdtemp(join(tmpdir(), 'volt-read-roots-resolve-')));
+		// In the home folder: on Linux the temp folder is /tmp, which every sandboxed chat may read and write.
+		base = await fs.realpath(await fs.mkdtemp(join(homedir(), '.volt-read-roots-resolve-')));
 		home = join(base, 'home');
 		ws = join(home, 'ws');
 		assets = join(home, 'desk', 'assets');
