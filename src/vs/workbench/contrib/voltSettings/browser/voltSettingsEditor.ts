@@ -92,7 +92,6 @@ import { createVoltDropdown, IVoltDropdownOption } from '../../voltAgent/browser
 import { createAgentHeaderSeparatorIcon } from '../../voltAgent/browser/chrome/agentTitlebarHeader.js';
 import { AgentFooterAction, appendAgentFooterActions } from '../../voltAgent/browser/home/agentHomeFooterActions.js';
 import { AUTOMATIONS_FEATURE_ID, IVoltAutomationsModule } from '../../voltAutomations/common/voltAutomations.js';
-import { renderSoundSettingsPage } from '../../voltSound/browser/soundSettingsPage.js';
 import { IVoltEmbeddedEditorPage, IVoltFeatureModule, IVoltFeatureModuleService, IVoltFeatureSettingsPage, IVoltSettingsPageKit } from '../../voltCustomize/browser/voltFeatureModules.js';
 import { ISkillsEmbeddedHost, ISkillsEmbeddedPage, ISkillsListState, IVoltSkillsModule, SKILLS_FEATURE_ID } from '../../voltSkills/common/voltSkills.js';
 import { createHomeAutomationsIcon } from '../../voltAgent/browser/home/agentHomeIcons.js';
@@ -110,7 +109,7 @@ import { SettingsThemeList } from './settingsThemeList.js';
 type TabToggle = 'enabled' | 'partialAccepts' | 'inComments' | 'whitespaceOnly' | 'autoImport' | 'autoImportPython';
 
 /** Volt's own pages, then every registered setting by category (`cat:`), Extensions included. */
-type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'sound' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'cloud' | 'orchestration' | 'projects' | 'git' | 'integrations' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
+type SettingsSection = 'general' | 'appearance' | 'customizeVolt' | 'usage' | 'providers' | 'modes' | 'composer' | 'tab' | 'voice' | 'codeIntelligence' | 'canvas' | 'beta' | 'security' | 'access' | 'connected' | 'devices' | 'cloud' | 'orchestration' | 'projects' | 'git' | 'integrations' | 'worktrees' | 'storage' | 'customize' | 'automations' | 'pluginLayout' | CatalogSection | PluginSection;
 type CatalogSection = `cat:${string}`;
 /** A plugin's page (`voltSettingsPages`, or its settings when it has none): `plugin:<extension id>/<page id>`. */
 type PluginSection = `plugin:${string}`;
@@ -149,7 +148,6 @@ const SECTIONS: { id: SettingsSection; label: string; icon: ThemeIcon; group: nu
 	{ id: 'composer', label: localize('voltSettings.composer', "Composer"), icon: Codicon.commentDiscussion, group: 1 },
 	{ id: 'tab', label: localize('voltSettings.tab', "Tab & Prediction"), icon: Codicon.keyboard, group: 1 },
 	{ id: 'voice', label: localize('voltSettings.voice', "Voice"), icon: Codicon.mic, group: 1 },
-	{ id: 'sound', label: localize('voltSettings.sound', "Sound"), icon: Codicon.music, group: 1 },
 	{ id: 'codeIntelligence', label: localize('voltSettings.codeIntelligence', "Code Intelligence"), icon: Codicon.database, group: 1 },
 	{ id: 'canvas', label: localize('voltSettings.canvasScratch', "Canvas & Scratch"), icon: Codicon.symbolColor, group: 1 },
 	{ id: 'beta', label: localize('voltSettings.betaPage', "Beta"), icon: Codicon.beaker, group: 1 },
@@ -976,9 +974,6 @@ export class VoltSettingsEditor extends EditorPane {
 				break;
 			case 'voice':
 				pending = this.renderVoice();
-				break;
-			case 'sound':
-				renderSoundSettingsPage(this.instantiationService, this.pageKit('sound'));
 				break;
 			case 'canvas':
 				this.renderCanvasScratch();

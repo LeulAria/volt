@@ -262,8 +262,6 @@ import './contrib/voltThemes/browser/voltThemes.contribution.js';
 import './contrib/voltCustomize/browser/voltCustomize.contribution.js';
 // Voice chat's settings (the feature itself is a module: contrib/voltVoiceChat, loaded on first use)
 import './contrib/voltVoiceChat/common/voltVoiceChatSettings.js';
-// Volt's soundscape: music that follows the agents, its player in the title bar
-import './contrib/voltSound/browser/voltSound.contribution.js';
 
 // Volt Prediction (Tab / NES / cross-file edits)
 import './contrib/voltPrediction/browser/voltPrediction.contribution.js';

@@ -113,50 +113,6 @@
       "clip": null
     },
     {
-      "id": "tools/sound",
-      "page": "tools/sound.mdx",
-      "alt": "Volt's sound player opened from the title bar, with its soundscape and volume controls",
-      "caption": "The sound player.",
-      "scene": [
-        {
-          "eval": "document.querySelector('.volt-sound-open').click()"
-        },
-        {
-          "wait": 1200
-        },
-        {
-          "move": [700, 880]
-        }
-      ],
-      "clip": null
-    },
-    {
-      "id": "tools/sound-2",
-      "page": "tools/sound.mdx",
-      "alt": "The Soundscape menu open in the sound player, listing Daylight, Dusk, Open Air, Deep Focus and Cinema",
-      "caption": "Five soundscapes.",
-      "scene": [
-        {
-          "eval": "document.querySelector('.volt-sound-open').click()"
-        },
-        {
-          "wait": 1200
-        },
-        {
-          "click": "Daylight",
-          "after": 900
-        },
-        {
-          "waitFor": "document.body.innerText.includes('Deep Focus')",
-          "timeout": 5000
-        },
-        {
-          "move": [700, 880]
-        }
-      ],
-      "clip": null
-    },
-    {
       "id": "tools/tickets-3",
       "page": "tools/tickets.mdx",
       "alt": "The Linear sign-in step of Connect Issue Tracker, with Sign in with browser and API key",

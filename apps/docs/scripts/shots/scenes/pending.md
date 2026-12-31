@@ -463,14 +463,6 @@ of them with a finished chat.
 <Screenshot src="/docs/shots/tools/motion-2.webp" alt="A deck made with Motion open as slides beside the chat that made it" caption="A deck opens as slides." />
 ```
 
-## tools/sound-2
-
-`tools/sound.mdx`, under **Pick a soundscape**. No scene.
-
-```mdx
-<Screenshot src="/docs/shots/tools/sound-2.webp" alt="The Soundscape menu open in the sound player, listing Daylight, Dusk, Open Air, Deep Focus and Cinema" caption="Five soundscapes." />
-```
-
 ## tools/studio-3
 
 `tools/studio.mdx`, under **Ask from Studio**. No scene.

@@ -295,21 +295,6 @@ Voice chat, replies read aloud, local voices and dictation. See [Voice](/docs/ag
 | `volt.agent.composer.voice.transcriptionEndpoint` | `""` | Base URL of an OpenAI-compatible speech-to-text server, such as `http://localhost:8000/v1`. |
 | `volt.agent.composer.voice.transcriptionModel` | `whisper-1` | The model sent to that server. |
 
-## Sound
-
-Music that follows what your agents do, and three cues. See [Sound](/docs/tools/sound).
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `volt.sound.enabled` | `true` | Play the soundscape. The title bar's player also changes this. |
-| `volt.sound.volume` | `50` | Music volume, 0 to 100. |
-| `volt.sound.cueVolume` | `60` | Volume of the cues: an agent needs you, a turn finished, a turn failed. `0` turns them off. |
-| `volt.sound.muted` | `false` | Mute both, keeping their volumes. |
-| `volt.sound.soundscape` | `daylight` | The soundscape for chats without their own. |
-| `volt.sound.source` | `procedural` | Where music comes from: `procedural`, `library` or `ai`. Without usable tracks, Volt composes it. |
-| `volt.sound.restAfterMinutes` | `10` | Minutes without a running agent before the music fades out. `0` keeps it playing. |
-| `volt.sound.quietForVoices` | `true` | Lower the music while Volt reads aloud or a video plays; stop it while you dictate or are in a voice call. |
-
 ## Code Intelligence
 
 The local code index, language servers for agents, and compact command output.
