@@ -27,15 +27,20 @@ import { AgentTicketService, IAgentTicketService } from './agentTicketService.js
 import { AgentTrackerAutomation } from './agentTrackerAutomation.js';
 import { AgentTrackerService } from './agentTrackerService.js';
 import { IAgentTrackerService, OPEN_ISSUE_EXPLORER_COMMAND_ID, TRACKER_AGENT_WRITES_SETTING, TRACKER_AUTOMATION_FAILURE_SETTING, TRACKER_AUTOMATION_MERGE_SETTING, TRACKER_AUTOMATION_PR_LINK_SETTING, TRACKER_AUTOMATION_START_SETTING, TRACKER_BRANCH_TEMPLATE_SETTING, TRACKER_OAUTH_CLIENTS_SETTING } from './agentTrackers.js';
+import { IAgentTrackerTriggerService } from './agentTrackerTriggers.js';
+import { AgentTrackerTriggerService, AgentTrackerTriggerStarter } from './agentTrackerTriggerService.js';
+import { TRACKER_TRIGGERS_SETTING, trackerTriggersSchema } from '../../common/agentTrackerTriggers.js';
 import './agentTrackers.contribution.js';
 import './agentTrackerTriggerPalette.js';
-import { Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
+import { ConfigurationScope, Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../../platform/configuration/common/configurationRegistry.js';
 import { registerWorkbenchContribution2, WorkbenchPhase } from '../../../../common/contributions.js';
 
 // Eager: its agent tools and the ticket line of each turn are there before the first chat runs.
 registerSingleton(IAgentTicketService, AgentTicketService, InstantiationType.Eager);
 registerSingleton(IAgentTrackerService, AgentTrackerService, InstantiationType.Delayed);
+registerSingleton(IAgentTrackerTriggerService, AgentTrackerTriggerService, InstantiationType.Eager);
 registerWorkbenchContribution2(AgentTrackerAutomation.ID, AgentTrackerAutomation, WorkbenchPhase.AfterRestored);
+registerWorkbenchContribution2(AgentTrackerTriggerStarter.ID, AgentTrackerTriggerStarter, WorkbenchPhase.AfterRestored);
 
 Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
 	id: 'voltTickets',
@@ -57,6 +62,8 @@ Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).regis
 		},
 		[TRACKER_BRANCH_TEMPLATE_SETTING]: { type: 'string', default: '{type}/{id}-{title}', description: localize('voltTickets.branchTemplate', "The name of a branch made from a ticket. {type} is feature, or fix for a bug; {id} the ticket's key or number; {title} its title.") },
 		[TRACKER_OAUTH_CLIENTS_SETTING]: { type: 'object', default: {}, additionalProperties: { type: 'string' }, description: localize('voltTickets.oauthClients', "Client ids of OAuth apps registered for browser sign-in, by tracker (linear, gitlab, jira).") },
+		// Application scope: a workspace's settings must not be able to turn a trigger on.
+		[TRACKER_TRIGGERS_SETTING]: { ...trackerTriggersSchema(), scope: ConfigurationScope.APPLICATION },
 	},
 });
 

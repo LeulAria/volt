@@ -9,6 +9,7 @@ import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IConfigurationService } from '../../../../../platform/configuration/common/configuration.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../platform/log/common/log.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -19,8 +20,10 @@ import { IEditorGroupsService } from '../../../../services/editor/common/editorG
 import { IAgentWorktreeService } from '../../../../services/voltRuntime/common/git/agentWorktree.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { chatDigest, IRecordTurn, turnWork } from '../../../../services/voltRuntime/common/orchestration/agentFleet.js';
+import { IAgentOrchestratorService } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
 import { IAgentRuntimeService } from '../../../../services/voltRuntime/common/runtime.js';
 import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { runModelRef } from '../../common/agentRunModel.js';
 import { spinOffContext, spinOffPrompt } from '../../common/agentTickets.js';
 import { composeInChat, sendInChat } from '../pullRequests/agentPullRequestUi.js';
 import { AgentEditorInput } from '../editor/agentEditorInput.js';
@@ -146,8 +149,10 @@ export interface IStartTicketChatOptions {
 	/** Leave "Work on #12: title" in the composer instead of sending; the ticket goes with the first message the user sends. */
 	readonly draft?: boolean;
 	/**
-	 * With `draft`: make the chat without opening it (a card dropped on the board's Agent column). It is
-	 * linked, titled and holds the task in its saved draft; the user opens it when they choose.
+	 * Make the chat without opening it: what is on screen and the focus stay as they are. With `draft`
+	 * (a card dropped on the board's Agent column) it holds the task in its saved draft; without, the
+	 * task is sent and the agent works in the background (a tracker trigger). A background start that
+	 * cannot read the ticket, or that the chat refuses, rejects instead of notifying.
 	 */
 	readonly background?: boolean;
 	/**
@@ -174,6 +179,9 @@ export async function startChatOnTicket(accessor: ServicesAccessor, root: URI, p
 	const history = accessor.get(IAgentHistoryService);
 	const editorGroups = accessor.get(IEditorGroupsService);
 	const instantiation = accessor.get(IInstantiationService);
+	const orchestrator = accessor.get(IAgentOrchestratorService);
+	const runtime = accessor.get(IAgentRuntimeService);
+	const configurationService = accessor.get(IConfigurationService);
 	if (options?.draft && options.summary) {
 		return startDraftFast(tickets, notifications, sessionContext, workspace, history, editorGroups, instantiation, root, projectName, ref, options.summary, options.background === true);
 	}
@@ -181,11 +189,14 @@ export async function startChatOnTicket(accessor: ServicesAccessor, root: URI, p
 	try {
 		ticket = await tickets.read(ref);
 	} catch (err) {
+		if (options?.background && !options.draft) {
+			throw err;
+		}
 		notifications.error(localize('voltTicket.startFailed', "The ticket could not be read: {0}", voltTicketErrorMessage(err)));
 		return undefined;
 	}
 	let chatId: string;
-	if (options?.draft && options.background) {
+	if (options?.background) {
 		chatId = AgentEditorInput.getNewEditorUri().path.replace(/\//g, '');
 		attachSessionToProject(sessionContext, workspace, history, chatId, sessionContext.registerProject(root, projectName));
 	} else {
@@ -208,6 +219,15 @@ export async function startChatOnTicket(accessor: ServicesAccessor, root: URI, p
 		return chatId;
 	}
 	const text = `${task}\n\n${brief}\n\n${ticketContextBlock(ticket, { notes })}`;
+	if (options?.background) {
+		// No pane to send from: the orchestrator runs the turn in the chat, as it does for automations.
+		const modelRef = runModelRef(runtime, configurationService, {});
+		const result = await orchestrator.submit(chatId, { text, display: { text: task }, mode: 'Agent', ...(modelRef ? { modelRef } : {}) }, 'auto');
+		if (result.outcome === 'rejected') {
+			throw new Error(result.reason ?? localize('voltTicket.startRejected', "The chat refused the task."));
+		}
+		return chatId;
+	}
 	await instantiation.invokeFunction(next => sendInChat(next, chatId, text, task));
 	return chatId;
 }

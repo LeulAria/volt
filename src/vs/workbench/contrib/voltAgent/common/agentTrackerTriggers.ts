@@ -6,7 +6,7 @@
 import { IJSONSchema } from '../../../../base/common/jsonSchema.js';
 import { localize } from '../../../../nls.js';
 import { VOLT_TICKET_PROVIDER_LABELS, VOLT_TICKET_PROVIDERS, VoltTicketProvider } from '../../../../platform/voltTickets/common/voltTickets.js';
-import { IVoltTrackerIssue } from '../../../../platform/voltTickets/common/voltTrackers.js';
+import { IVoltTrackerIssue, IVoltTrackerIssueQuery } from '../../../../platform/voltTickets/common/voltTrackers.js';
 
 /**
  * Tracker triggers: Volt asks a tracker on a timer for the issues that match a filter, and starts
@@ -226,6 +226,125 @@ export function matchesTrackerTrigger(issue: IVoltTrackerIssue, filter: ITracker
 	const title = issue.title.toLowerCase();
 	return filter.text.toLowerCase().split(/\s+/).filter(Boolean).every(word => title.includes(word));
 }
+
+//#region What a poll asks, and what it starts
+
+/** Issues one query of a poll reads. */
+export const TRACKER_TRIGGER_POLL_LIMIT = 50;
+/** Issues remembered as handled; the oldest are forgotten first. */
+export const TRACKER_TRIGGER_HANDLED_MAX = 2_000;
+/** How long a chat that was just started counts as working before its run shows. */
+export const TRACKER_TRIGGER_START_GRACE_MS = 2 * 60_000;
+/** A window's right to poll lasts this long unless it renews it. */
+export const TRACKER_TRIGGER_LEASE_MS = 3 * 60_000;
+
+/** What one poll asks of a connection: each place the user pinned, or what is assigned to them when nothing is pinned. */
+export function trackerTriggerQueries(connectionId: string, pinned: readonly { readonly id: string; readonly workspaceId?: string }[], filter: ITrackerTriggerFilter): IVoltTrackerIssueQuery[] {
+	const shared: IVoltTrackerIssueQuery = {
+		connectionId,
+		states: ['open'],
+		sort: 'created',
+		limit: TRACKER_TRIGGER_POLL_LIMIT,
+		...(filter.labels.length ? { labels: filter.labels } : {}),
+	};
+	if (!pinned.length) {
+		return [{ ...shared, assignee: 'me' }];
+	}
+	return pinned.map(container => ({
+		...shared,
+		containerId: container.id,
+		...(container.workspaceId ? { workspaceId: container.workspaceId } : {}),
+		...(filter.assignee === 'me' ? { assignee: 'me' as const } : filter.assignee === 'unassigned' ? { assignee: 'none' as const } : {}),
+	}));
+}
+
+/**
+ * What a query watches, by name: the place and the filter. A scope read for the first time (the
+ * trigger was turned on, its filter changed, a place was pinned) has only issues that already matched.
+ */
+export function trackerTriggerScope(query: IVoltTrackerIssueQuery, filter: ITrackerTriggerFilter): string {
+	const list = (items: readonly string[]) => items.map(item => item.toLowerCase()).sort();
+	return JSON.stringify([query.connectionId, query.containerId ?? '', filter.assignee, list(filter.labels), list(filter.priorities), list(filter.types), filter.text.toLowerCase()]);
+}
+
+/** The issues one scope answered that match the filter. */
+export interface ITrackerTriggerAnswer<T extends { readonly key: string }> {
+	readonly scope: string;
+	readonly matches: readonly T[];
+}
+
+/**
+ * A poll's answers together: every match once, and the keys that matched already when their scope
+ * was first read. An issue that a scope known before also has is news there, so it is not one of those.
+ */
+export function mergeTrackerTriggerAnswers<T extends { readonly key: string }>(answers: readonly ITrackerTriggerAnswer<T>[], knownScopes: readonly string[]): { readonly matches: readonly T[]; readonly existing: readonly string[] } {
+	const matches = new Map<string, T>();
+	const news = new Set<string>();
+	for (const answer of answers) {
+		for (const issue of answer.matches) {
+			matches.set(issue.key, issue);
+			if (knownScopes.includes(answer.scope)) {
+				news.add(issue.key);
+			}
+		}
+	}
+	return { matches: [...matches.values()], existing: [...matches.keys()].filter(key => !news.has(key)) };
+}
+
+/** The keys no agent is started on: those handled and, unless the trigger starts existing issues, those that matched from the start. */
+export function trackerTriggerSkips(handled: readonly string[], existing: readonly string[], startExisting: boolean): Set<string> {
+	return new Set(startExisting ? handled : [...handled, ...existing]);
+}
+
+/** Adds keys to a remembered list, newest last. Past `max` the oldest are forgotten. */
+export function addTrackerTriggerKeys(known: readonly string[], keys: readonly string[], max = TRACKER_TRIGGER_HANDLED_MAX): string[] {
+	const added = new Set(keys);
+	return [...known.filter(key => !added.has(key)), ...added].slice(-max);
+}
+
+export interface ITrackerTriggerSelection<T> {
+	/** Start these now, in this order. */
+	readonly start: readonly T[];
+	/** Matches that wait for an agent to finish. */
+	readonly waiting: number;
+}
+
+/** Which matches to start now: the most urgent first, then the oldest, as many as may still run. */
+export function selectTrackerTriggerStarts<T extends Pick<IVoltTrackerIssue, 'key' | 'priority' | 'createdAt'>>(input: {
+	readonly matches: readonly T[];
+	/** See {@link trackerTriggerSkips}. */
+	readonly handled: ReadonlySet<string>;
+	/** Keys of issues that already have a chat. */
+	readonly withChat: ReadonlySet<string>;
+	/** Agents the trigger started that are still working. */
+	readonly running: number;
+	readonly maxRunning: number;
+}): ITrackerTriggerSelection<T> {
+	const compare = (a: number | undefined, b: number | undefined) => a === b ? 0 : a === undefined ? 1 : b === undefined ? -1 : a - b;
+	const due = input.matches
+		.filter(issue => !input.handled.has(issue.key) && !input.withChat.has(issue.key))
+		.sort((a, b) => compare(a.priority?.rank, b.priority?.rank) || compare(a.createdAt, b.createdAt));
+	const start = due.slice(0, Math.max(0, input.maxRunning - input.running));
+	return { start, waiting: due.length - start.length };
+}
+
+/** Whether a chat the trigger started still counts against its limit. One just started has no run to show yet. */
+export function isTrackerTriggerChatWorking(startedAt: number, status: string | undefined, now: number): boolean {
+	return status === 'running' || ((status === undefined || status === 'idle') && now - startedAt < TRACKER_TRIGGER_START_GRACE_MS);
+}
+
+/** The window that polls, and until when. */
+export interface ITrackerTriggerLease {
+	readonly owner: string;
+	readonly until: number;
+}
+
+/** Whether `owner` may take the lease: nobody has it, it ran out, or it is theirs. One that ends too far ahead is from a clock that was wrong. */
+export function isTrackerTriggerLeaseFree(lease: ITrackerTriggerLease | undefined, owner: string, now: number): boolean {
+	return !lease || lease.owner === owner || lease.until <= now || lease.until > now + 2 * TRACKER_TRIGGER_LEASE_MS;
+}
+
+//#endregion
 
 /**
  * The setting's schema: one entry per tracker, each field with its meaning, bounds and default, so

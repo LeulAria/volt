@@ -21,7 +21,7 @@ import { IVoltTrackerIssueChange, IVoltTrackerIssueDetail, IVoltTrackerIssueDraf
 import { IWorkbenchContribution } from '../../../../common/contributions.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IVoltHostToolCall, IVoltHostToolInfo, IVoltHostToolResult, IVoltHostToolService } from '../../../../services/voltRuntime/common/hostTools.js';
-import { IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
+import { IVoltProjectRecord, IVoltSessionContextService } from '../../../../services/voltRuntime/common/sessionContext.js';
 import { AGENT_BRANCH_PREFIX_SETTING, readBranchPrefix } from '../../common/agentGitSettings.js';
 import { visibleLinks } from '../../common/agentPullRequests.js';
 import { automationFor, DEFAULT_TICKET_BRANCH_TEMPLATE, ticketBranchFromTemplate, ticketIdsIn, TrackerAutomationEvent } from '../../common/agentTrackerRules.js';
@@ -685,9 +685,10 @@ export async function startAgentOnTicket(accessor: ServicesAccessor, ref: IVoltT
  * The Volt project a ticket is worked in: the one whose repository is the ticket's; for trackers
  * that are not a repository, the one remembered for its team, project or board, else the only
  * project, else the user picks (and that is remembered). Undefined when there is none or the user
- * cancels.
+ * cancels. Without a `title` for the picker the user is never asked or told: a ticket whose project
+ * is not known answers undefined, and the tracker is not read for it.
  */
-async function ticketProject(accessor: ServicesAccessor, ref: IVoltTicketRef, title: (label: string) => string) {
+export async function ticketProject(accessor: ServicesAccessor, ref: IVoltTicketRef, title: ((label: string) => string) | undefined): Promise<IVoltProjectRecord | undefined> {
 	const trackers = accessor.get(IAgentTrackerService);
 	const sessionContext = accessor.get(IVoltSessionContextService);
 	const pullRequests = accessor.get(IAgentPullRequestService);
@@ -697,15 +698,18 @@ async function ticketProject(accessor: ServicesAccessor, ref: IVoltTicketRef, ti
 
 	const projects = sessionContext.projects.filter(project => !project.scratch && project.root.scheme === Schemas.file);
 	if (!projects.length) {
-		notifications.info(localize('voltTracker.noProject', "Add a project to Volt first: work on a ticket happens in a project's folder."));
+		if (title) {
+			notifications.info(localize('voltTracker.noProject', "Add a project to Volt first: work on a ticket happens in a project's folder."));
+		}
 		return undefined;
 	}
+	const readKnown = () => title ? trackers.issue(ref).value : trackers.knownIssue(ref);
 	let project = undefined as typeof projects[number] | undefined;
 	// The cheap answers first (one project, or the one remembered for this place); git only when needed.
 	if (projects.length === 1) {
 		project = projects[0];
 	}
-	const known = trackers.issue(ref).value;
+	const known = readKnown();
 	const knownConnection = trackers.connectionFor(ref);
 	const knownPlace = knownConnection && known?.container ? `${knownConnection.id}|${known.container.id}` : undefined;
 	if (!project && knownPlace) {
@@ -723,7 +727,7 @@ async function ticketProject(accessor: ServicesAccessor, ref: IVoltTicketRef, ti
 			return !!repo && repo.host === ref.host && same(`${repo.owner}/${repo.name}`, ref.scope!);
 		});
 	}
-	const issue = trackers.issue(ref).value;
+	const issue = readKnown();
 	const connection = trackers.connectionFor(ref);
 	const place = connection && issue?.container ? `${connection.id}|${issue.container.id}` : undefined;
 	let remembered: Record<string, string> = {};
@@ -738,7 +742,7 @@ async function ticketProject(accessor: ServicesAccessor, ref: IVoltTicketRef, ti
 	if (!project && projects.length === 1) {
 		project = projects[0];
 	}
-	if (!project) {
+	if (!project && title) {
 		interface IProjectPick extends IQuickPickItem { readonly index: number }
 		const active = sessionContext.activeProject;
 		const picks = projects.map((candidate, index): IProjectPick => ({ index, label: candidate.displayName, description: candidate.root.fsPath }))

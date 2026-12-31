@@ -9,11 +9,12 @@ import { Action2, registerAction2 } from '../../../../../platform/actions/common
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
-import { VOLT_TICKET_PROVIDERS, voltTicketErrorMessage, VoltTicketProvider } from '../../../../../platform/voltTickets/common/voltTickets.js';
+import { VOLT_TICKET_PROVIDER_LABELS, VOLT_TICKET_PROVIDERS, voltTicketErrorMessage, VoltTicketProvider } from '../../../../../platform/voltTickets/common/voltTickets.js';
 import { IVoltTrackerConnection } from '../../../../../platform/voltTickets/common/voltTrackers.js';
 import { OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../voltSettings/browser/voltSettingsEditorInput.js';
 import { connectTracker, disconnectTracker, pickTrackerConnection, pickTrackerContainers } from './agentTrackerConnect.js';
 import { IAgentTrackerService, OPEN_TRACKER_INTEGRATIONS_COMMAND_ID, PICK_TRACKER_CONTAINERS_COMMAND_ID } from './agentTrackers.js';
+import { IAgentTrackerTriggerService, POLL_TRACKER_TRIGGERS_COMMAND_ID } from './agentTrackerTriggers.js';
 
 export const CONNECT_TRACKER_COMMAND_ID = 'volt.tickets.connect';
 export const DISCONNECT_TRACKER_COMMAND_ID = 'volt.tickets.disconnect';
@@ -92,5 +93,32 @@ registerAction2(class extends Action2 {
 		if (failed?.status === 'rejected') {
 			notifications.warn(localize('voltTrackers.refreshFailed', "Some issues were not refreshed: {0}", voltTicketErrorMessage(failed.reason)));
 		}
+	}
+});
+
+registerAction2(class extends Action2 {
+	constructor() {
+		super({ id: POLL_TRACKER_TRIGGERS_COMMAND_ID, title: localize2('voltTrackers.pollTriggersCommand', "Poll Tracker Triggers Now"), category: VOLT_CATEGORY, f1: true, icon: Codicon.refresh });
+	}
+	override async run(accessor: ServicesAccessor): Promise<void> {
+		const service = accessor.get(IAgentTrackerTriggerService);
+		const notifications = accessor.get(INotificationService);
+		const on = VOLT_TICKET_PROVIDERS.filter(provider => service.triggers[provider].enabled);
+		if (!on.length) {
+			notifications.info(localize('voltTrackers.pollNone', "No tracker trigger is on."));
+			return;
+		}
+		const asked = Date.now();
+		await service.pollNow();
+		notifications.info(on.map(provider => {
+			const status = service.status(provider);
+			const label = VOLT_TICKET_PROVIDER_LABELS[provider];
+			if (status.polledAt === undefined || status.polledAt < asked) {
+				return localize('voltTrackers.pollSkipped', "{0}: not polled. {1}", label, status.problem ?? localize('voltTrackers.pollNotConnected', "Check that it is connected."));
+			}
+			const started = service.recent.filter(run => run.provider === provider && run.at >= asked && !!run.chatId).length;
+			const counts = localize('voltTrackers.pollCounts', "{0}: {1} matched, {2} started.", label, status.matched, started);
+			return status.problem ? `${counts} ${status.problem}` : counts;
+		}).join(' '));
 	}
 });
