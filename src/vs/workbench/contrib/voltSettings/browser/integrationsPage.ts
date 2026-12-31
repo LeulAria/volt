@@ -71,7 +71,7 @@ export class IntegrationsPage {
 		const kit = this.kit;
 		kit.pageHead(
 			localize('voltIntegrations.title', "Integrations"),
-			localize('voltIntegrations.lead', "Connect the issue trackers your team uses. Volt lists their issues under Issues, starts agents on them, and keeps each ticket in step with the work."),
+			localize('voltIntegrations.lead', "Connect the trackers your team uses. Volt lists their issues in Fleet's Tracker tab, starts agents on them, and keeps each ticket in step with the work."),
 		);
 
 		kit.sectionLabel(localize('voltIntegrations.trackers', "Issue Trackers"));

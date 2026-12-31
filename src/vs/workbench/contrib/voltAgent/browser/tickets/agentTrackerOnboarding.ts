@@ -58,14 +58,14 @@ class TrackerRenderer implements IListRenderer<VoltTicketProvider, ITrackerRowTe
 }
 
 /**
- * The issue explorer with nothing connected: the five trackers, each one keystroke or click from
- * its sign-in. No screen sits between this and connecting.
+ * The issue explorer with nothing connected: every tracker, each one keystroke or click from
+ * its connect dialog.
  */
 export function renderTrackerOnboarding(parent: HTMLElement, store: DisposableStore, instantiationService: IInstantiationService): void {
 	const root = append(parent, $('.volt-tracker-onboarding'));
 	store.add(toDisposable(() => root.remove()));
 	const block = append(root, $('.volt-tracker-onboarding-block'));
-	append(block, $('.volt-tracker-onboarding-title')).textContent = localize('voltTrackers.onboarding.title', "Connect an issue tracker");
+	append(block, $('.volt-tracker-onboarding-title')).textContent = localize('voltTrackers.onboarding.trackerTitle', "Connect a tracker");
 	append(block, $('.volt-tracker-onboarding-lead')).textContent = localize('voltTrackers.onboarding.lead', "Browse your issues here and start agents on them.");
 
 	const host = append(block, $('.volt-tracker-onboarding-list'));
@@ -77,7 +77,7 @@ export function renderTrackerOnboarding(parent: HTMLElement, store: DisposableSt
 		horizontalScrolling: false,
 		alwaysConsumeMouseWheel: false,
 		accessibilityProvider: {
-			getWidgetAriaLabel: () => localize('voltTrackers.onboarding.aria', "Issue trackers to connect"),
+			getWidgetAriaLabel: () => localize('voltTrackers.onboarding.trackersAria', "Trackers to connect"),
 			getAriaLabel: (provider: VoltTicketProvider) => localize('voltTrackers.onboarding.rowAria', "Connect {0}: {1}", VOLT_TICKET_PROVIDER_LABELS[provider], trackerSignInHint(provider)),
 		},
 	}));

@@ -458,7 +458,7 @@ export class AgentFleetPage extends EditorPane {
 			this.tabButtons.set(id, { chip, count });
 		};
 		if (ticketsAvailable) {
-			tab('tickets', localize('voltFleet.tab.issues', "Issues"), createHomeStatusIcon());
+			tab('tickets', localize('voltFleet.tab.tracker', "Tracker"), createHomeStatusIcon());
 		}
 		tab('agents', localize('voltFleet.tab.agents', "Agents"), createHomeChatsIcon());
 		if (machinesAvailable) {

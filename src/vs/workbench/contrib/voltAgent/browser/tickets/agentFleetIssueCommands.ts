@@ -14,7 +14,7 @@ import { RawContextKey } from '../../../../../platform/contextkey/common/context
 
 export type FleetIssueCommand = 'status' | 'priority' | 'assignee' | 'assignToMe' | 'labels' | 'open' | 'next' | 'previous' | 'details' | 'filter' | 'create' | 'primary';
 
-export const FleetIssuesVisibleContext = new RawContextKey<boolean>('voltFleetIssuesVisible', false, localize('voltFleetIssues.visibleContext', "Whether Fleet's Issues tab is showing."));
+export const FleetIssuesVisibleContext = new RawContextKey<boolean>('voltFleetIssuesVisible', false, localize('voltFleetIssues.visibleContext', "Whether Fleet's Tracker tab is showing."));
 
 export interface IFleetIssueCommandTarget {
 	runCommand(command: FleetIssueCommand): void;

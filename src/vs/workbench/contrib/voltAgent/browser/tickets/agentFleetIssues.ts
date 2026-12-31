@@ -2178,7 +2178,7 @@ export class AgentFleetIssues extends Disposable {
 			neighbors: key => { const at = this.order.indexOf(key); return at < 0 ? [] : [this.order[at - 1], this.order[at + 1]].filter((item): item is string => !!item); },
 			step: delta => this.stepPage(delta),
 			back: () => this.back(),
-			backLabel: localize('voltFleetIssues.issues', "Issues"),
+			backLabel: localize('voltFleetIssues.tracker', "Tracker"),
 			showPlace: issue => {
 				const place = issuePlace(issue);
 				this.back();

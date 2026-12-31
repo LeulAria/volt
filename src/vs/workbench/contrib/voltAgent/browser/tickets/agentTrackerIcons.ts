@@ -118,7 +118,8 @@ export function trackerLogo(provider: VoltTicketProvider, size = 32): HTMLElemen
 		host.classList.add('brand');
 		host.style.backgroundColor = tile;
 	}
-	const glyph = Math.round(size * 0.56);
+	// A path made for the tile brings its own margin; a logo that fills its grid gets one here.
+	const glyph = Math.round(size * (mark.onTile ? 0.86 : 0.56));
 	const path = $.SVG('path', { 'd': mark.onTile ?? mark.d, 'fill': 'currentColor', 'fill-rule': 'evenodd' });
 	host.appendChild($.SVG('svg', { 'viewBox': mark.viewBox, 'width': String(glyph), 'height': String(glyph), 'focusable': 'false' }, path));
 	return host;

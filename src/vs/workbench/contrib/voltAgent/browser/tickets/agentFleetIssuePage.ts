@@ -45,7 +45,7 @@ export interface IFleetIssuePageHost {
 	neighbors(key: string): readonly string[];
 	step(delta: number): void;
 	back(): void;
-	/** The way back, in words ("Issues"). */
+	/** The way back, in words ("Tracker"). */
 	readonly backLabel: string;
 	/** The list narrowed to the issue's team, project, repository or board (the breadcrumb's place). */
 	showPlace?(issue: IFleetIssue): void;
