@@ -22,7 +22,5 @@ registerMainProcessRemoteService(IVoltLocalVoiceService, VOLT_LOCAL_VOICE_CHANNE
 
 // The device preview, its settings and the agents' device_* tools: shared with the workbench in a browser.
 import '../browser/devices/agentDevices.contribution.js';
-// The "Unsigned helpers" status bar notice of a build from sources: shared too.
-import '../browser/devices/voltUnsignedHelpersBadge.js';
 
 export { OPEN_DEVICE_PREVIEW_COMMAND_ID } from '../browser/workspace/agentSurfaceMenu.js';
