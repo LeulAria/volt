@@ -25,6 +25,11 @@
 	"exclude": [
 		"../../src/**/test/**",
 		"../../src/**/fixtures/**",
-		"../../src/typings/editContext.d.ts"
+		"../../src/typings/editContext.d.ts",
+		// Contracts of Volt features (types only) that name HTMLElement; still checked if worker code imports one.
+		"../../src/vs/workbench/contrib/voltAutomations/common/voltAutomations.ts",
+		"../../src/vs/workbench/contrib/voltClaudeAccounts/common/voltClaudeAccounts.ts",
+		"../../src/vs/workbench/contrib/voltRemoteDevices/common/voltRemoteDevices.ts",
+		"../../src/vs/workbench/contrib/voltSkills/common/voltSkills.ts"
 	]
 }
