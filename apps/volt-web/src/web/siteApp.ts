@@ -18,6 +18,8 @@ import { controlPlaneProof, sign } from '../shared/identity.mjs';
 import { api, ApiError, type IAccountDevice, type IUser } from './api';
 import { ago, h, replace } from './dom';
 import { API_BASE, APP_PATH } from './env';
+import { type IInstallMemory, INSTALL_QUIET_MS, type InstallOutcome, readInstallMemory, shouldOfferInstall, trackInstall } from './install';
+import { type IInstallDialog, installDialog } from './installDialog';
 import { RemoteSession, signaling, stopSignaling } from './session';
 import { clearSessionData, deviceIdentity, forgetComputer, type IDeviceIdentity, type IKnownComputer, knownComputers, resetIdentity, saveComputer, setStorageScope } from './storage';
 import { forgetKept, mark, mountWorkbench, type IWorkbenchView } from './workbench';
@@ -29,6 +31,10 @@ const LAST_KEY = 'volt-web.last-computer';
 const ACCOUNT_KEY = 'volt-web.account';
 /** The device key the site already has on the account: it is not registered again before every launch. */
 const REGISTERED_KEY = 'volt-web.registered';
+/** What this browser answered to "Install Volt" (install.ts `IInstallMemory`): the browser's, not the account's. */
+const INSTALL_KEY = 'volt-web.install';
+/** The offer found the screen taken (a keyboard, a menu, a notice): it looks again after this long. */
+const INSTALL_RETRY_MS = 5_000;
 const PAIR_HASH = '#pair';
 
 //#region What this browser remembers and may use
@@ -284,19 +290,21 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		}
 	});
 
-	// Where the browser offers to install a site as an app, it says so once: kept for the account menu.
-	let installPrompt: { prompt(): Promise<unknown> } | undefined;
-	addEventListener('beforeinstallprompt', event => {
-		event.preventDefault();
-		installPrompt = event as unknown as { prompt(): Promise<unknown> };
-	});
-	addEventListener('appinstalled', () => { installPrompt = undefined; });
+	// Whether this page is installed as an app, or can be: followed from the start, because a browser
+	// that offers to install a site says so once, early. Settings in the workbench, the account menu
+	// and the page's own offer (the Install region) all read it.
+	const install = trackInstall(window);
+	let installOffer: IInstallDialog | undefined;
+	let offerTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The page offers the install by itself once a visit, whatever the answer was. */
+	let offered = false;
 
 	//#region Card
 
 	const setCard = (...children: (Node | null)[]) => {
 		replace(ui.card, ...children);
 		ui.root.classList.remove('live', 'quiet');
+		hideInstallOffer();
 		ui.boot.hidden = true;
 		ui.card.classList.remove('enter', 'busy');
 		void ui.card.offsetWidth;
@@ -326,16 +334,17 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		const list: (IHostAction | undefined | false)[] = [
 			session && { id: 'switch', label: 'Switch computer', icon: 'device-desktop', run: () => { history.replaceState(null, '', APP_PATH); void home(true); } },
 			{ id: 'devices', label: 'Manage devices', icon: 'device-mobile', run: () => location.assign('/account') },
-			!standalone() && installPrompt ? { id: 'install', label: 'Install Volt', icon: 'desktop-download', run: () => { void installPrompt?.prompt().catch(() => undefined); installPrompt = undefined; } }
-				// Safari has no install prompt to open: say where its own is.
-				: !standalone() && /iP(?:hone|ad|od)/.test(navigator.userAgent) && { id: 'install', label: 'Install Volt', icon: 'desktop-download', run: () => notify('In Safari, tap Share, then Add to Home Screen.') },
+			install.state === 'promptable' ? { id: 'install', label: 'Install Volt', icon: 'desktop-download', run: () => void promptInstall().then(outcome => { if (outcome === 'unavailable') { notify('This browser did not open its install prompt. Look for Install in its menu.'); } }) }
+				// An iPhone has no install prompt to open: the steps to its own.
+				: install.state === 'manual-ios' && { id: 'install', label: 'Install Volt', icon: 'desktop-download', run: () => installOffer?.show() },
 			typeof storage?.persist === 'function' && !standalone() && { id: 'keep', label: 'Keep Volt\'s files in this browser', icon: 'save', run: () => void keepStorage() },
 			{ id: 'clear', label: 'Clear kept files', icon: 'clear-all', run: () => void clearKept() },
 			{ id: 'signout', label: 'Sign out', icon: 'sign-out', danger: true, run: () => void signOut() },
 		];
 		return list.filter((action): action is IHostAction => !!action);
 	};
-	const host = installHost(ui.root, () => user && { name: user.name, email: user.email, image: user.image ?? undefined, computer: session?.computer.name }, accountActions);
+	const host = installHost(ui.root, () => user && { name: user.name, email: user.email, image: user.image ?? undefined, computer: session?.computer.name }, accountActions,
+		{ get state() { return install.state; }, prompt: promptInstall, onChange: listener => install.onChange(listener) });
 	let menu: HTMLElement | undefined;
 	const closeMenu = () => { menu?.remove(); menu = undefined; };
 	/** The account menu, beside a button at `anchor` (page coordinates): the frame's avatar or the workbench's. */
@@ -484,6 +493,90 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			});
 		}, () => undefined);
 	}
+
+	//#endregion
+
+	//#region Install
+
+	const installMemory = (): IInstallMemory => {
+		try {
+			return readInstallMemory(localStorage.getItem(INSTALL_KEY));
+		} catch {
+			return {};
+		}
+	};
+	const rememberInstall = (patch: IInstallMemory) => {
+		try {
+			localStorage.setItem(INSTALL_KEY, JSON.stringify({ ...installMemory(), ...patch }));
+		} catch {
+			// no storage here (a private window may refuse it): the offer is made once a visit
+		}
+	};
+	/** Opens the browser's install prompt, from a tap here or in the workbench's Settings, and keeps what was answered. */
+	async function promptInstall(): Promise<InstallOutcome> {
+		const outcome = await install.prompt();
+		if (outcome === 'dismissed') {
+			rememberInstall({ dismissedAt: Date.now() });
+		}
+		return outcome;
+	}
+
+	const mayOffer = () => !offered && ui.root.classList.contains('live') && shouldOfferInstall(install.state, installMemory(), Date.now());
+	/** Someone is typing on a touch screen: the workbench's field has the keyboard up. */
+	const typing = () => {
+		if (!matchMedia('(pointer: coarse)').matches) {
+			return false;
+		}
+		const active = ui.stage.querySelector('iframe')?.contentDocument?.activeElement as HTMLElement | null | undefined;
+		return !!active && (active.isContentEditable || /^(?:INPUT|TEXTAREA)$/.test(active.tagName));
+	};
+	/**
+	 * "Install Volt", over a workbench that is up and has been for a moment: never over the connect
+	 * card, and not within two weeks of "Not now" (install.ts `shouldOfferInstall`).
+	 */
+	function offerInstall(delay = INSTALL_QUIET_MS): void {
+		clearTimeout(offerTimer);
+		offerTimer = undefined;
+		if (!mayOffer()) {
+			return;
+		}
+		offerTimer = setTimeout(() => {
+			offerTimer = undefined;
+			if (!mayOffer()) {
+				return;
+			}
+			// One thing over the workbench at a time, and nothing under a keyboard: it waits its turn.
+			if (typing() || menu || !ui.toast.hidden || ui.root.classList.contains('keyboard') || ui.root.querySelector('.link-pill:not([hidden])') || document.visibilityState !== 'visible') {
+				offerInstall(INSTALL_RETRY_MS);
+				return;
+			}
+			offered = true;
+			installOffer?.show();
+		}, delay);
+	}
+	function hideInstallOffer(): void {
+		clearTimeout(offerTimer);
+		offerTimer = undefined;
+		installOffer?.hide();
+	}
+	installOffer = installDialog({
+		parent: ui.root,
+		install,
+		prompt: promptInstall,
+		onLater: () => rememberInstall({ dismissedAt: Date.now() }),
+		phone: () => matchMedia(PHONE).matches,
+	});
+	install.onChange(state => {
+		if (state === 'installed') {
+			// Installed, from here or from the browser's own menu: the offer is not made again.
+			if (installMemory().installedAt === undefined) {
+				rememberInstall({ installedAt: Date.now() });
+			}
+		} else {
+			// The browser may say late that it can install the page: the offer follows, if Volt is up.
+			offerInstall();
+		}
+	});
 
 	//#endregion
 
@@ -639,6 +732,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		host.linkChanged('online');
 		host.accountChanged();
 		ui.root.classList.remove('live');
+		hideInstallOffer();
 	}
 
 	const STEPS = ['Reaching your computer', 'Securing the connection', 'Loading Volt'] as const;
@@ -761,6 +855,8 @@ export async function startSite(root: HTMLElement): Promise<void> {
 					mark('live');
 					// Volt is in use here: where the browser keeps a site's files by its own judgment, ask it to.
 					void keepStorageQuietly();
+					// And, once it has been up for a moment, the page offers to install it.
+					offerInstall();
 				}
 			}, 150);
 		};

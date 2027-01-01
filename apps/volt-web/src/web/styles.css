@@ -427,6 +427,19 @@ html.site-doc body { background: #141414; }
 .site .toast-x:hover { background: var(--s-hover); color: var(--s-strong); }
 .site.live .toast { z-index: 8; }
 
+/* ---- "Install Volt" (installDialog.ts): the connect card and its scrim again, over the workbench ----
+   It borrows their classes, so it is a card in the middle and a sheet on a phone as they are, stands
+   clear of a keyboard and a fold, and adds little to what a first visit downloads. Unlike the card's
+   own scrim it shows over a workbench that is up (`.site.live`). */
+.site .scrim.install-layer { z-index: 10; opacity: 1; pointer-events: auto; background: rgba(0, 0, 0, .5); animation: install-in .2s ease-out both; }
+.site .scrim.install-layer.closing { pointer-events: none; animation: install-out .2s ease-in both; }
+.site .install-card { max-width: 380px; text-align: center; }
+.site .install-card .howto { text-align: left; }
+.site .install-icon { display: block; width: 56px; height: 56px; margin: 6px auto 12px; border-radius: 13px; }
+.site .install-title { font-size: 16px; line-height: 22px; }
+@keyframes install-in { from { opacity: 0; } }
+@keyframes install-out { to { opacity: 0; } }
+
 @media (max-width: 760px) {
 	.site .wb-title-tools { display: none; }
 }
@@ -504,8 +517,7 @@ html.site-doc body { background: #141414; }
 	.site .cc-row .btn { flex: 1; }
 
 	.site .acct-menu { position: fixed; left: 0 !important; right: 0; bottom: 0 !important; z-index: 9; max-width: 640px; margin: 0 auto; padding: 22px 8px calc(8px + var(--s-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .42); animation: sheet-in .36s var(--ease) both; }
-	.site .acct-menu::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(128, 128, 128, .4); }
-	.site .acct-who { padding: 6px 12px 12px; }
+	.site .acct-menu::before, .site .install-card::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(128, 128, 128, .4); }	.site .acct-who { padding: 6px 12px 12px; }
 	.site .acct-who strong { font-size: 16px; line-height: 22px; }
 	.site .acct-kept { max-width: none; padding: 10px 12px; }
 	.site .boot { bottom: calc(64px + var(--s-bottom)); height: 36px; font-size: 13.5px; }
