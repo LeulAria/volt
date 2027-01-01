@@ -12,11 +12,18 @@
 
 import { b64u } from '../shared/bytes.mjs';
 import { controlPlaneProof, sign } from '../shared/identity.mjs';
+import { reconnectDelay } from './reconnect.mjs';
 
 const PING_MS = 20_000;
-const BACKOFF_MIN_MS = 500;
-const BACKOFF_MAX_MS = 20_000;
 const POLL_WAIT_S = 20;
+/** A poll is answered within its wait; one that is not, this long after, waits on a path that is gone. */
+const POLL_GRACE_S = 8;
+/** What could not be sent in this long is not going to be. */
+const SEND_TIMEOUT_MS = 8_000;
+/** A signal token is used again for at most this long, whatever the control plane said it lasts. */
+const KEEP_TOKEN_MS = 6 * 60 * 60_000;
+/** Signaling that stayed up this long was working: the waits after it drops start over. */
+const STABLE_AFTER_MS = 5_000;
 /** Candidates that arrive within this long of each other go in one request. */
 const BATCH_MS = 100;
 const MAX_BATCH = 64;
@@ -68,6 +75,12 @@ export class SignalClient {
 		this.http = undefined;
 		/** @type {{ to: string, sid: string, data: object }[]} */
 		this.outbox = [];
+		/** HTTP signaling: the signal token this device proved its key for, used again by the next run. @type {{ token: string, until: number } | undefined} */
+		this.kept = undefined;
+		/** HTTP signaling: the last message this device has seen under that token. */
+		this.cursor = 0;
+		/** When signaling last came up (`performance.now()`), until that is counted by {@link retry}. */
+		this.onlineAt = undefined;
 	}
 
 	start() {
@@ -86,16 +99,43 @@ export class SignalClient {
 		this.socket?.close();
 		this.socket = undefined;
 		this.http?.abort.abort();
+		this.http?.poll?.abort();
 		this.http = undefined;
 		this.outbox = [];
+		this.kept = undefined;
+		this.cursor = 0;
 		this.setState('idle');
 	}
 
-	/** Tries again now (the network came back, the page became visible). */
+	/**
+	 * The network came back or changed, or the page is looked at again: signaling that waits tries
+	 * now, and signaling that looks up asks again (its poll may wait on a path that is gone).
+	 */
 	nudge() {
-		if (!this.stopped && this.state === 'waiting') {
+		if (this.stopped) {
+			return;
+		}
+		if (this.state === 'waiting') {
 			clearTimeout(this.retryTimer);
+			// From the short end of the waits, not from none: wake-ups in a row are not attempts in a row.
+			this.attempt = Math.min(this.attempt, 1);
 			this.open();
+		} else {
+			this.repoll();
+		}
+	}
+
+	/**
+	 * HTTP signaling: drops the poll in progress and polls again at once, with the same token. What
+	 * the dropped poll would have brought comes with the next one (nothing is acknowledged before it
+	 * was read), so this is safe to ask whenever an answer is expected and must not sit behind a
+	 * poll begun on another network.
+	 */
+	repoll() {
+		const run = this.http;
+		if (run?.poll && this.state === 'online' && !this.stopped) {
+			run.again = true;
+			run.poll.abort();
 		}
 	}
 
@@ -180,51 +220,89 @@ export class SignalClient {
 		return data;
 	}
 
-	/** Proves the key for a signal token, then long-polls until stopped or refused. */
+	/**
+	 * Long-polls until stopped or refused. The signal token is got by proving this device's key,
+	 * and kept: a run after a drop polls with the token it has and is back in one request. The key
+	 * is proved again when the control plane no longer takes the token, which it alone decides.
+	 */
 	async runHttp() {
 		this.http?.abort.abort();
-		const run = this.http = { token: '', abort: new AbortController() };
+		this.http?.poll?.abort();
+		/** `poll`: the request in progress; `again`: it was dropped on purpose, to be asked again at once. */
+		const run = this.http = { token: '', abort: new AbortController(), poll: undefined, again: false };
 		const current = () => this.http === run && !this.stopped;
 		this.setState('connecting');
 		const { identity } = this.options;
+		const up = online => {
+			this.failures = 0;
+			this.onlineAt = performance.now();
+			this.setState('online');
+			this.setOnline(online);
+			this.flush();
+		};
 		let reopened = false;
 		try {
 			for (; ;) {
-				const { nonce } = await this.request('POST', '/api/signal/challenge', { deviceId: identity.id }, {}, run.abort.signal);
-				const sig = b64u(await sign(identity.privateKey, controlPlaneProof('signal', identity.id, String(nonce))));
-				const opened = await this.request('POST', '/api/signal/open', { deviceId: identity.id, nonce, sig }, {}, run.abort.signal);
-				if (!current()) {
-					return;
+				// A kept token is not known to be good until a poll is answered: the first does not wait.
+				let confirmed = false;
+				if (this.kept && this.kept.until > Date.now()) {
+					run.token = this.kept.token;
+				} else {
+					const { nonce } = await this.request('POST', '/api/signal/challenge', { deviceId: identity.id }, {}, run.abort.signal);
+					const sig = b64u(await sign(identity.privateKey, controlPlaneProof('signal', identity.id, String(nonce))));
+					const opened = await this.request('POST', '/api/signal/open', { deviceId: identity.id, nonce, sig }, {}, run.abort.signal);
+					if (!current()) {
+						return;
+					}
+					run.token = String(opened.token);
+					const expiresAt = Number(opened.expiresAt);
+					this.kept = { token: run.token, until: Math.min(Date.now() + KEEP_TOKEN_MS, expiresAt > 0 ? expiresAt - 60_000 : Infinity) };
+					this.cursor = 0;
+					confirmed = true;
+					up(opened.online);
 				}
-				run.token = String(opened.token);
-				this.attempt = 0;
-				this.failures = 0;
-				this.setState('online');
-				this.setOnline(opened.online);
-				this.flush();
-				let cursor = 0;
 				for (; ;) {
+					const wait = confirmed ? POLL_WAIT_S : 0;
+					const poll = run.poll = new AbortController();
+					let late = false;
+					const timer = setTimeout(() => { late = true; poll.abort(); }, (wait + POLL_GRACE_S) * 1000);
 					let answer;
 					try {
-						answer = await this.request('GET', `/api/signal/poll?after=${cursor}&wait=${POLL_WAIT_S}`, undefined, { 'X-Volt-Signal': run.token }, run.abort.signal);
+						answer = await this.request('GET', `/api/signal/poll?after=${this.cursor}&wait=${wait}`, undefined, { 'X-Volt-Signal': run.token }, poll.signal);
 					} catch (err) {
-						if (err instanceof HttpStatusError && err.status === 401 && current()) {
+						if (!current()) {
+							return;
+						}
+						if (err instanceof HttpStatusError && err.status === 401) {
 							// The signal token is gone: open again (the account's session decides). A fresh
 							// token refused at once is a fault of the control plane: wait and try again.
+							this.kept = undefined;
 							if (reopened) {
 								throw new Error('The control plane refused a fresh signal token.');
 							}
 							reopened = true;
 							break;
 						}
+						if (run.again && !late) {
+							run.again = false;
+							continue;
+						}
 						throw err;
+					} finally {
+						clearTimeout(timer);
 					}
 					if (!current()) {
 						return;
 					}
+					run.again = false;
 					reopened = false;
-					cursor = Number(answer.cursor) || cursor;
-					this.setOnline(answer.online);
+					this.cursor = Number(answer.cursor) || this.cursor;
+					if (confirmed) {
+						this.setOnline(answer.online);
+					} else {
+						confirmed = true;
+						up(answer.online);
+					}
 					for (const message of Array.isArray(answer.messages) ? answer.messages : []) {
 						void this.onMessage(undefined, message);
 					}
@@ -257,7 +335,10 @@ export class SignalClient {
 			return;
 		}
 		const batch = this.outbox.splice(0, MAX_BATCH);
-		void this.request('POST', '/api/signal/send', { messages: batch }, { 'X-Volt-Signal': run.token }, run.abort.signal).then(answer => {
+		const abort = new AbortController();
+		const timer = setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
+		void this.request('POST', '/api/signal/send', { messages: batch }, { 'X-Volt-Signal': run.token }, abort.signal).then(answer => {
+			clearTimeout(timer);
 			const results = Array.isArray(answer?.results) ? answer.results : [];
 			batch.forEach((message, i) => {
 				if (results[i] && !results[i].ok) {
@@ -265,9 +346,21 @@ export class SignalClient {
 				}
 			});
 		}, err => {
+			clearTimeout(timer);
+			if (this.stopped) {
+				return;
+			}
 			if (err instanceof HttpStatusError && err.status === 401 && this.http === run) {
-				// The token went while these were on the way: they go with the next one.
+				// The token went while these were on the way: they go with the next one, which the
+				// poll is sent for now (a long poll already waiting would not notice for a while).
 				this.outbox.unshift(...batch);
+				this.repoll();
+				return;
+			}
+			// Not sent, and not going to be: whoever waits for an answer to these is told now, and
+			// does not find out when its own patience runs out.
+			for (const message of batch) {
+				this.handlers.get(message.sid)?.({ type: 'undelivered' }, message.to);
 			}
 		});
 		if (this.outbox.length) {
@@ -368,10 +461,17 @@ export class SignalClient {
 		}, PING_MS);
 	}
 
+	/** Tries again: at once after signaling that worked, then with the growing waits of `reconnectDelay`. */
 	retry() {
-		const ceiling = Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** Math.min(this.attempt++, 10));
+		// Signaling that came up and fell right away goes on down the waits: a control plane that
+		// keeps dropping this device is not asked in a loop.
+		if (this.onlineAt !== undefined && performance.now() - this.onlineAt >= STABLE_AFTER_MS) {
+			this.attempt = 0;
+		}
+		this.onlineAt = undefined;
 		this.setState('waiting');
-		this.retryTimer = setTimeout(() => this.open(), Math.round(ceiling / 2 + Math.random() * ceiling / 2));
+		clearTimeout(this.retryTimer);
+		this.retryTimer = setTimeout(() => this.open(), reconnectDelay(this.attempt++));
 	}
 
 	async onMessage(socket, message) {
@@ -383,8 +483,8 @@ export class SignalClient {
 				return;
 			}
 			case 'welcome':
-				this.attempt = 0;
 				this.failures = 0;
+				this.onlineAt = performance.now();
 				this.online = new Set(Array.isArray(message.online) ? message.online : []);
 				this.setState('online');
 				for (const id of this.online) {

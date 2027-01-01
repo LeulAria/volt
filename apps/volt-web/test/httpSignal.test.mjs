@@ -251,8 +251,12 @@ describe('the bridge and a browser over HTTP signaling, under a base path', () =
 	});
 
 	test('a dropped connection comes back through HTTP signaling', async () => {
+		// The link reconnects at once: what it went through is kept, so the drop is seen however soon it is over.
+		const states = [];
+		const off = link.onState(state => states.push(state));
 		[...world.bridge.sessions.values()][0].close('test', 'dropped for the test');
-		await waitFor(() => link.state !== 'ready', 'the link to notice the drop');
+		await waitFor(() => states.includes('waiting'), 'the link to notice the drop');
+		off();
 		await waitFor(() => link.state === 'ready' && link.connects === 2, 'the link to reconnect', 20_000);
 	});
 

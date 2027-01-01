@@ -155,8 +155,12 @@ describe('pairing and the direct connection', () => {
 
 	test('a dropped connection comes back by itself, without pairing again', async () => {
 		const first = [...world.bridge.sessions.values()][0];
+		// The link reconnects at once: what it went through is kept, so the drop is seen however soon it is over.
+		const states = [];
+		const off = link.onState(state => states.push(state));
 		first.close('test', 'dropped for the test');
-		await waitFor(() => link.state !== 'ready', 'the link to notice the drop');
+		await waitFor(() => states.includes('waiting'), 'the link to notice the drop');
+		off();
 		// A socket opened while the link is down waits for it rather than failing.
 		const during = link.socket('/ws');
 		const opened = new Promise((resolve, reject) => { during.onopen = resolve; during.onclose = event => reject(new Error(`closed ${event.code}`)); });

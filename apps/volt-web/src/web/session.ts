@@ -9,6 +9,7 @@
 
 import { type ISavedEnvironment, type IWebSocketLike, VoltClient } from '@volt/client-core';
 import { PeerLink } from '../client/link.mjs';
+import { watchWake } from '../client/reconnect.mjs';
 import { unb64u } from '../shared/bytes.mjs';
 import { SignalClient } from '../client/signal.mjs';
 import { api } from './api';
@@ -59,6 +60,7 @@ function installFetch(): void {
 }
 
 let signalClient: SignalClient | undefined;
+let signalWake: (() => void) | undefined;
 let iceCache: { servers: RTCIceServer[]; until: number } | undefined;
 
 /** How the control plane signals (`/api/config`), remembered so a launch does not ask before it can start. */
@@ -98,9 +100,10 @@ export function signaling(identity: IDeviceIdentity): SignalClient {
 			}
 			// It changed since it was remembered: this page signals the old way until it is loaded again.
 		}, () => undefined);
-		// The network came back, or the tab is looked at again: do not sit out a long wait.
-		addEventListener('online', () => signalClient?.nudge());
-		document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && signalClient?.nudge());
+		// The network came back or changed, the tab is looked at again, the page came out of the
+		// back/forward cache: do not sit out a long wait, or a poll begun before it. Watched once,
+		// for whichever client the page has.
+		signalWake ??= watchWake(() => signalClient?.nudge());
 	}
 	return signalClient;
 }
@@ -188,16 +191,17 @@ export class RemoteSession {
 			}
 			this.changed();
 		});
-		addEventListener('online', this.nudge);
-		document.addEventListener('visibilitychange', this.nudge);
+		// Registered after signaling's own watcher (`signaling` above), so signaling asks again first
+		// and the link's new offer is answered through a poll that is alive.
+		this.offWake = watchWake(reason => {
+			this.link.nudge(reason);
+			if (document.visibilityState === 'visible') {
+				this.client?.resume();
+			}
+		});
 	}
 
-	private readonly nudge = () => {
-		if (document.visibilityState === 'visible') {
-			this.link.nudge();
-			this.client?.resume();
-		}
-	};
+	private readonly offWake: () => void;
 
 	start(): void {
 		this.link.start();
@@ -303,8 +307,7 @@ export class RemoteSession {
 
 	dispose(): void {
 		this.disposed = true;
-		removeEventListener('online', this.nudge);
-		document.removeEventListener('visibilitychange', this.nudge);
+		this.offWake();
 		this.client?.dispose();
 		this.client = undefined;
 		this.link.close();

@@ -106,6 +106,9 @@ the WebSocket ones.
    `{ messages: [frame…], cursor, online: [deviceId…] }`. Waits up to `wait` seconds (checks every ~400 ms)
    until there is a message with `id > after` for this device. Deletes this device's messages with
    `id <= after` (acknowledged). Updates `signal_seen_at`. `cursor` = highest id returned (or `after`).
+   A message queued by the same server instance wakes the device's waiting poll at once (an in-memory list
+   of waiters, by device), so an offer and its answer do not each wait out a look; a poll held by another
+   instance finds it on its next look. The table is still the only place a message lives.
 4. `POST /p2p/api/signal/send { messages: [{ to, sid, data }] }` (1-64 messages, each ≤ 16 KiB as JSON,
    `sid` matches `/^[A-Za-z0-9_-]{8,40}$/`) with `X-Volt-Signal` → `{ results: [{ ok: true } | { ok: false, code: "unavailable" }] }`.
    A message goes only to an online, non-revoked device of the same account; otherwise `unavailable` (the
@@ -125,6 +128,21 @@ signal token gone (open again; if `/auth/session` also 401s, the device is signe
 
 To keep connection setup fast, senders batch candidates (collect ~100 ms, or send the offer after ICE
 gathering completes with the candidates in the SDP).
+
+The browser's client (`apps/volt-web/src/client/signal.mjs`) keeps signaling up across drops:
+
+- It keeps its signal token. A run after a drop polls with the token it has (`wait=0` first, to know it is
+  still taken, then long polls) and continues from its cursor: back in one request, without proving the key
+  again. A 401 drops the kept token and opens a new one (steps 1-2), from cursor 0.
+- A poll not answered within `wait + 8 s` is given up. When the network changes, the page is looked at
+  again or comes back from the back/forward cache, and before each reconnect attempt of a link, the poll
+  in progress is dropped and asked again at once with the same token and cursor (it may wait on a path that
+  is gone). Nothing is lost by that: a message is acknowledged only by the cursor of a later poll.
+- A send that fails (network, timeout after 8 s, 429) tells the session's handler `{ type: 'undelivered' }`,
+  which fails that connection attempt at once (`signal_offline`) instead of leaving it to time out. A send
+  refused with 401 is kept and goes out with the next token, which the poll is sent for immediately.
+- Retries wait 0 ms, ~250 ms, 1 s, 2 s, 4 s, 8 s, then 15 s (±20 %), starting over only after signaling
+  stayed up for 5 s.
 
 `apps/volt-web/src/server/app.mjs` serves the same four routes at `/api/signal/*` (in memory), so the
 bridge and browser client are tested end to end without the site.
@@ -147,7 +165,44 @@ bridge and browser client are tested end to end without the site.
    replaces `window.WebSocket` for URLs under `/machine/w<6 hex>/` with a WebSocket-like object backed by
    the host page's tunnel socket (same origin: `parent`), carrying the same headers. Other URLs use the
    real WebSocket.
-5. When the link drops, the host reconnects and the iframe stays; if it cannot, it says so over the iframe.
+5. When the link drops, the host reconnects and the iframe stays, with its state (see below); only a link
+   that gave up for good (this browser was removed, is not paired, the computer could not be verified) is
+   said over the iframe.
+
+### When the link drops (`apps/volt-web/src/client/link.mjs`, `reconnect.mjs`)
+
+**Noticing.** The link is dropped when the data channel closes or errors, when the browser reports the
+connection or its ICE transport `failed`/`closed`, or when the computer does not answer a mux ping: the
+heartbeat (every 4 s, 3 s to answer) and a probe (1.5 s to answer) sent the moment the browser reports
+`disconnected`, the network changes (`online`, `navigator.connection` `change`), or the page wakes
+(`visibilitychange` to visible, `resume`, `pageshow` from the back/forward cache). A ping is no proof while
+the page is hidden or its timer ran late (a busy or frozen page): it is asked again once the page runs.
+
+**Reconnecting.** Always a new peer connection and the full handshake (`apps/volt-web/src/shared/handshake.mjs`)
+with the device's stored key: libdatachannel on the computer does not restart ICE on a connection it has ("ICE restart is not
+supported"), so there is no shorter way back and none that proves less. Attempts wait 0 ms, ~250 ms, 1 s,
+2 s, 4 s, 8 s, then 15 s (±20 %); the sequence starts over after a connection that held for 5 s. An attempt
+is given 20 s. The same events that probe a ready link make a waiting one try at once (bursts within 1 s
+count once) and restart an attempt older than 3 s; the computer appearing in `online` does too. A computer
+that answered `rate_limited` is not asked again for 30 s, whatever wakes the page. The old connection's
+`sid` gets a `bye` over signaling, so the computer frees its session at once.
+
+**Requests.** A request that arrives while the link is down waits for the next connection (30 s; 90 s
+before the first connection of a workbench started from kept files; the worker's own questions 180 s) and is
+sent once. A request that was on its way when the link went is asked again on the next connection only if it
+is a `GET` or `HEAD` (twice at most); anything else is answered 502 and never sent a second time, since the
+computer may already have done it. The workbench's sockets close with 1006 and its own client reconnects
+them, through the same wait. `machine/sw.js` holds requests for up to 10 s while no host page answers.
+
+**What the page says.** One thing at a time (`linkStatus`): nothing for the first 300 ms; then a 2 px bar
+along the top of the workbench; from 1 s a small pill with it ("Reconnecting to <computer>…", or what is
+waited for: the network, the site, the computer); from 4 s **Try now** on the pill, unless the browser is
+offline. The workbench stays usable under it. A card covers the workbench only when the link gave up, and
+then there is no pill. Other computers are reached from the account menu (**Switch computer**).
+
+The page also tells the workbench in its frame: `parent.__voltHost.link` is `'online'`, `'reconnecting'` or
+`'offline'`, and `__voltHost.events` fires `link` when it changes, so the workbench can leave the saying to
+the page instead of showing a reconnect notice of its own.
 
 ### What the workers keep (design and evidence: [volt-web-instant.md](volt-web-instant.md))
 

@@ -395,13 +395,23 @@ html.site-doc body { background: #141414; }
 
 /* ---- A reload: the frame and a quiet status, no card (siteApp.ts connect quiet) ---- */
 .site.quiet .scrim { opacity: 0; pointer-events: none; }
-.site .boot-bar { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .2s ease; }
+.site .boot-bar, .link-bar { position: absolute; top: 0; left: 0; right: 0; height: 2px; overflow: hidden; z-index: 3; pointer-events: none; }
+.site .boot-bar { opacity: 0; transition: opacity .2s ease; }
 .site.quiet .boot-bar { opacity: 1; }
-.site .boot-bar::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: linear-gradient(90deg, transparent, #e7e7e7, transparent); animation: boot-bar 1.1s ease-in-out infinite; }
+.site .boot-bar::before, .link-bar::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: linear-gradient(90deg, transparent, #e7e7e7, transparent); animation: boot-bar 1.1s ease-in-out infinite; }
 @keyframes boot-bar { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-.site .boot { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: #1c1c1c; border: 1px solid #2e2e2e; color: var(--s-text); font-size: 12.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
-.site .boot[hidden] { display: none; }
-.site .boot-spin { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #444; border-top-color: #e7e7e7; animation: spin .8s linear infinite; }
+.site .boot, .link-pill { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: #1c1c1c; border: 1px solid #2e2e2e; color: var(--s-text, #ccc); font-size: 12.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+.site .boot[hidden], .link-bar[hidden], .link-pill[hidden], .link-try[hidden] { display: none; }
+.site .boot-spin, .link-spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #444; border-top-color: #e7e7e7; animation: spin .8s linear infinite; }
+
+/* ---- The connection under a workbench in use: one quiet status, never a card over it ----
+   The same bar and the same pill as a reload's (workbench.ts, reconnect.mjs `linkStatus`), inside
+   the workbench's own box, so the Volt Web server's page has them too. The pill sits at the top,
+   clear of the composer, and lets every click through to the workbench but "Try now"'s. */
+.link-pill { top: 10px; bottom: auto; max-width: calc(100% - 24px); white-space: nowrap; pointer-events: none; }
+.site.edge .link-pill { top: calc(10px + env(safe-area-inset-top, 0px)); }
+.link-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.link-try { flex: none; height: 22px; margin: 0 -7px 0 2px; padding: 0 10px; border: 0; border-radius: 999px; background: #2e2e2e; color: #e7e7e7; font: inherit; cursor: pointer; pointer-events: auto; }
 
 /* ---- A button at work: disabled, with a spinner ---- */
 .site .btn.loading { position: relative; color: transparent !important; pointer-events: none; }
@@ -421,7 +431,7 @@ html.site-doc body { background: #141414; }
 	.site .wb-title-tools { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-	.site .sk, .site .boot-bar::before, .site .boot-spin, .site .btn.loading::after { animation: none; }
+	.site .sk, .site .boot-bar::before, .site .boot-spin, .site .btn.loading::after, .link-bar::before, .link-spin { animation: none; }
 }
 
 /* ---- Phones, tablets and fingers ----
@@ -499,6 +509,8 @@ html.site-doc body { background: #141414; }
 	.site .acct-who strong { font-size: 16px; line-height: 22px; }
 	.site .acct-kept { max-width: none; padding: 10px 12px; }
 	.site .boot { bottom: calc(64px + var(--s-bottom)); height: 36px; font-size: 13.5px; }
+	.link-pill { height: 36px; font-size: 13.5px; }
+	.link-try { height: 28px; }
 	.site .toast { left: 12px; right: 12px; max-width: none; bottom: calc(60px + var(--s-bottom)); border-radius: 12px; }
 	.site .toast > span:first-child { flex: 1; }
 }
