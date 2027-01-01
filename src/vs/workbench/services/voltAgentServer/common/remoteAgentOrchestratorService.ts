@@ -9,7 +9,12 @@ import { generateUuid } from '../../../../base/common/uuid.js';
 import { emptyOrchState, IAgentOrchestratorService, IOrchChange, IOrchPrompt, IOrchState, IOrchSubmitResult, IOrchTask, IOrchThread, IOrchTurnHost, IOrchWorkspaceMover, OrchCommandBody, OrchDelivery, OrchEvent } from '../../voltRuntime/common/orchestration/orchestrator.js';
 import { IWorkspaceMoveSpec } from '../../voltRuntime/common/git/workspaceMove.js';
 import { orchIsTurnCurrent, orchTaskForToolCall, orchTasksOf } from '../../voltRuntime/common/orchestration/orchestratorQueries.js';
+import { IVoltOptimisticService } from '../../voltRuntime/common/optimistic/voltOptimistic.js';
 import { IAgentServerClientService } from './agentServerClient.js';
+import { bindOptimisticToAgentServer } from './agentServerOptimistic.js';
+
+/** A prompt's send waits this long for the server (it loads the chat first) before it is sent again. */
+const SUBMIT_TIMEOUT_MS = 60_000;
 
 /**
  * The agent server's orchestrator, as this window sees it: its state is the mirror of the
@@ -30,8 +35,12 @@ export class RemoteAgentOrchestratorService extends Disposable implements IAgent
 	readonly whenReady: Promise<void>;
 	private state: IOrchState | undefined;
 
-	constructor(@IAgentServerClientService private readonly client: IAgentServerClientService) {
+	constructor(
+		@IAgentServerClientService private readonly client: IAgentServerClientService,
+		@IVoltOptimisticService private readonly optimistic: IVoltOptimisticService,
+	) {
 		super();
+		bindOptimisticToAgentServer(optimistic, client);
 		this.whenReady = client.whenReady;
 		this._register(client.onDidChangeCollection(e => {
 			if (e.col !== 'orch.threads' && e.col !== 'orch.tasks' && e.col !== 'orch.meta') {
@@ -88,12 +97,50 @@ export class RemoteAgentOrchestratorService extends Disposable implements IAgent
 		return orchIsTurnCurrent(this.getState(), threadId, turnId);
 	}
 
+	/**
+	 * Commands for one chat reach the server in the order given, one at a time (other chats' beside
+	 * them). Each carries an id the orchestrator keeps a receipt for, so one that was lost with a
+	 * dropped connection, or not answered in time, is sent again and acted on once: the answer to
+	 * the repeat has no events when the first send did arrive.
+	 */
 	dispatch(command: OrchCommandBody & { readonly id?: string }): Promise<readonly OrchEvent[]> {
-		return this.client.call('orchestrator.dispatch', command);
+		const id = command.id ?? generateUuid();
+		const target = command as { readonly threadId?: string; readonly taskId?: string };
+		return this.optimistic.commands.enqueue<readonly OrchEvent[]>({
+			kind: `orchestrator.${command.type}`,
+			key: `orch:${target.threadId ?? target.taskId ?? '*'}`,
+			idempotencyKey: id,
+			payload: command,
+			run: () => this.client.call('orchestrator.dispatch', { ...command, id }),
+		}).result;
 	}
 
+	/**
+	 * A prompt goes out after the chat's commands before it, and is never lost to a connection that
+	 * dropped under it: it waits for the connection and is sent again, the turn id telling the
+	 * server it is the same prompt (`duplicate` then means the first send arrived; what became of
+	 * it is read from the chat).
+	 */
 	submit(threadId: string, prompt: IOrchPrompt, delivery: OrchDelivery, turnId = generateUuid()): Promise<IOrchSubmitResult> {
-		return this.client.call('orchestrator.submit', threadId, prompt, delivery, turnId);
+		const commandId = `submit:${turnId}`;
+		return this.optimistic.commands.enqueue<IOrchSubmitResult>({
+			kind: 'orchestrator.submit',
+			key: `orch:${threadId}`,
+			idempotencyKey: commandId,
+			payload: { threadId, turnId, delivery },
+			timeoutMs: SUBMIT_TIMEOUT_MS,
+			run: async command => {
+				const result = await this.client.call<IOrchSubmitResult>('orchestrator.submit', threadId, prompt, delivery, turnId, commandId);
+				if (result.outcome !== 'duplicate' || command.sends < 2) {
+					return result;
+				}
+				const thread = this.getThread(threadId);
+				if (thread?.active?.id === turnId) {
+					return { outcome: 'started' };
+				}
+				return thread?.queue.some(item => item.id === turnId) ? { outcome: 'queued' } : result;
+			},
+		}).result;
 	}
 
 	move(threadId: string, spec: IWorkspaceMoveSpec, options: { readonly by: 'user' | 'agent'; readonly stop?: boolean }): Promise<IOrchSubmitResult> {

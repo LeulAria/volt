@@ -6,14 +6,19 @@
 import { Limiter, timeout } from '../../../../base/common/async.js';
 import { Emitter } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
+import { equals } from '../../../../base/common/objects.js';
 import { joinPath } from '../../../../base/common/resources.js';
 import { URI } from '../../../../base/common/uri.js';
+import { localize } from '../../../../nls.js';
 import { IEnvironmentService } from '../../../../platform/environment/common/environment.js';
 import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
 import { AgentSessionAttention, AgentSessionStatus, IAgentForkOrigin, IAgentHistoryListOptions, IAgentHistoryService, IAgentImportedChat, IAgentSessionAppendAssistant, IAgentSessionDraft, IAgentSessionHandle, IAgentSessionLifecycle, IAgentSessionMeta, IAgentSessionTranscript, IAgentSessionTruncation, IAgentSessionWorkspace } from '../../voltRuntime/common/history/agentHistory.js';
 import { describeWorkspace, matchesHistoryListOptions, parseAttachmentRef, searchSessions, sortSessions } from '../../voltRuntime/common/history/agentHistoryLog.js';
+import { OptimisticEntityStore } from '../../voltRuntime/common/optimistic/optimisticEntityStore.js';
+import { IVoltOptimisticService } from '../../voltRuntime/common/optimistic/voltOptimistic.js';
 import { IVoltWindowScopeService } from '../../voltWindowScope/common/voltWindowScope.js';
 import { IAgentServerClientService } from './agentServerClient.js';
+import { bindOptimisticToAgentServer } from './agentServerOptimistic.js';
 
 interface IHistoryMetaState {
 	readonly onDisk: readonly string[];
@@ -26,11 +31,29 @@ interface IHistoryMetaState {
 const ATTACHMENT_READS_AT_ONCE = 3;
 /** Read attachments kept in the window, so the copies of one image in a chat share its bytes. */
 const ATTACHMENT_CACHE_BYTES = 256 * 1024 * 1024;
+/**
+ * The server publishes its chat index a moment (50 ms) after it answers a change to it. A change
+ * made here stays shown at most this long after the answer, until the index that has it arrives:
+ * without the wait the row showed the old state between the two.
+ */
+const HISTORY_SETTLE_MS = 2000;
+/** A draft goes to the server once typing paused this long, */
+const DRAFT_SYNC_IDLE_MS = 700;
+/** and at least this often while the user keeps typing. */
+const DRAFT_SYNC_MAX_MS = 4000;
+
+/** What a change made here does to a chat's index entry; the entry itself when it changes nothing. */
+type MetaChange = (meta: IAgentSessionMeta) => IAgentSessionMeta | undefined;
 
 /**
  * Chat history kept by the agent server, as this window sees it: the index is the mirrored
  * `history` collection, reads and writes of a chat's log are calls. Pins are applied here at once
  * (views read them back right away) and on the server.
+ *
+ * What the user does to a chat in a list (pin, archive, settle, snooze, mark read, rename, delete)
+ * shows at once: the index read here is the mirror with this window's unanswered changes applied
+ * (IVoltOptimisticService, the `history` store). Each chat's changes go to the server in the order
+ * made; one that fails takes its own effect back and the others stay.
  */
 export class RemoteAgentHistoryService extends Disposable implements IAgentHistoryService {
 
@@ -52,20 +75,42 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 	private attachmentsSize = 0;
 	private readonly attachmentReads = new Limiter<{ bytes: Uint8Array; mime: string } | undefined>(ATTACHMENT_READS_AT_ONCE);
 	private readonly attachmentUploads = new Limiter<string>(1);
+	/** This window's changes to chats' index entries that the server has not confirmed. */
+	private readonly shown: OptimisticEntityStore<string, IAgentSessionMeta>;
 
 	constructor(
 		@IAgentServerClientService private readonly client: IAgentServerClientService,
 		@IWorkspaceContextService workspaceContextService: IWorkspaceContextService,
 		@IEnvironmentService environmentService: IEnvironmentService,
 		@IVoltWindowScopeService private readonly windowScope: IVoltWindowScopeService,
+		@IVoltOptimisticService private readonly optimistic: IVoltOptimisticService,
 	) {
 		super();
 		this.whenReady = client.whenReady;
 		this.currentWorkspace = describeWorkspace(workspaceContextService);
 		// The server writes attachments into this profile's own user data, on this machine.
 		this.attachmentsDir = joinPath(environmentService.userRoamingDataHome, 'agentSessions', 'attachments');
+		bindOptimisticToAgentServer(optimistic, client);
+		this.shown = optimistic.store<IAgentSessionMeta>('history');
+		let fromServer = false;
 		this._register(client.onDidChangeCollection(e => {
+			if (e.col === 'history' && this.shown.hasPending()) {
+				// The index that has an answered change arrived: the change's own copy goes (one event below).
+				fromServer = true;
+				try {
+					for (const id of e.reset ? this.shown.pendingKeys() : e.keys) {
+						this.shown.authoritativeChanged(id);
+					}
+				} finally {
+					fromServer = false;
+				}
+			}
 			if (e.col === 'history' || e.col === 'history.meta') {
+				this._onDidChange.fire();
+			}
+		}));
+		this._register(this.shown.onDidChange(() => {
+			if (!fromServer) {
 				this._onDidChange.fire();
 			}
 		}));
@@ -81,7 +126,18 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 	}
 
 	private all(): IAgentSessionMeta[] {
-		return this.client.mirror.values<IAgentSessionMeta>('history');
+		const metas = this.client.mirror.values<IAgentSessionMeta>('history');
+		if (!this.shown.hasPending()) {
+			return metas;
+		}
+		const shown: IAgentSessionMeta[] = [];
+		for (const meta of metas) {
+			const visible = this.shown.project(meta.id, meta);
+			if (visible) {
+				shown.push(visible);
+			}
+		}
+		return shown;
 	}
 
 	list(options?: IAgentHistoryListOptions): IAgentSessionMeta[] {
@@ -95,11 +151,42 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 	}
 
 	get(id: string): IAgentSessionMeta | undefined {
-		return this.client.mirror.get<IAgentSessionMeta>('history', id);
+		return this.shown.project(id, this.client.mirror.get<IAgentSessionMeta>('history', id));
 	}
 
 	has(id: string): boolean {
-		return !!this.metaState?.onDisk.includes(id) || this.handles.has(id) || this.client.mirror.has('history', id);
+		if (this.handles.has(id)) {
+			return true;
+		}
+		const known = this.client.mirror.get<IAgentSessionMeta>('history', id);
+		if (known && !this.shown.project(id, known)) {
+			// Deleted here, the server's answer still on its way.
+			return false;
+		}
+		return !!known || !!this.metaState?.onDisk.includes(id);
+	}
+
+	/**
+	 * Changes a chat's index entry: shown now, sent after the changes already on their way for this
+	 * chat, and its own effect taken back if the server does not take it.
+	 */
+	private change(id: string, method: string, args: readonly unknown[], change: MetaChange, label: (title: string) => string): Promise<void> {
+		const reduce = (meta: IAgentSessionMeta | undefined) => meta ? change(meta) : meta;
+		return this.optimistic.change<IAgentSessionMeta, void>({
+			store: this.shown,
+			entity: id,
+			lane: `history:${id}`,
+			kind: `history.${method}`,
+			payload: args,
+			label: label(this.get(id)?.title || localize('voltHistory.change.untitled', "the chat")),
+			reduce,
+			// Already in the mirrored index (the answer came after it): nothing to wait for.
+			awaitAuthoritativeMs: () => {
+				const known = this.client.mirror.get<IAgentSessionMeta>('history', id);
+				return equals(reduce(known), known) ? undefined : HISTORY_SETTLE_MS;
+			},
+			run: () => this.client.call<void>(`history.${method}`, id, ...args),
+		});
 	}
 
 	open(id: string): IAgentSessionHandle {
@@ -140,25 +227,109 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 		return this.localParents.get(id) ?? this.metaState?.pinnedParents[id] ?? this.get(id)?.parentId;
 	}
 
-	setPinned(id: string, pinned: boolean): Promise<void> { return this.client.call('history.setPinned', id, pinned); }
-	setArchived(id: string, archived: boolean): Promise<void> { return this.client.call('history.setArchived', id, archived); }
-	setSettled(id: string, settled: boolean, options?: { readonly byUser?: boolean }): Promise<void> { return this.client.call('history.setSettled', id, settled, options); }
+	setPinned(id: string, pinned: boolean): Promise<void> {
+		return this.change(id, 'setPinned', [pinned], meta => !!meta.pinned === pinned ? meta : { ...meta, pinned },
+			title => pinned ? localize('voltHistory.change.pin', "Pinning \"{0}\"", title) : localize('voltHistory.change.unpin', "Unpinning \"{0}\"", title));
+	}
+
+	setArchived(id: string, archived: boolean): Promise<void> {
+		return this.change(id, 'setArchived', [archived], meta => !!meta.archived === archived ? meta : { ...meta, archived, pinned: archived ? false : meta.pinned },
+			title => archived ? localize('voltHistory.change.archive', "Archiving \"{0}\"", title) : localize('voltHistory.change.unarchive', "Unarchiving \"{0}\"", title));
+	}
+
+	setSettled(id: string, settled: boolean, options?: { readonly byUser?: boolean }): Promise<void> {
+		const at = Date.now();
+		return this.change(id, 'setSettled', [settled, options], meta => !!meta.settled === settled ? meta : {
+			...meta,
+			settled: settled || undefined,
+			pinned: settled ? undefined : meta.pinned,
+			unsettledAt: settled ? undefined : options?.byUser ? at : meta.unsettledAt,
+			snoozed: settled ? undefined : meta.snoozed,
+			snoozedUntil: settled ? undefined : meta.snoozedUntil,
+			wokeAt: settled ? undefined : meta.wokeAt,
+		}, title => settled ? localize('voltHistory.change.settle', "Settling \"{0}\"", title) : localize('voltHistory.change.unsettle', "Bringing \"{0}\" back", title));
+	}
+
 	setAutoSettle(id: string, enabled: boolean): Promise<void> { return this.client.call('history.setAutoSettle', id, enabled); }
-	setSnoozed(id: string, snoozed: boolean, until?: number): Promise<void> { return this.client.call('history.setSnoozed', id, snoozed, until); }
-	restoreLifecycle(id: string, lifecycle: IAgentSessionLifecycle): Promise<void> { return this.client.call('history.restoreLifecycle', id, lifecycle); }
-	setUnread(id: string, unread: boolean): Promise<void> { return this.client.call('history.setUnread', id, unread); }
+
+	setSnoozed(id: string, snoozed: boolean, until?: number): Promise<void> {
+		const snoozedUntil = snoozed ? until : undefined;
+		return this.change(id, 'setSnoozed', [snoozed, until], meta => !!meta.snoozed === snoozed && meta.snoozedUntil === snoozedUntil ? meta : {
+			...meta,
+			snoozed: snoozed || undefined,
+			snoozedUntil,
+			settled: snoozed ? undefined : meta.settled,
+			wokeAt: undefined,
+		}, title => snoozed ? localize('voltHistory.change.snooze', "Snoozing \"{0}\"", title) : localize('voltHistory.change.wake', "Waking \"{0}\"", title));
+	}
+
+	restoreLifecycle(id: string, lifecycle: IAgentSessionLifecycle): Promise<void> {
+		return this.change(id, 'restoreLifecycle', [lifecycle], meta => ({
+			...meta,
+			pinned: lifecycle.pinned,
+			archived: lifecycle.archived,
+			settled: lifecycle.settled,
+			unsettledAt: lifecycle.unsettledAt,
+			snoozed: lifecycle.snoozed,
+			snoozedUntil: lifecycle.snoozedUntil,
+			wokeAt: lifecycle.wokeAt,
+		}), title => localize('voltHistory.change.undo', "Undoing the change to \"{0}\"", title));
+	}
+
+	setUnread(id: string, unread: boolean): Promise<void> {
+		return this.change(id, 'setUnread', [unread], meta => !!meta.unread === unread ? meta : { ...meta, unread: unread || undefined },
+			title => unread ? localize('voltHistory.change.unread', "Marking \"{0}\" unread", title) : localize('voltHistory.change.read', "Marking \"{0}\" read", title));
+	}
+
 	clearWoke(id: string): Promise<void> { return this.client.call('history.clearWoke', id); }
-	markAllRead(): Promise<void> { return this.client.call('history.markAllRead'); }
+
+	/** Every unread chat reads as read now; one call, which the chats' own changes made meanwhile wait behind. */
+	markAllRead(): Promise<void> {
+		const ids = this.all().filter(meta => meta.unread).map(meta => meta.id);
+		return this.optimistic.commands.enqueue<void>({
+			kind: 'history.markAllRead',
+			key: 'history:*',
+			label: localize('voltHistory.change.markAllRead', "Marking all chats read"),
+			apply: command => ids.forEach(id => this.shown.apply(id, `${command.opId}:${id}`, meta => meta?.unread ? { ...meta, unread: undefined } : meta)),
+			settle: (command, outcome) => ids.forEach(id => {
+				const opId = `${command.opId}:${id}`;
+				if (outcome !== 'acknowledged') {
+					this.shown.reject(opId);
+				} else if (this.client.mirror.get<IAgentSessionMeta>('history', id)?.unread) {
+					this.shown.ack(opId, { awaitAuthoritativeMs: HISTORY_SETTLE_MS });
+				} else {
+					this.shown.ack(opId);
+				}
+			}),
+			run: () => this.client.call<void>('history.markAllRead'),
+		}).result;
+	}
+
 	importChats(chats: readonly IAgentImportedChat[]): Promise<readonly string[]> { return this.client.call('history.importChats', chats); }
 	adoptFromDisk(refresh?: readonly string[]): Promise<void> { return this.client.call('history.adoptFromDisk', refresh ?? []); }
 	setAttention(id: string, attention: AgentSessionAttention | undefined): Promise<void> { return this.client.call('history.setAttention', id, attention); }
 	settleRunning(id: string, status: Exclude<AgentSessionStatus, 'running' | 'idle'>): Promise<void> { return this.client.call('history.settleRunning', id, status); }
-	rename(id: string, title: string | undefined): Promise<void> { return this.client.call('history.rename', id, title); }
+
+	rename(id: string, title: string | undefined): Promise<void> {
+		const text = title?.trim();
+		// A cleared name goes back to the one the server works out (the agent's, or the first prompt): shown when it answers.
+		return this.change(id, 'rename', [title], meta => text && meta.title !== text ? { ...meta, title: text, customTitle: true } : meta,
+			() => text ? localize('voltHistory.change.rename', "Renaming the chat to \"{0}\"", text) : localize('voltHistory.change.resetName', "Resetting the chat's name"));
+	}
+
 	setAgentTitle(id: string, title: string): Promise<void> { return this.client.call('history.setAgentTitle', id, title); }
 
-	async delete(id: string): Promise<void> {
+	/** The chat leaves every list now. If the server cannot delete it, it is back and the promise rejects. */
+	delete(id: string): Promise<void> {
+		const handle = this.handles.get(id);
 		this.handles.delete(id);
-		await this.client.call('history.delete', id);
+		return this.change(id, 'delete', [], () => undefined, title => localize('voltHistory.change.delete', "Deleting \"{0}\"", title)).catch(err => {
+			// Still there: the log this window had open stays the one it writes to.
+			if (handle && !this.handles.has(id)) {
+				this.handles.set(id, handle);
+			}
+			throw err;
+		});
 	}
 
 	/**
@@ -228,6 +399,11 @@ export class RemoteAgentHistoryService extends Disposable implements IAgentHisto
 class RemoteSessionHandle implements IAgentSessionHandle {
 
 	private chain: Promise<unknown> = Promise.resolve();
+	/** The newest draft not sent yet (`draft` undefined: the draft was cleared). */
+	private draftWaiting: { readonly draft: Omit<IAgentSessionDraft, 'updatedAt'> | undefined } | undefined;
+	private draftTimer: ReturnType<typeof setTimeout> | undefined;
+	private draftWaitingSince = 0;
+	private draftInFlight = false;
 
 	constructor(
 		readonly id: string,
@@ -273,11 +449,56 @@ class RemoteSessionHandle implements IAgentSessionHandle {
 		this.write('setMeta', meta);
 	}
 
+	/**
+	 * The draft is the window's own while it is typed: it goes to the server once typing pauses
+	 * ({@link DRAFT_SYNC_IDLE_MS}), at least every {@link DRAFT_SYNC_MAX_MS}, and only the newest
+	 * one. Each save used to be a call carrying the whole draft, several a second while typing, all
+	 * queued behind one another on a slow link. A cleared draft (sent, or emptied) goes at once.
+	 */
 	saveDraft(draft: Omit<IAgentSessionDraft, 'updatedAt'> | undefined): void {
-		this.write('saveDraft', draft);
+		const now = Date.now();
+		if (!this.draftWaiting) {
+			this.draftWaitingSince = now;
+		}
+		this.draftWaiting = { draft };
+		if (this.draftTimer !== undefined) {
+			clearTimeout(this.draftTimer);
+			this.draftTimer = undefined;
+		}
+		const delay = draft === undefined ? 0 : Math.min(DRAFT_SYNC_IDLE_MS, this.draftWaitingSince + DRAFT_SYNC_MAX_MS - now);
+		if (delay <= 0) {
+			this.sendDraft(false);
+			return;
+		}
+		this.draftTimer = setTimeout(() => {
+			this.draftTimer = undefined;
+			this.sendDraft(false);
+		}, delay);
+	}
+
+	/** Sends the waiting draft. Not while one is on its way, unless `now`: the newest goes when that one is answered. */
+	private sendDraft(now: boolean): void {
+		if (this.draftTimer !== undefined) {
+			clearTimeout(this.draftTimer);
+			this.draftTimer = undefined;
+		}
+		const waiting = this.draftWaiting;
+		if (!waiting || (this.draftInFlight && !now)) {
+			return;
+		}
+		this.draftWaiting = undefined;
+		this.draftInFlight = true;
+		void this.written('saveDraft', waiting.draft).finally(() => {
+			this.draftInFlight = false;
+			if (this.draftWaiting && this.draftTimer === undefined) {
+				this.sendDraft(false);
+			}
+		});
 	}
 
 	flush(): Promise<void> {
+		// What was typed last is written first.
+		this.sendDraft(true);
 		return this.chain.then(() => this.client.call('history.handle.flush', this.id));
 	}
 
@@ -286,7 +507,13 @@ class RemoteSessionHandle implements IAgentSessionHandle {
 	}
 
 	private write(method: string, ...args: unknown[]): void {
+		void this.written(method, ...args);
+	}
+
+	/** As {@link write}; resolves once the server answered it, also when it failed. */
+	private written(method: string, ...args: unknown[]): Promise<unknown> {
 		const next = this.chain.then(() => this.client.call(`history.handle.${method}`, this.id, ...args));
 		this.chain = next.catch(() => undefined);
+		return this.chain;
 	}
 }

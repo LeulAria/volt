@@ -24,7 +24,20 @@ import type { VoltExecReason } from '../../../../platform/voltStdio/common/voltS
 import { chatExec, IChatExec } from '../../voltRuntime/common/execContext.js';
 import { PredictorTask } from '../../voltRuntime/common/prediction/predictorSkill.js';
 import { IVoltImageAttachment, IVoltSendRequest, IVoltSession } from '../../voltRuntime/common/session.js';
+import { equals } from '../../../../base/common/objects.js';
+import { localize } from '../../../../nls.js';
+import { OptimisticEntityStore } from '../../voltRuntime/common/optimistic/optimisticEntityStore.js';
+import { IVoltOptimisticService } from '../../voltRuntime/common/optimistic/voltOptimistic.js';
 import { IAgentServerClientService } from './agentServerClient.js';
+import { bindOptimisticToAgentServer } from './agentServerOptimistic.js';
+
+const ACTIVE_CATALOG_REF = 'activeCatalogRef';
+const MODEL_OPTIONS = 'modelOptions';
+/**
+ * The server publishes its `runtime` values a moment after it answers a change to them: a change
+ * made here stays shown at most this long after the answer, until the values that have it arrive.
+ */
+const RUNTIME_SETTLE_MS = 2000;
 
 /** What the server publishes per chat in the `sessions` collection. */
 export interface IRemoteSessionSummary extends Omit<IVoltSession, 'messages'> {
@@ -85,8 +98,25 @@ export class RemoteAgentRuntimeService extends Disposable implements IAgentRunti
 	/** `/compact` plans for a model other than the chat's own, by chat and model, asked of the server once per transcript length. */
 	private readonly compactionPlans = new Map<string, { readonly key: string; plan: IVoltCompactionPlan | undefined }>();
 
-	constructor(@IAgentServerClientService private readonly client: IAgentServerClientService) {
+	/**
+	 * The model picked and the models' options as this window set them, until the server's `runtime`
+	 * collection has them: the composer shows a pick at once, not after the round trip (and the
+	 * server's publish delay), during which the picker read the old model back.
+	 */
+	private readonly picked: OptimisticEntityStore<string, { readonly value: unknown }>;
+
+	constructor(
+		@IAgentServerClientService private readonly client: IAgentServerClientService,
+		@IVoltOptimisticService private readonly optimistic: IVoltOptimisticService,
+	) {
 		super();
+		bindOptimisticToAgentServer(optimistic, client);
+		this.picked = optimistic.store<{ readonly value: unknown }>('runtime');
+		this._register(this.picked.onDidChange(key => {
+			if (!this.applyingCollection) {
+				this.firePicked(key);
+			}
+		}));
 		this._register(client.onDidChangeCollection(e => this.onCollection(e.col, e.keys)));
 		this._register(client.onRuntimeEvent(envelope => {
 			this._onDidEmit.fire(envelope);
@@ -102,8 +132,34 @@ export class RemoteAgentRuntimeService extends Disposable implements IAgentRunti
 		}));
 	}
 
+	private applyingCollection = false;
+
+	private firePicked(key: string): void {
+		if (key === ACTIVE_CATALOG_REF) {
+			this._onDidChangeActiveCatalog.fire();
+		} else if (key === MODEL_OPTIONS) {
+			this._onDidChangeProfiles.fire();
+			this._onDidChangeCatalog.fire();
+		}
+	}
+
+	/** A `runtime` value as this window shows it: the server's, with this window's unanswered change to it. */
+	private shownValue<T>(key: string): T | undefined {
+		const server = this.value<T>(key);
+		return this.picked.hasPending(key) ? this.picked.project(key, { value: server })?.value as T | undefined : server;
+	}
+
 	private onCollection(col: string, keys: readonly string[]): void {
 		if (col === 'runtime') {
+			if (this.picked.hasPending()) {
+				// The values that have an answered change arrived: its own copy goes (the events fire below).
+				this.applyingCollection = true;
+				try {
+					keys.forEach(key => this.picked.authoritativeChanged(key));
+				} finally {
+					this.applyingCollection = false;
+				}
+			}
 			const changed = new Set(keys);
 			const any = (set: Set<string>) => keys.some(key => set.has(key));
 			if (any(CATALOG_KEYS)) {
@@ -392,11 +448,22 @@ export class RemoteAgentRuntimeService extends Disposable implements IAgentRunti
 	}
 
 	getModelOptions(ref: string): IVoltModelOptions {
-		return this.value<Record<string, IVoltModelOptions>>('modelOptions')?.[ref] ?? {};
+		return this.shownValue<Record<string, IVoltModelOptions>>(MODEL_OPTIONS)?.[ref] ?? {};
 	}
 
+	/** Shown at once (effort, speed); each model's changes reach the server in the order made. */
 	setModelOptions(ref: string, options: IVoltModelOptions): Promise<void> {
-		return this.client.call('runtime.setModelOptions', ref, options);
+		return this.optimistic.change<{ readonly value: unknown }, void>({
+			store: this.picked,
+			entity: MODEL_OPTIONS,
+			lane: `runtime:${MODEL_OPTIONS}:${ref}`,
+			kind: 'runtime.setModelOptions',
+			payload: { ref, options },
+			label: localize('voltRuntime.change.modelOptions', "Changing the model's options"),
+			reduce: current => ({ value: { ...current?.value as Record<string, IVoltModelOptions> | undefined, [ref]: options } }),
+			awaitAuthoritativeMs: () => equals(this.value<Record<string, IVoltModelOptions>>(MODEL_OPTIONS)?.[ref], options) ? undefined : RUNTIME_SETTLE_MS,
+			run: () => this.client.call<void>('runtime.setModelOptions', ref, options),
+		});
 	}
 
 	resolveCatalogItem(ref: string): IVoltCatalogItem | undefined {
@@ -404,11 +471,22 @@ export class RemoteAgentRuntimeService extends Disposable implements IAgentRunti
 	}
 
 	getActiveCatalogRef(): string | undefined {
-		return this.value<string>('activeCatalogRef');
+		return this.shownValue<string>(ACTIVE_CATALOG_REF);
 	}
 
+	/** The pick reads back at once; the last of several quick picks is the one the server ends on. */
 	setActiveCatalogRef(ref: string | undefined): Promise<void> {
-		return this.client.call('runtime.setActiveCatalogRef', ref);
+		return this.optimistic.change<{ readonly value: unknown }, void>({
+			store: this.picked,
+			entity: ACTIVE_CATALOG_REF,
+			lane: `runtime:${ACTIVE_CATALOG_REF}`,
+			kind: 'runtime.setActiveCatalogRef',
+			payload: ref,
+			label: localize('voltRuntime.change.model', "Changing the model"),
+			reduce: () => ({ value: ref }),
+			awaitAuthoritativeMs: () => this.value<string>(ACTIVE_CATALOG_REF) === ref ? undefined : RUNTIME_SETTLE_MS,
+			run: () => this.client.call<void>('runtime.setActiveCatalogRef', ref),
+		});
 	}
 
 	resolveTabModelRef(): string | undefined {

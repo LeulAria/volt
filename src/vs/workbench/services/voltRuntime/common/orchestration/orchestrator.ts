@@ -946,8 +946,12 @@ export interface IAgentOrchestratorService {
 	/** Apply a command. Commands are serialized; the promise resolves once its events are applied. */
 	dispatch(command: OrchCommandBody & { readonly id?: string }): Promise<readonly OrchEvent[]>;
 
-	/** `turnId` becomes the transcript id of the user message; callers pass one to correlate. */
-	submit(threadId: string, prompt: IOrchPrompt, delivery: OrchDelivery, turnId?: string): Promise<IOrchSubmitResult>;
+	/**
+	 * `turnId` becomes the transcript id of the user message; callers pass one to correlate.
+	 * `commandId` is an idempotency key: the same id submitted again (a send repeated after a
+	 * dropped connection) answers `duplicate` and starts or queues nothing.
+	 */
+	submit(threadId: string, prompt: IOrchPrompt, delivery: OrchDelivery, turnId?: string, commandId?: string): Promise<IOrchSubmitResult>;
 
 	/** Moves the chat to another checkout: now when idle, after the running turn (or at once with `stop`). */
 	move(threadId: string, spec: IWorkspaceMoveSpec, options: { readonly by: 'user' | 'agent'; readonly stop?: boolean }): Promise<IOrchSubmitResult>;

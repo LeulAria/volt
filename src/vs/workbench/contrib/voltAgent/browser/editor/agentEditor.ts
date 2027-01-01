@@ -89,6 +89,7 @@ import { IAgentRuntimeService, type IVoltCompactionPlan } from '../../../../serv
 import { isLiveTaskState, requestCaps } from '../../../../services/voltRuntime/common/orchestration/agentTasks.js';
 import { readableModelLabel } from '../../../../services/voltRuntime/common/models/modelMeta.js';
 import { IAgentOrchestratorService, IOrchPrompt, IOrchQueueItem, IOrchSubmitResult, OrchDelivery, OrchEvent, readOrchLimits } from '../../../../services/voltRuntime/common/orchestration/orchestrator.js';
+import { IVoltOptimisticService } from '../../../../services/voltRuntime/common/optimistic/voltOptimistic.js';
 import { AgentQueueOverlay } from '../../common/agentQueueOverlay.js';
 import { IAgentPromptHostOptions, IAgentThreadSourceHost, stashTurnDisplay } from '../orchestration/agentTurnHost.js';
 import { peekTurnDisplay } from '../orchestration/agentTurnDisplays.js';
@@ -793,6 +794,10 @@ const CHECKPOINT_REVERT_PREVIEW_COMMAND = 'voltAgent.checkpoint.revertPreview';
 const PREWARM_ON_MODEL_MS = 100;
 /** Typing asks the runtime for a warm agent at most this often (it may have been taken or stopped since). */
 const PREWARM_ON_TYPE_MS = 5000;
+/** A prewarm asked for by typing starts this long after the key, so the key is drawn first. */
+const PREWARM_AFTER_KEY_MS = 60;
+/** The draft as the placeholder and the send button read it: nothing typed, only white space, or text. */
+type ComposerFill = 'empty' | 'blank' | 'text';
 /**
  * The chat a window restores at launch warms its agent, so a message sent right away gets its first word
  * as fast as in any warm chat; nobody has picked that chat yet, so the agent stops again if no keystroke
@@ -1112,6 +1117,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private submitsInFlight = 0;
 	/** The draft's {@link composerDraftShape} at the composer's last layout. */
 	private composerLaidOutShape: string | undefined;
+	/** What the draft was when the placeholder and the send button were last drawn for it. */
+	private composerFill: ComposerFill | undefined;
 	/** Per chat: queue changes whose orchestrator call has not answered yet, shown in the card at once. */
 	private readonly queueOverlays = new Map<string, AgentQueueOverlay>();
 	/**
@@ -8186,19 +8193,31 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 			if (!e.isFlush) {
 				this.inputFirst.noteKey();
 			}
-			// Typing is the surest sign a message is coming: make sure an agent is (still) warm. Cheap
-			// when one is: the runtime returns at once for a live or pooled agent.
-			if (Date.now() - this.prewarmedAt > PREWARM_ON_TYPE_MS && !this.isStreaming() && this.inputEditor?.getModel()?.getValueLength()) {
-				this.prewarmAgent();
+			// The draft is read once for everything below: each read builds the whole text again.
+			const draft = this.inputModel?.getValue() ?? '';
+			// Typing is the surest sign a message is coming: make sure an agent is (still) warm. Asked
+			// for once this key is on screen, not in its task: the ask reads the chat's git status and
+			// its MCP approvals and calls the runtime, which in a window on the agent server are calls
+			// set up and encoded while the key waits to be drawn.
+			if (draft && Date.now() - this.prewarmedAt > PREWARM_ON_TYPE_MS && !this.isStreaming()) {
+				this.prewarmedAt = Date.now();
+				this.schedulePrewarm(PREWARM_AFTER_KEY_MS);
 			}
 			// A taller or shorter draft lays the composer out from onDidContentSizeChange below. A key that
 			// changes neither the height nor the draft's shape changes nothing to lay out: the full pass (two
 			// editor layouts and the reads around them) cost about 19 ms of every keystroke.
-			if (composerDraftShape(this.inputModel?.getValue() ?? '') !== this.composerLaidOutShape) {
+			if (composerDraftShape(draft) !== this.composerLaidOutShape) {
 				this.layoutInputEditor();
 			}
-			this.updateInputPlaceholder();
-			this.updateSendButton();
+			// The placeholder reads the draft as empty or not, the send button as blank or not. A key
+			// that changes neither leaves both as they are: drawing them again (the queue's state, the
+			// browser comments, a context key, the mic's tooltip) was work on every key typed.
+			const fill: ComposerFill = !draft ? 'empty' : draft.trim() ? 'text' : 'blank';
+			if (e.isFlush || fill !== this.composerFill || this.nextPrompt) {
+				this.composerFill = fill;
+				this.updateInputPlaceholder();
+				this.updateSendButton();
+			}
 			this.syncUnsavedState();
 			this.refreshContextUsageForDraft();
 			if (!e.isFlush) {
@@ -9940,7 +9959,9 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private queueOverlay(threadId: string): AgentQueueOverlay {
 		let overlay = this.queueOverlays.get(threadId);
 		if (!overlay) {
-			overlay = new AgentQueueOverlay();
+			// In the window's optimistic store, under the chat's id: every view of the chat shows the changes.
+			const optimistic = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltOptimisticService));
+			overlay = optimistic ? new AgentQueueOverlay(optimistic.store<readonly IOrchQueueItem[]>('orch.queue'), threadId) : new AgentQueueOverlay();
 			this.queueOverlays.set(threadId, overlay);
 		}
 		return overlay;
