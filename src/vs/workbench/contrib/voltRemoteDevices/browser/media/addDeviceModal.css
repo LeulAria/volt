@@ -657,6 +657,19 @@
 	margin-top: 12px;
 }
 
+/* A step's main action (Continue with Google): white, like the account's sign-in and Connect a device. */
+.monaco-workbench .volt-remote-intro.volt-add-device .step-actions .volt-button.volt-button-primary {
+	color: #111111;
+	border-color: transparent;
+	background: #ffffff;
+}
+
+.monaco-workbench .volt-remote-intro.volt-add-device .step-actions .volt-button.volt-button-primary:hover {
+	color: #111111;
+	border-color: transparent;
+	background: #e8e8e8;
+}
+
 .volt-remote-intro.volt-add-device .step-side {
 	display: flex;
 	align-items: flex-start;
