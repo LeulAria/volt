@@ -304,7 +304,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				}
 				replace(kept,
 					h('span', null, `Kept in this browser: ${megabytes(estimate.usage)}`),
-					h('span', { class: 'acct-kept-note' }, persisted ? 'The browser clears it only when you do.' : 'The browser may clear it when it needs room.'));
+					h('span', { class: 'acct-kept-note' }, persisted ? 'The browser was asked to keep it. Clearing site data still removes it.' : 'The browser may clear it when it needs room.'));
 				kept.hidden = false;
 			}, () => undefined);
 		}
