@@ -157,6 +157,7 @@ import { ServerAgentRunGroupService } from './serverRunGroups.js';
 import { IPairingHttpContext, isLoopbackAddress, machineLabel, ServerPairing } from './serverPairing.js';
 import { handleSignIn } from './serverSignIn.js';
 import { ServerTunnels } from './serverTunnels.js';
+import { staticFileTag } from './serverStaticCheck.js';
 import { ServerWorkbench } from './serverWorkbench.js';
 import { OnDemandSweep } from './onDemandSweep.js';
 import { ServerRender } from './serverRender.js';
@@ -1025,7 +1026,8 @@ async function sendFile(req: http.IncomingMessage, res: http.ServerResponse, ser
 		if (!stat.isFile()) {
 			return false;
 		}
-		const etag = `W/"${stat.size.toString(36)}-${Math.floor(stat.mtimeMs).toString(36)}"`;
+		// The tag a browser that keeps the workbench's files names them by (serverStaticCheck.ts).
+		const etag = staticFileTag(stat);
 		const headers: Record<string, string> = {
 			'Content-Type': MIME[extname(served)] ?? 'application/octet-stream',
 			'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
