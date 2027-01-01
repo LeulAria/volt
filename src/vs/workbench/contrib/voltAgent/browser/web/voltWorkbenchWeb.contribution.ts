@@ -122,6 +122,9 @@ import '../channels/channels.contribution.js';
 import '../tickets/agentTicketsForAgents.js';
 import '../links/voltLinks.contribution.js';
 import '../fleet/agentFleet.contribution.js';
+// Fleet Command: fleet_query and its saved views (the Fleet page's chat list and Command tab need the view service).
+import '../fleetQuery/fleetQuery.contribution.js';
+import '../fleetViews/fleetViews.contribution.js';
 import '../trajectory/agentTrajectory.contribution.js';
 import '../runGroups/agentRunGroups.contribution.js';
 import '../orchestration/agentThreadToolService.js';
