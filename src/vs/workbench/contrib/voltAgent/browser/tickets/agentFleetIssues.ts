@@ -588,6 +588,8 @@ export class AgentFleetIssues extends Disposable implements IFleetIssueCrumbHost
 	private readonly valuesMenu = this._register(new MutableDisposable<IVoltMenuHandle>());
 	private pillsShown: string | undefined;
 	private chipIds = new Set<string>();
+	/** Each chip's button and remove button, to refill in place when only its values change. */
+	private readonly chipEls = new Map<string, { readonly main: HTMLElement; readonly remove: HTMLButtonElement }>();
 	private prefs: IPrefs;
 	private filter = '';
 	private filters: FleetFilters = {};
@@ -1822,24 +1824,16 @@ export class AgentFleetIssues extends Disposable implements IFleetIssueCrumbHost
 			return;
 		}
 		this.pillsShown = signature;
-		this.chipStore.clear();
-		clearNode(bar.chips);
-		const before = this.chipIds;
-		this.chipIds = new Set(chips.map(chip => chip.id));
-		for (const chip of chips) {
-			const el = append(bar.chips, $('span.volt-fleet-filter-chip'));
-			el.classList.toggle('enter', !before.has(chip.id));
-			el.setAttribute('role', 'listitem');
+		// What a chip says: its name, and for a rule the operator and the values. Written into the chip's
+		// own elements, so the same chip can say something new without being rebuilt.
+		const fill = (main: HTMLElement, remove: HTMLButtonElement, chip: IChip) => {
 			const said = chip.rule ? `${chip.name} ${chip.rule.op} ${chip.rule.values.join(', ')}` : chip.name;
-			// The name, the rule and the values are one button: it drops down the values to change them.
-			const main = append(el, $(chip.rule ? 'button.main' : 'span.main')) as HTMLElement;
+			clearNode(main);
 			const name = append(main, $('span.name'));
 			name.appendChild(renderIcon(chip.icon));
 			append(name, $('span')).textContent = chip.name;
 			if (chip.rule) {
 				const rule = chip.rule;
-				(main as HTMLButtonElement).type = 'button';
-				main.setAttribute('aria-haspopup', 'menu');
 				main.setAttribute('aria-label', localize('voltFleetIssues.chip.change', "{0}. Change", said));
 				append(main, $('span.sep'));
 				append(main, $('span.op')).textContent = rule.op;
@@ -1854,12 +1848,43 @@ export class AgentFleetIssues extends Disposable implements IFleetIssueCrumbHost
 					? localize('voltFleetIssues.chip.more', "{0} +{1}", rule.values[0], rule.values.length - 1)
 					: rule.values.join(', ');
 				setAgentTooltip(main, said);
-				this.chipStore.add(addDisposableListener(main, EventType.CLICK, () => this.showFilterValues(rule.kind, main)));
+			}
+			remove.setAttribute('aria-label', localize('voltFleetIssues.chip.remove', "Remove filter: {0}", said));
+		};
+		// The same chips with other values (a value ticked in a chip's own menu): refill them in place.
+		// Rebuilding would take the menu's button out of the page, and the open menu would jump to the
+		// window's top-left corner.
+		if (chips.length === this.chipIds.size && chips.every(chip => this.chipIds.has(chip.id))) {
+			for (const chip of chips) {
+				const shown = this.chipEls.get(chip.id);
+				if (shown) {
+					fill(shown.main, shown.remove, chip);
+				}
+			}
+			return;
+		}
+		this.chipStore.clear();
+		clearNode(bar.chips);
+		this.chipEls.clear();
+		const before = this.chipIds;
+		this.chipIds = new Set(chips.map(chip => chip.id));
+		for (const chip of chips) {
+			const el = append(bar.chips, $('span.volt-fleet-filter-chip'));
+			el.classList.toggle('enter', !before.has(chip.id));
+			el.setAttribute('role', 'listitem');
+			// The name, the rule and the values are one button: it drops down the values to change them.
+			const main = append(el, $(chip.rule ? 'button.main' : 'span.main')) as HTMLElement;
+			if (chip.rule) {
+				const kind = chip.rule.kind;
+				(main as HTMLButtonElement).type = 'button';
+				main.setAttribute('aria-haspopup', 'menu');
+				this.chipStore.add(addDisposableListener(main, EventType.CLICK, () => this.showFilterValues(kind, main)));
 			}
 			append(el, $('span.sep'));
 			const remove = append(el, $('button.remove')) as HTMLButtonElement;
 			remove.type = 'button';
-			remove.setAttribute('aria-label', localize('voltFleetIssues.chip.remove', "Remove filter: {0}", said));
+			fill(main, remove, chip);
+			this.chipEls.set(chip.id, { main, remove });
 			remove.appendChild(renderIcon(Codicon.close));
 			setAgentTooltip(remove, localize('voltFleetIssues.chip.removeTip', "Remove filter"));
 			this.chipStore.add(addDisposableListener(remove, EventType.CLICK, () => {
