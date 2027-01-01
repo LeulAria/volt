@@ -6,7 +6,11 @@
 import assert from 'assert';
 import { mainWindow } from '../../../../browser/window.js';
 import { presentContextViewAsSheet } from '../../../../browser/ui/voltMobile/voltContextSheet.js';
+import { DomScrollableElement } from '../../../../browser/ui/scrollbar/scrollableElement.js';
 import { findHorizontalScroller } from '../../../../browser/ui/voltMobile/voltDragScroll.js';
+import { installVoltFocusGuard, VOLT_FOCUS_INTENT_MS, voltAllowsFocus, voltFocusForUser, voltOpensKeyboard } from '../../../../browser/ui/voltMobile/voltFocusGuard.js';
+import { installVoltNativeTouch, isVoltNativeField, VoltNativeTouch, voltNativeTouch } from '../../../../browser/ui/voltMobile/voltNativeTouch.js';
+import { ScrollbarVisibility } from '../../../../common/scrollable.js';
 import { isIconButton } from '../../../../browser/ui/voltMobile/voltTouchFeedback.js';
 import { dismissAllVoltSurfaces, openVoltSurface, openVoltSurfaceCount, resetVoltSurfacesForTesting } from '../../../../browser/ui/voltMobile/voltSurfaces.js';
 import { getVoltLayoutInsets, getVoltVerticalFold, getVoltViewport, isVoltCompact, isVoltTouchTablet, VoltFormFactor, voltFold, voltFormFactor, voltTouchRowHeight } from '../../../../browser/ui/voltMobile/voltViewport.js';
@@ -247,6 +251,302 @@ suite('Volt mobile primitives', () => {
 			entry.dispose();
 			entry.dispose();
 			assert.strictEqual(openVoltSurfaceCount(), 0);
+		});
+	});
+
+	suite('focus guard', () => {
+		let root: HTMLElement;
+		setup(() => {
+			root = mainWindow.document.createElement('div');
+			mainWindow.document.body.appendChild(root);
+		});
+		teardown(() => root.remove());
+
+		const add = <K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, className = ''): HTMLElementTagNameMap[K] => {
+			const element = parent.appendChild(mainWindow.document.createElement(tag));
+			element.className = className;
+			return element;
+		};
+		const NOW = 10_000;
+		const tapped = (target: Element, ago = 50) => ({ pointer: { target, time: NOW - ago } });
+
+		test('what opens no keyboard always takes focus', () => {
+			const checkbox = add(root, 'input');
+			checkbox.type = 'checkbox';
+			const readOnly = add(root, 'input');
+			readOnly.readOnly = true;
+			const noKeyboard = add(root, 'input');
+			noKeyboard.inputMode = 'none';
+			for (const element of [add(root, 'button'), add(root, 'div'), checkbox, readOnly, noKeyboard]) {
+				assert.strictEqual(voltOpensKeyboard(element), false, element.outerHTML);
+				assert.strictEqual(voltAllowsFocus(element, null, {}, NOW), true, element.outerHTML);
+			}
+		});
+
+		test('a field nobody touched is refused: a picker opening, focus handed back after a menu', () => {
+			const input = add(root, 'input');
+			const area = add(root, 'textarea');
+			const editable = add(root, 'div');
+			editable.setAttribute('contenteditable', 'true');
+			const opener = add(root, 'button');
+			for (const field of [input, area, editable]) {
+				assert.strictEqual(voltOpensKeyboard(field), true, field.outerHTML);
+				assert.strictEqual(voltAllowsFocus(field, null, {}, NOW), false, 'no intent');
+				assert.strictEqual(voltAllowsFocus(field, opener, tapped(opener), NOW), false, 'a tap on what opened it');
+			}
+		});
+
+		test('a tap on the field, its frame or its label opens the keyboard, for a moment', () => {
+			const box = add(root, 'div', 'monaco-inputbox');
+			const frame = add(box, 'div', 'ibwrapper');
+			const input = add(frame, 'input');
+			input.id = 'volt-focus-guard-field';
+			const label = add(root, 'label');
+			label.htmlFor = input.id;
+			assert.strictEqual(voltAllowsFocus(input, null, tapped(input), NOW), true, 'the field');
+			assert.strictEqual(voltAllowsFocus(input, null, tapped(box), NOW), true, 'its frame');
+			assert.strictEqual(voltAllowsFocus(input, null, tapped(label), NOW), true, 'its label');
+			assert.strictEqual(voltAllowsFocus(input, null, tapped(input, VOLT_FOCUS_INTENT_MS), NOW), true, 'at the limit');
+			assert.strictEqual(voltAllowsFocus(input, null, tapped(input, VOLT_FOCUS_INTENT_MS + 1), NOW), false, 'too long ago');
+			assert.strictEqual(voltAllowsFocus(input, null, { pointer: { target: input, time: NOW + 5 } }, NOW), false, 'a clock that went back');
+		});
+
+		test('a tap in the code editor focuses its hidden textarea; a tap on a tab does not', () => {
+			const tab = add(root, 'div', 'tab');
+			const editor = add(root, 'div', 'monaco-editor');
+			const lines = add(editor, 'div', 'view-lines');
+			const hidden = add(editor, 'textarea', 'inputarea');
+			assert.strictEqual(voltAllowsFocus(hidden, null, tapped(lines), NOW), true);
+			assert.strictEqual(voltAllowsFocus(hidden, null, tapped(tab), NOW), false);
+			// Already typing there: the editor moves focus between its own parts freely.
+			const find = add(add(editor, 'div', 'monaco-inputbox'), 'input');
+			assert.strictEqual(voltAllowsFocus(find, hidden, {}, NOW), true);
+			assert.strictEqual(voltAllowsFocus(hidden, hidden, {}, NOW), true);
+		});
+
+		test('a control beside a field is not the field, unless focus just left the field for it', () => {
+			const composer = add(root, 'div', 'volt-agent-composer');
+			const field = add(composer, 'textarea');
+			const send = add(composer, 'button');
+			const padding = add(composer, 'div');
+			assert.strictEqual(voltAllowsFocus(field, null, tapped(padding), NOW), true, 'the composer around the field');
+			// The composer's field can be a code editor of its own: the composer around it still counts.
+			const hidden = add(add(composer, 'div', 'monaco-editor'), 'textarea', 'inputarea');
+			assert.strictEqual(voltAllowsFocus(hidden, null, tapped(padding), NOW), true, 'an editor inside the composer');
+			assert.strictEqual(voltAllowsFocus(hidden, send, tapped(send), NOW), false, 'Send beside it');
+			assert.strictEqual(voltAllowsFocus(field, send, tapped(send), NOW), false, 'Send with the keyboard down');
+			assert.strictEqual(voltAllowsFocus(field, send, { ...tapped(send), blur: { target: field, time: NOW - 80 } }, NOW), true, 'Send while typing');
+			assert.strictEqual(voltAllowsFocus(field, send, { blur: { target: field, time: NOW - 5000 } }, NOW), false, 'long after');
+			const other = add(root, 'input');
+			assert.strictEqual(voltAllowsFocus(other, send, { blur: { target: field, time: NOW - 80 } }, NOW), false, 'another field');
+		});
+
+		test('a key press is the person asking', () => {
+			const input = add(root, 'input');
+			assert.strictEqual(voltAllowsFocus(input, null, { keyTime: NOW - 100 }, NOW), true);
+			assert.strictEqual(voltAllowsFocus(input, null, { keyTime: NOW - 5000 }, NOW), false);
+		});
+
+		test('installed, focus() and select() on an untouched field do nothing; a tap, a bypass or turning it off lets them through', () => {
+			const opener = add(root, 'button');
+			const input = add(root, 'input');
+			input.value = 'main';
+			const nativeFocus = mainWindow.HTMLElement.prototype.focus;
+			let enabled = true;
+			const guard = installVoltFocusGuard(mainWindow, () => enabled);
+			try {
+				opener.focus();
+				assert.strictEqual(mainWindow.document.activeElement, opener, 'buttons take focus');
+				input.focus();
+				input.select();
+				assert.strictEqual(mainWindow.document.activeElement, opener, 'the field is refused');
+
+				voltFocusForUser(input);
+				assert.strictEqual(mainWindow.document.activeElement, input, 'asked for by name');
+				opener.focus();
+
+				input.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+				input.focus();
+				assert.strictEqual(mainWindow.document.activeElement, input, 'tapped');
+
+				enabled = false;
+				opener.focus();
+				opener.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+				input.focus();
+				assert.strictEqual(mainWindow.document.activeElement, input, 'off: the desktop');
+			} finally {
+				guard.dispose();
+			}
+			assert.strictEqual(mainWindow.HTMLElement.prototype.focus, nativeFocus, 'disposed: the browser\'s own focus()');
+		});
+
+		test('a refused field under a sheet lets go of the keyboard: the sheet takes focus', () => {
+			const under = add(root, 'input');
+			const sheet = add(root, 'div', 'volt-sheet');
+			sheet.tabIndex = -1;
+			const search = add(sheet, 'input');
+			const guard = installVoltFocusGuard(mainWindow, () => true);
+			try {
+				voltFocusForUser(under);
+				assert.strictEqual(mainWindow.document.activeElement, under);
+				// Long enough ago that neither the bypass's focus nor a key counts.
+				search.focus();
+				assert.strictEqual(mainWindow.document.activeElement, sheet);
+			} finally {
+				guard.dispose();
+			}
+		});
+	});
+
+	suite('native touch', () => {
+		let root: HTMLElement;
+		setup(() => {
+			root = mainWindow.document.createElement('div');
+			mainWindow.document.body.appendChild(root);
+		});
+		teardown(() => root.remove());
+
+		/** A box 100px tall holding 400px of content, with `overflow` down. */
+		const box = (overflow: string, className = '') => {
+			const element = root.appendChild(document.createElement('div'));
+			element.className = className;
+			element.style.cssText = `height: 100px; overflow-y: ${overflow};`;
+			const content = element.appendChild(document.createElement('div'));
+			content.style.height = '400px';
+			return { element, content };
+		};
+
+		test('a text field is the browser\'s; the code editor\'s hidden one is not', () => {
+			const input = root.appendChild(document.createElement('input'));
+			assert.strictEqual(voltNativeTouch(input, root), VoltNativeTouch.Field);
+			assert.strictEqual(isVoltNativeField(input), true);
+			const editor = root.appendChild(document.createElement('div'));
+			editor.className = 'monaco-editor';
+			const hidden = editor.appendChild(document.createElement('textarea'));
+			assert.strictEqual(isVoltNativeField(hidden), false);
+			assert.strictEqual(voltNativeTouch(hidden, root), undefined);
+			assert.strictEqual(voltNativeTouch(root.appendChild(document.createElement('button')), root), undefined);
+		});
+
+		test('content in a native scroller pans natively; clipped or fitting content does not', () => {
+			assert.strictEqual(voltNativeTouch(box('auto').content, root), VoltNativeTouch.Scroll);
+			assert.strictEqual(voltNativeTouch(box('scroll').content, root), VoltNativeTouch.Scroll);
+			assert.strictEqual(voltNativeTouch(box('hidden').content, root), undefined);
+			const fits = box('auto');
+			fits.content.style.height = '50px';
+			assert.strictEqual(voltNativeTouch(fits.content, root), undefined);
+		});
+
+		test('what scrolls itself keeps its touches, inside a native scroller too', () => {
+			const page = box('auto');
+			/** A VS Code list `height` px tall holding `rowsHeight` px of rows. */
+			const listIn = (parent: HTMLElement, height: number, rowsHeight: number) => {
+				const list = parent.appendChild(document.createElement('div'));
+				list.className = 'monaco-list';
+				list.style.cssText = `height: ${height}px; overflow: hidden;`;
+				const scrollable = list.appendChild(document.createElement('div'));
+				scrollable.className = 'monaco-scrollable-element';
+				const rows = scrollable.appendChild(document.createElement('div'));
+				rows.className = 'monaco-list-rows';
+				rows.style.height = `${rowsHeight}px`;
+				return rows.appendChild(document.createElement('div'));
+			};
+			assert.strictEqual(voltNativeTouch(listIn(page.content, 60, 300), root), undefined, 'a list with more rows than it shows');
+			// A list as tall as its rows is a section of the page: the page scrolls under a finger on it.
+			assert.strictEqual(voltNativeTouch(listIn(page.content, 60, 60), root), VoltNativeTouch.Scroll, 'a list that fits');
+			assert.strictEqual(voltNativeTouch(listIn(root, 60, 60), root), undefined, 'a list that fits, with nothing scrolling around it');
+			// A button on the page, outside the list, is in the page's own scroller.
+			assert.strictEqual(voltNativeTouch(page.content.appendChild(document.createElement('button')), root), VoltNativeTouch.Scroll);
+			// The chat's thread scrolls by its own touch handling.
+			const thread = box('auto', 'monaco-scrollable-element touch-scrolling');
+			assert.strictEqual(voltNativeTouch(thread.content, root), undefined);
+		});
+
+		test('a long press in a field keeps the platform\'s menu: the workbench never hears of it', () => {
+			const input = root.appendChild(document.createElement('input'));
+			const button = root.appendChild(document.createElement('button'));
+			const heard: EventTarget[] = [];
+			const listener = (e: Event) => {
+				heard.push(e.target!);
+				e.preventDefault();
+			};
+			root.addEventListener('contextmenu', listener);
+			let enabled = true;
+			const native = installVoltNativeTouch(root, () => enabled);
+			try {
+				const press = (target: HTMLElement) => {
+					const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+					target.dispatchEvent(event);
+					return event.defaultPrevented;
+				};
+				assert.strictEqual(press(input), false, 'the field\'s menu is the platform\'s');
+				assert.strictEqual(press(button), true, 'a button\'s is the workbench\'s');
+				enabled = false;
+				assert.strictEqual(press(input), true, 'off: as on the desktop');
+				assert.deepStrictEqual(heard, [button, input]);
+			} finally {
+				native.dispose();
+				root.removeEventListener('contextmenu', listener);
+			}
+		});
+	});
+
+	suite('scrolling under a finger', () => {
+		let root: HTMLElement;
+		setup(() => {
+			root = mainWindow.document.createElement('div');
+			mainWindow.document.body.appendChild(root);
+		});
+		teardown(() => root.remove());
+
+		const scrollable = (options: { vertical?: ScrollbarVisibility; horizontal?: ScrollbarVisibility }) => {
+			const element = document.createElement('div');
+			element.style.cssText = 'width: 100px; height: 100px;';
+			const content = element.appendChild(document.createElement('div'));
+			content.style.cssText = 'width: 300px; height: 400px;';
+			const scroll = new DomScrollableElement(element, options);
+			root.appendChild(scroll.getDomNode());
+			scroll.scanDomNode();
+			return { element, scroll };
+		};
+
+		test('the axes that show a scrollbar are the ones a finger scrolls', () => {
+			const page = scrollable({ vertical: ScrollbarVisibility.Auto, horizontal: ScrollbarVisibility.Hidden });
+			const strip = scrollable({ vertical: ScrollbarVisibility.Hidden, horizontal: ScrollbarVisibility.Visible });
+			const both = scrollable({});
+			try {
+				assert.deepStrictEqual([page.element.classList.contains('volt-touch-scroll-y'), page.element.classList.contains('volt-touch-scroll-x')], [true, false]);
+				assert.deepStrictEqual([strip.element.classList.contains('volt-touch-scroll-y'), strip.element.classList.contains('volt-touch-scroll-x')], [false, true]);
+				assert.deepStrictEqual([both.element.classList.contains('volt-touch-scroll-y'), both.element.classList.contains('volt-touch-scroll-x')], [true, true]);
+			} finally {
+				page.scroll.dispose();
+				strip.scroll.dispose();
+				both.scroll.dispose();
+			}
+		});
+
+		test('the scroll position follows the element when the browser scrolls it', () => {
+			const { element, scroll } = scrollable({ vertical: ScrollbarVisibility.Auto, horizontal: ScrollbarVisibility.Hidden });
+			try {
+				const seen: number[] = [];
+				const listener = scroll.onScroll(e => seen.push(e.scrollTop));
+				// What voltMobile.css does on a touch screen, and a finger after it.
+				element.style.overflowY = 'auto';
+				element.scrollTop = 120;
+				element.dispatchEvent(new Event('scroll'));
+				assert.strictEqual(scroll.getScrollPosition().scrollTop, 120);
+				assert.deepStrictEqual(seen, [120]);
+				assert.strictEqual(element.scrollTop, 120, 'the element is left where the finger put it');
+
+				// The model still drives the element, and hearing of its own change is not a new one.
+				scroll.setScrollPosition({ scrollTop: 40 });
+				element.dispatchEvent(new Event('scroll'));
+				assert.strictEqual(element.scrollTop, 40);
+				assert.deepStrictEqual(seen, [120, 40]);
+				listener.dispose();
+			} finally {
+				scroll.dispose();
+			}
 		});
 	});
 });

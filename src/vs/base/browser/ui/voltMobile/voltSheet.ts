@@ -11,8 +11,11 @@
 
 import './voltMobile.css';
 import { $, addDisposableListener, append, getWindow, isHTMLElement } from '../../dom.js';
+import { renderIcon } from '../iconLabel/iconLabels.js';
+import { Codicon } from '../../../common/codicons.js';
 import { Emitter, Event } from '../../../common/event.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../common/lifecycle.js';
+import { voltOpensKeyboard } from './voltFocusGuard.js';
 import { IVoltSurfaceEntry, openVoltSurface } from './voltSurfaces.js';
 import { getVoltViewport } from './voltViewport.js';
 
@@ -38,8 +41,16 @@ export interface IVoltSheetOptions {
 	 * scroll themselves (VS Code lists) answer here.
 	 */
 	readonly canDragFrom?: (target: HTMLElement) => boolean;
-	/** What takes focus when the sheet opens; the sheet itself otherwise (no keyboard pops up). */
+	/**
+	 * What takes focus when the sheet opens; the sheet itself otherwise. On a touch screen a text
+	 * field never does: the keyboard opens when the person taps the field, not with the sheet.
+	 */
 	readonly initialFocus?: () => HTMLElement | undefined;
+	/**
+	 * A sheet opened from another (a row's options over the list it came from): a back arrow leads
+	 * its header. It closes this sheet, which shows the one under it again.
+	 */
+	readonly back?: { readonly label: string };
 	/** Gives focus back to what had it before the sheet opened. Defaults to true. */
 	readonly restoreFocus?: boolean;
 }
@@ -56,8 +67,8 @@ const RUBBER_BAND = 0.18;
 const FLICK_VELOCITY = 0.5;
 /** How far ahead a release's speed carries it, in ms, when picking the detent it lands on. */
 const MOMENTUM_MS = 160;
-/** The longest a close waits for its transition before cleaning up. */
-const CLOSE_TIMEOUT_MS = 420;
+/** The longest a close or a change of size waits for its transition before cleaning up (voltMobile.css: 200ms at most). */
+const CLOSE_TIMEOUT_MS = 260;
 
 interface IDragState {
 	readonly startY: number;
@@ -103,6 +114,8 @@ export class VoltSheet extends Disposable {
 	private previousFocus: HTMLElement | undefined;
 	private drag: IDragState | undefined;
 	private state: 'new' | 'open' | 'closing' | 'closed' = 'new';
+	/** Ends a change of size still in motion at once (see `setHeight`). */
+	private settle: (() => void) | undefined;
 
 	constructor(private readonly options: IVoltSheetOptions) {
 		super();
@@ -122,6 +135,13 @@ export class VoltSheet extends Disposable {
 		this.grabber = append(this.element, $('.volt-sheet-grabber'));
 		this.grabber.setAttribute('aria-hidden', 'true');
 		this.header = append(this.element, $('.volt-sheet-header'));
+		if (options.back) {
+			const back = append(this.header, $('button.volt-sheet-back.volt-sheet-header-action.volt-touch-icon')) as HTMLButtonElement;
+			back.type = 'button';
+			back.appendChild(renderIcon(Codicon.chevronLeft));
+			back.setAttribute('aria-label', options.back.label);
+			this._register(addDisposableListener(back, 'click', () => this.hide()));
+		}
 		this.titleElement = append(this.header, $('.volt-sheet-title'));
 		this.setTitle(options.title);
 		this.body = append(this.element, $('.volt-sheet-body'));
@@ -160,8 +180,9 @@ export class VoltSheet extends Disposable {
 			this.element.classList.remove('entering');
 			this.layer.classList.add('open');
 		});
-		const focus = this.options.initialFocus?.() ?? this.element;
-		focus.focus({ preventScroll: true });
+		const wanted = this.options.initialFocus?.();
+		const keyboard = !!wanted && !!getVoltViewport()?.state.touch && voltOpensKeyboard(wanted);
+		(wanted && !keyboard ? wanted : this.element).focus({ preventScroll: true });
 	}
 
 	hide(): void {
@@ -170,6 +191,7 @@ export class VoltSheet extends Disposable {
 		}
 		this.state = 'closing';
 		this.drag = undefined;
+		this.settle?.();
 		this.openStore.clear();
 		this.entry?.dispose();
 		this.entry = undefined;
@@ -269,15 +291,59 @@ export class VoltSheet extends Disposable {
 		});
 	}
 
+	/**
+	 * The sheet takes `height`. Animated, only its transform moves (no layout per frame): growing, it
+	 * is given the new height at once and slides up from where its top edge was; shrinking, it keeps
+	 * its height while it slides down to where the new top edge is, and takes the new height there.
+	 */
 	private setHeight(height: number, animate: boolean): void {
-		this.element.classList.toggle('no-transition', !animate);
+		const el = this.element;
+		this.settle?.();
 		const changed = height !== this.height;
 		this.height = height;
-		this.element.style.height = `${height}px`;
-		this.element.style.transform = '';
-		if (!animate) {
-			void this.element.offsetHeight;
-			this.element.classList.remove('no-transition');
+		const from = el.getBoundingClientRect();
+		const before = { height: el.style.height, transform: el.style.transform };
+		el.classList.add('no-transition');
+		el.style.height = `${height}px`;
+		el.style.transform = '';
+		const rise = from.top - el.getBoundingClientRect().top;
+		if (animate && Math.abs(rise) >= 1 && !getVoltViewport()?.state.reducedMotion) {
+			const finish = () => {
+				if (this.settle !== finish) {
+					return;
+				}
+				this.settle = undefined;
+				clearTimeout(timer);
+				el.removeEventListener('transitionend', onEnd);
+				el.classList.add('no-transition');
+				el.style.height = `${this.height}px`;
+				el.style.transform = '';
+				void el.offsetHeight;
+				el.classList.remove('no-transition');
+			};
+			const onEnd = (e: TransitionEvent) => {
+				if (e.target === el && e.propertyName === 'transform') {
+					finish();
+				}
+			};
+			const timer = setTimeout(finish, CLOSE_TIMEOUT_MS);
+			this.settle = finish;
+			el.addEventListener('transitionend', onEnd);
+			if (rise > 0) {
+				el.style.transform = `translate3d(0, ${rise}px, 0)`;
+				void el.offsetHeight;
+				el.classList.remove('no-transition');
+				el.style.transform = '';
+			} else {
+				el.style.height = before.height;
+				el.style.transform = before.transform;
+				void el.offsetHeight;
+				el.classList.remove('no-transition');
+				el.style.transform = `translate3d(0, ${from.height - height}px, 0)`;
+			}
+		} else {
+			void el.offsetHeight;
+			el.classList.remove('no-transition');
 		}
 		if (changed) {
 			this._onDidResize.fire(this.bodyHeight());
@@ -370,6 +436,7 @@ export class VoltSheet extends Disposable {
 				this.drag = undefined;
 				return false;
 			}
+			this.settle?.();
 			drag.active = true;
 			this.element.classList.add('dragging');
 		}

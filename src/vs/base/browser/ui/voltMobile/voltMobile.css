@@ -8,22 +8,69 @@
  * the workbench, so the theme's colors reach them; the variables (safe areas, keyboard) come from
  * voltViewport.ts and default to 0 anywhere it is not installed.
  *
- * Motion: press feedback 100-150ms, small transitions 160-220ms, sheets and pages on a spring.
+ * Motion: press feedback 100-150ms; sheets and pages come in 200ms and leave in 160ms. Only
+ * transform and opacity move, so nothing is laid out again per frame, and nothing waits on a
+ * transition before it answers a touch.
  */
 
 .volt-sheet-layer,
 .volt-page-layer,
 .volt-ripple-layer {
-	--volt-spring: cubic-bezier(0.32, 0.72, 0, 1);
+	/* Fast out of the gate, settling without an overshoot. */
+	--volt-enter: cubic-bezier(0.2, 0, 0, 1);
 	--volt-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
-@supports (transition-timing-function: linear(0, 1)) {
-	.volt-sheet-layer,
-	.volt-page-layer {
-		/* A spring (damping 0.82, response 0.42s) sampled over its 576ms settle: 1% overshoot. */
-		--volt-spring: linear(0, 0.053, 0.174, 0.32, 0.467, 0.6, 0.712, 0.802, 0.871, 0.922, 0.958, 0.982, 0.997, 1.005, 1.01, 1.011, 1.011, 1.01, 1.008, 1.006, 1.005, 1.004, 1.002, 1.002, 1);
-	}
+/* ---- Text fields and native scrolling on a touch screen ----------------------------------- */
+
+/*
+ * A field is the platform's: its text selects (the workbench turns selection off around it), a long
+ * press brings the platform's menu, and a long field pans under a finger.
+ */
+.monaco-workbench.volt-mobile-touch input,
+.monaco-workbench.volt-mobile-touch textarea:not(.inputarea):not(.xterm-helper-textarea),
+.monaco-workbench.volt-mobile-touch [contenteditable='true']:not(.native-edit-context),
+.monaco-workbench.volt-mobile-touch [contenteditable='plaintext-only'] {
+	-webkit-user-select: text;
+	user-select: text;
+	-webkit-touch-callout: default;
+	touch-action: pan-x pan-y;
+}
+
+/*
+ * What VS Code scrolls with a wheel and a drawn scrollbar (DomScrollableElement: Automations, Pull
+ * Requests, Settings, Usage, Fleet…) scrolls natively under a finger, on the axes it shows a
+ * scrollbar for. The inline `overflow: hidden` it sets is what stopped a finger. The chat's thread
+ * scrolls itself (`touch-scrolling`, agentThreadView.ts).
+ */
+.volt-mobile-touch .monaco-scrollable-element:not(.touch-scrolling) > .volt-touch-scroll-y {
+	overflow-y: auto !important;
+	overscroll-behavior-y: contain;
+	touch-action: pan-y;
+	-webkit-overflow-scrolling: touch;
+}
+
+.volt-mobile-touch .monaco-scrollable-element:not(.touch-scrolling) > .volt-touch-scroll-x {
+	overflow-x: auto !important;
+	overscroll-behavior-x: contain;
+	/* Sideways is its own; up and down it hands to the page around it. */
+	touch-action: pan-x pan-y;
+	-webkit-overflow-scrolling: touch;
+}
+
+/* One inside another (a calendar's week in its page): at its end the inner hands the drag to the outer. */
+.volt-mobile-touch .volt-touch-scroll-y .volt-touch-scroll-y,
+.volt-mobile-touch .volt-page-body .volt-touch-scroll-y {
+	overscroll-behavior-y: auto;
+}
+
+/* VS Code's slider shows the position (it follows the element); the platform's bar would double it. */
+.volt-mobile-touch .monaco-scrollable-element > :is(.volt-touch-scroll-x, .volt-touch-scroll-y) {
+	scrollbar-width: none;
+}
+
+.volt-mobile-touch .monaco-scrollable-element > :is(.volt-touch-scroll-x, .volt-touch-scroll-y)::-webkit-scrollbar {
+	display: none;
 }
 
 /* ---- Bottom sheet ---------------------------------------------------------------------- */
@@ -47,7 +94,7 @@
 	inset: 0 0 calc(-1 * var(--volt-keyboard, 0px)) 0;
 	background: rgba(0, 0, 0, 0.42);
 	opacity: 0;
-	transition: opacity 240ms ease-out;
+	transition: opacity 180ms ease-out;
 	pointer-events: auto;
 	-webkit-tap-highlight-color: transparent;
 }
@@ -58,7 +105,7 @@
 
 .volt-sheet-layer.closing .volt-sheet-backdrop {
 	opacity: 0;
-	transition-duration: 200ms;
+	transition-duration: 160ms;
 	pointer-events: none;
 }
 
@@ -82,11 +129,12 @@
 	pointer-events: auto;
 	touch-action: none;
 	transform: translate3d(0, 0, 0);
-	transition: transform 440ms var(--volt-spring), height 320ms var(--volt-spring);
+	/* Its size changes by a transform too (voltSheet.ts setHeight): height is never animated. */
+	transition: transform 200ms var(--volt-enter);
 	will-change: transform;
 }
 
-/* Under the sheet's bottom edge, so the spring's overshoot never shows the page through. */
+/* Under the sheet's bottom edge, so a drag past its largest size never shows the page through. */
 .volt-sheet::after {
 	content: '';
 	position: absolute;
@@ -103,7 +151,7 @@
 }
 
 .volt-sheet-layer.closing .volt-sheet {
-	transition: transform 240ms var(--volt-exit);
+	transition: transform 160ms var(--volt-exit);
 }
 
 .volt-sheet.dragging,
@@ -152,17 +200,49 @@
 	text-overflow: ellipsis;
 }
 
+/* The back arrow of a sheet opened from another sheet (`back`): it leads the header, as on a page. */
+.volt-sheet-back {
+	flex: none;
+	width: 36px;
+	height: 36px;
+	margin: -2px 0 -2px -10px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: none;
+	color: inherit;
+	cursor: pointer;
+}
+
+.monaco-workbench .volt-sheet-header .volt-sheet-back .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+.volt-sheet-back:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -2px;
+}
+
 .volt-sheet-body {
 	position: relative;
 	flex: 1 1 auto;
 	min-height: 0;
-	overflow: auto;
+	overflow-x: hidden;
+	overflow-y: auto;
 	overscroll-behavior: contain;
 	touch-action: pan-y;
+	-webkit-overflow-scrolling: touch;
+}
+
+.volt-sheet-layer.reduced-motion .volt-sheet-backdrop {
+	transition-duration: 1ms;
 }
 
 .volt-sheet-layer.reduced-motion .volt-sheet {
-	transition: opacity 150ms ease-out;
+	transition: opacity 120ms ease-out;
 }
 
 .volt-sheet-layer.reduced-motion .volt-sheet.entering,
@@ -213,7 +293,7 @@
 	pointer-events: auto;
 	touch-action: none;
 	transform: translate3d(0, 0, 0);
-	transition: transform 420ms var(--volt-spring);
+	transition: transform 200ms var(--volt-enter);
 	will-change: transform;
 }
 
@@ -228,11 +308,11 @@
 }
 
 .volt-page-layer.closing .volt-page {
-	transition: transform 260ms var(--volt-exit);
+	transition: transform 160ms var(--volt-exit);
 }
 
 .volt-page-layer.reduced-motion .volt-page {
-	transition: opacity 150ms ease-out;
+	transition: opacity 120ms ease-out;
 }
 
 .volt-page-layer.reduced-motion .volt-page.entering,
@@ -299,9 +379,11 @@
 	position: relative;
 	flex: 1 1 auto;
 	min-height: 0;
-	overflow: auto;
+	overflow-x: hidden;
+	overflow-y: auto;
 	overscroll-behavior: contain;
 	touch-action: pan-y;
+	-webkit-overflow-scrolling: touch;
 	padding-bottom: var(--volt-safe-bottom, 0px);
 }
 
@@ -340,20 +422,20 @@
 	background: currentColor;
 	opacity: 0.2;
 	transform: scale(0.12);
-	transition: transform 420ms cubic-bezier(0.2, 0, 0, 1), opacity 260ms ease-out;
+	transition: transform 240ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease-out;
 }
 
 /* Round (icon buttons, the navigation's icons): a disc that swells out from the icon's center and fades as it goes. */
 .volt-ripple.round .volt-ripple-wave {
 	opacity: 0.18;
 	transform: scale(0.35);
-	transition: transform 360ms cubic-bezier(0.2, 0, 0, 1), opacity 200ms ease-out;
+	transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), opacity 160ms ease-out;
 }
 
 .volt-ripple.round.fading .volt-ripple-wave {
 	transform: scale(1.08);
 	opacity: 0;
-	transition: transform 420ms cubic-bezier(0.2, 0, 0, 1), opacity 360ms ease-out 100ms;
+	transition: transform 220ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease-out 20ms;
 }
 
 .volt-ripple.spreading .volt-ripple-wave {
@@ -362,7 +444,7 @@
 
 .volt-ripple.fading .volt-ripple-wave {
 	opacity: 0;
-	transition: transform 420ms cubic-bezier(0.2, 0, 0, 1), opacity 280ms ease-out 80ms;
+	transition: transform 240ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease-out 20ms;
 }
 
 .volt-ripple.cancelled .volt-ripple-wave {

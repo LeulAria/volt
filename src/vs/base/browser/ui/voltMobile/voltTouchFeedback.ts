@@ -24,7 +24,7 @@ export const VOLT_TOUCH_INTERACTIVE = [
 
 /** Never: text, code and terminals keep the platform's own touch behavior. */
 export const VOLT_TOUCH_EXCLUDED = [
-	'input', 'textarea', 'select', '[contenteditable="true"]', '.monaco-editor .view-lines', '.monaco-editor .inputarea',
+	'input', 'textarea', 'select', '[contenteditable=""]', '[contenteditable="true"]', '[contenteditable="plaintext-only"]', '.monaco-editor .view-lines', '.monaco-editor .inputarea',
 	'.xterm-screen', '.monaco-sash', '.volt-no-ripple',
 ].join(', ');
 
@@ -201,7 +201,8 @@ export class VoltTouchFeedback extends Disposable {
 			return;
 		}
 		ripple.classList.add(cancelled ? 'cancelled' : 'fading');
-		setTimeout(() => ripple.remove(), cancelled ? 120 : 520);
+		// As long as the fade in voltMobile.css, and a little more.
+		setTimeout(() => ripple.remove(), cancelled ? 120 : 300);
 	}
 
 	private drawRipple(target: HTMLElement, rect: DOMRect, icon: boolean, x: number, y: number, center: { readonly x: number; readonly y: number }): HTMLElement {

@@ -742,6 +742,8 @@ export class SmoothScrollableElement extends AbstractScrollableElement {
 export class DomScrollableElement extends AbstractScrollableElement {
 
 	private _element: HTMLElement;
+	/** Volt: the model is taking the element's own scroll position (a native scroll). */
+	private _followingElement = false;
 
 	constructor(element: HTMLElement, options: ScrollableElementCreationOptions) {
 		options = options || {};
@@ -755,6 +757,10 @@ export class DomScrollableElement extends AbstractScrollableElement {
 		this._register(scrollable);
 		this._element = element;
 		this._register(this.onScroll((e) => {
+			// Volt: a position read back from the element is not written to it again (that would stop a finger's fling).
+			if (this._followingElement) {
+				return;
+			}
 			if (e.scrollTopChanged) {
 				this._element.scrollTop = e.scrollTop;
 			}
@@ -762,6 +768,23 @@ export class DomScrollableElement extends AbstractScrollableElement {
 				this._element.scrollLeft = e.scrollLeft;
 			}
 		}));
+		// Volt: on a touch screen the element scrolls natively under a finger, on the axes that show a
+		// scrollbar (voltMobile.css, `volt-touch-scroll-*`). The model follows the element then, as it
+		// does when the browser scrolls it to bring a focused field into view. Off by less than a pixel
+		// is the model's own fraction, which the element rounds.
+		element.classList.toggle('volt-touch-scroll-y', (options.vertical ?? ScrollbarVisibility.Auto) !== ScrollbarVisibility.Hidden);
+		element.classList.toggle('volt-touch-scroll-x', (options.horizontal ?? ScrollbarVisibility.Auto) !== ScrollbarVisibility.Hidden);
+		this._register(dom.addDisposableListener(element, 'scroll', () => {
+			const position = this._scrollable.getCurrentScrollPosition();
+			if (Math.abs(position.scrollTop - element.scrollTop) >= 1 || Math.abs(position.scrollLeft - element.scrollLeft) >= 1) {
+				this._followingElement = true;
+				try {
+					this.scanDomNode();
+				} finally {
+					this._followingElement = false;
+				}
+			}
+		}, { passive: true }));
 		this.scanDomNode();
 	}
 
