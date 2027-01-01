@@ -6,12 +6,13 @@
 import '../media/agentPullRequests.css';
 import { $, addDisposableListener, append, getWindow } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { createModeIcon } from '../chrome/agentModeIcons.js';
 import { prefersReducedMotion } from '../editor/agentThreadScroll.js';
 import { Event } from '../../../../../base/common/event.js';
-import { Disposable, DisposableStore, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { extUriIgnorePathCase } from '../../../../../base/common/resources.js';
 import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
@@ -29,6 +30,9 @@ import { AGENT_TOOLS_VISIBILITY_EVENT } from '../../../../browser/parts/titlebar
 import { IWorkbenchLayoutService } from '../../../../services/layout/browser/layoutService.js';
 import { IVoltPluginUiService } from '../../../voltCustomize/browser/voltPluginUi.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { IVoltDetailSheet, voltSheetContainer, voltSheetRestoresFocus } from '../chrome/voltDetailSheet.js';
+import { changesSheetModel, IChangesSheetOptions, openChangesSheet, openPullRequestSheet } from './agentComposerSheets.js';
+import { composerSurfaceIsSheet } from './agentComposerSurfaces.js';
 import { createCompactIcon } from '../context/agentContextUsageView.js';
 import { IAgentPullRequestService } from '../pullRequests/agentPullRequestService.js';
 import { AgentPullRequestHoverCard } from '../pullRequests/agentPullRequestHoverCard.js';
@@ -272,6 +276,15 @@ export class AgentComposerChips extends Disposable {
 	private readonly overflowPanel: HTMLElement;
 	private overflowOpen = false;
 	private layoutHandle: number | undefined;
+	/**
+	 * On a phone the pull request's hover card, the changes and the "..." panel are bottom sheets
+	 * (agentComposerSurfaces.ts says which, agentComposerSheets.ts draws them).
+	 */
+	private readonly prSheet = this._register(new MutableDisposable<IDisposable>());
+	private readonly changesSheetStore = this._register(new MutableDisposable<DisposableStore>());
+	private changesSheet: IVoltDetailSheet | undefined;
+	private readonly overflowSheetStore = this._register(new MutableDisposable<DisposableStore>());
+	private overflowSheet: VoltSheet | undefined;
 	private readonly scrollExit = this._register(new MutableDisposable());
 	private readonly changesExit = this._register(new MutableDisposable());
 	private readonly commitExit = this._register(new MutableDisposable());
@@ -485,7 +498,8 @@ export class AgentComposerChips extends Disposable {
 		const doc = this.element.ownerDocument;
 		this._register(addDisposableListener(doc, 'mousedown', e => {
 			const target = e.target as Node | null;
-			if (this.overflowOpen && target && !this.moreChip.contains(target) && !this.overflowPanel.contains(target)) {
+			// The sheet the panel sits in on a phone (its grabber, its header) is the panel's own.
+			if (this.overflowOpen && target && !this.moreChip.contains(target) && !this.overflowPanel.contains(target) && !this.overflowSheet?.element.contains(target)) {
 				this.setOverflowOpen(false);
 			}
 		}, true));
@@ -514,15 +528,12 @@ export class AgentComposerChips extends Disposable {
 		this._register(addDisposableListener(this.changesChip, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();
-			if (this.options.onChangesClick) {
-				this.options.onChangesClick();
+			// A phone: the counts with Review and the next git step as a sheet, one tap from the chip.
+			if (composerSurfaceIsSheet('changes')) {
+				this.showChangesSheet();
 				return;
 			}
-			if (this.sessionId) {
-				void openAgentChanges(this.instantiationService, this.editorService, this.editorGroupsService, this.sessionId);
-				return;
-			}
-			void this.commandService.executeCommand('workbench.view.scm');
+			this.reviewChanges();
 		}));
 		this._register(addDisposableListener(this.terminalsChip, 'click', e => {
 			e.preventDefault();
@@ -547,6 +558,11 @@ export class AgentComposerChips extends Disposable {
 			e.preventDefault();
 			e.stopPropagation();
 			if (this.pr) {
+				// No hover under a finger: a tap shows what the hover card holds, with Open as its first action.
+				if (composerSurfaceIsSheet('pullRequest')) {
+					this.showPullRequestSheet();
+					return;
+				}
 				void this.commandService.executeCommand(SHOW_PULL_REQUESTS_COMMAND_ID, this.sessionId);
 			}
 		}));
@@ -600,6 +616,9 @@ export class AgentComposerChips extends Disposable {
 		}
 		this.sessionId = sessionId;
 		this.switchedAt = Date.now();
+		// The last chat's pull request and changes are not this one's.
+		this.prSheet.clear();
+		this.changesSheetStore.clear();
 		this.syncComments();
 		// Now, not after the debounce: the last chat's chips would show on this one, then vanish.
 		if (sessionId) {
@@ -985,7 +1004,83 @@ export class AgentComposerChips extends Disposable {
 		this.terminalsLabelEl.textContent = this.runningTerminals === 1
 			? localize('voltAgent.oneTerminal', "1 Terminal")
 			: localize('voltAgent.manyTerminals', "{0} Terminals", this.runningTerminals);
+		this.updateChangesSheet();
 		this.scheduleLayout();
+	}
+
+	/** The chat's Changes tab (or Source Control without a chat), as a click on the Changes chip opens it. */
+	private reviewChanges(): void {
+		if (this.options.onChangesClick) {
+			this.options.onChangesClick();
+			return;
+		}
+		if (this.sessionId) {
+			void openAgentChanges(this.instantiationService, this.editorService, this.editorGroupsService, this.sessionId);
+			return;
+		}
+		void this.commandService.executeCommand('workbench.view.scm');
+	}
+
+	private changesSheetOptions(): IChangesSheetOptions {
+		return {
+			anchor: this.changesChip,
+			stats: () => {
+				const branch = this.gitControl.branch;
+				return { insertions: this.insertions, deletions: this.deletions, files: this.changedFiles, ...(branch ? { branch } : {}) };
+			},
+			review: () => this.reviewChanges(),
+			// A subagent's read-only chat commits nothing: its parent owns the branch.
+			quick: () => this.options.readOnlyChat?.() ? undefined : this.gitControl.quick,
+			runQuick: async () => {
+				const moved = await this.gitControl.runQuickAndReport();
+				// The tile offers the step that follows (Push after Commit) while its check still shows.
+				await this.gitControl.refresh();
+				this.updateChangesSheet();
+				return moved;
+			},
+			more: () => void this.gitControl.showMenuAt(this.changesChip),
+		};
+	}
+
+	private showChangesSheet(): void {
+		if (this.changesSheet) {
+			return;
+		}
+		this.setOverflowOpen(false);
+		const handle = openChangesSheet(this.changesSheetOptions());
+		const store = new DisposableStore();
+		store.add(handle);
+		this.changesSheet = handle;
+		store.add(toDisposable(() => {
+			if (this.changesSheet === handle) {
+				this.changesSheet = undefined;
+			}
+		}));
+		this.changesSheetStore.value = store;
+		store.add(handle.onDidHide(() => {
+			if (this.changesSheetStore.value === store) {
+				this.changesSheetStore.clear();
+			}
+		}));
+		// The git step is read again for the sheet: the chip may never have shown it (Changes takes its place).
+		void this.gitControl.refresh().then(() => this.updateChangesSheet());
+	}
+
+	private updateChangesSheet(): void {
+		this.changesSheet?.update(changesSheetModel(this.changesSheetOptions()));
+	}
+
+	private showPullRequestSheet(): void {
+		this.prHoverCard?.hide();
+		this.setOverflowOpen(false);
+		const sheet = openPullRequestSheet(this.instantiationService, { anchor: this.prChip, link: () => this.pr?.link, sessionId: () => this.sessionId });
+		this.prSheet.value = sheet;
+		const hidden = sheet.handle.onDidHide(() => {
+			hidden.dispose();
+			if (this.prSheet.value === sheet) {
+				this.prSheet.clear();
+			}
+		});
 	}
 
 	/** The chips that fold into "..." when the row runs out of room, in row order. The arrow never does. */
@@ -1097,10 +1192,64 @@ export class AgentComposerChips extends Disposable {
 		this.overflowOpen = open;
 		this.moreChip.setAttribute('aria-expanded', String(open));
 		this.moreChip.classList.toggle('open', open);
+		// A phone has no room for a panel above the row: the chips that did not fit rise in a sheet.
+		if (open && composerSurfaceIsSheet('overflow')) {
+			this.showOverflowSheet();
+			return;
+		}
+		if (this.overflowSheet) {
+			// It slides away; the panel goes back under the row once it is gone (showOverflowSheet).
+			this.overflowSheet.hide();
+			return;
+		}
 		this.overflowPanel.classList.toggle('closed', !open);
 		if (open) {
 			this.positionOverflowPanel();
 		}
+	}
+
+	private showOverflowSheet(): void {
+		if (this.overflowSheet?.visible) {
+			return;
+		}
+		// One still sliding away gives the panel back first.
+		this.overflowSheetStore.clear();
+		const store = new DisposableStore();
+		const title = localize('voltAgent.moreChips', "More");
+		const sheet = new VoltSheet({
+			container: voltSheetContainer(this.element),
+			ariaLabel: title,
+			title,
+			className: 'volt-composer-overflow-sheet',
+			restoreFocus: voltSheetRestoresFocus(this.element),
+		});
+		// Hidden before it is disposed, so its place among the open surfaces (the system Back) is given up.
+		store.add(toDisposable(() => sheet.hide()));
+		store.add(sheet);
+		this.overflowSheet = sheet;
+		sheet.body.appendChild(this.overflowPanel);
+		this.overflowPanel.classList.remove('closed');
+		// A chip tapped here opens its own sheet or a tab: this sheet goes first, so it is not left over it.
+		store.add(addDisposableListener(this.overflowPanel, 'click', () => this.setOverflowOpen(false), true));
+		store.add(toDisposable(() => {
+			// Back under the row, closed, where layoutOverflow measures the chips.
+			this.overflowPanel.classList.add('closed');
+			this.element.appendChild(this.overflowPanel);
+			if (this.overflowSheet === sheet) {
+				this.overflowSheet = undefined;
+			}
+		}));
+		this.overflowSheetStore.value = store;
+		store.add(sheet.onDidHide(() => {
+			if (this.overflowSheetStore.value !== store) {
+				return;
+			}
+			this.overflowOpen = false;
+			this.moreChip.setAttribute('aria-expanded', 'false');
+			this.moreChip.classList.remove('open');
+			this.overflowSheetStore.clear();
+		}));
+		sheet.show();
 	}
 
 	/** Right edge on the "..." chip's right edge, just above the row. */

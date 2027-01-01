@@ -217,8 +217,46 @@ Sheets and pages open in a fifth of a second. If your device asks for reduced mo
 
 1. Tap the model under the composer. The models open in a sheet, without the keyboard.
 2. The model in use has a check. Tap **Edit** beside it.
-3. The model's options open in a second sheet. Tap an **Effort** level.
+3. The model's options open in a second sheet. Under **Effort**, drag along the ruler of ticks or tap a tick. The
+   picked level is the tall tick in the accent colour, and the phone ticks as you pass each level. The list of levels
+   under the ruler still works: tap a name instead.
 4. Tap the back arrow to return to the models, or drag the sheet down.
+
+With a keyboard or a screen reader the ruler is a slider: the arrow keys move one level, <kbd>Home</kbd> and
+<kbd>End</kbd> go to the lowest and the highest, and the level is read by name.
+
+### Chips and cards as sheets
+
+A phone has no room for a card beside its button, and a finger cannot hover. So everything around the composer opens
+as a bottom sheet when you tap it. The sheet shows one thing: a large figure, a line under it, a row of actions, then
+the details as rows. Drag it down, tap above it or use the system Back to close it.
+
+| You tap | The sheet shows |
+| --- | --- |
+| The context meter | **Context Usage**: how full the window is, what fills it, **Compact now**, **New chat** and **Details**. |
+| **Session usage** beside it | The chat's cost or tokens, by token type and by model, and its latest turns. Tap a turn to jump to it. |
+| The branch, or **Worktree** beside it | The branch and where the chat runs, with **Copy name** and **Move chat**. |
+| A **PR** chip | The pull request's state, checks, branches and size, with **Open**, **Merge** when nothing blocks it, and **Refresh**. |
+| **Changes** | Lines added and removed, with **Review**, the next git step (such as **Commit & Push**) and **More**. |
+| **...** at the end of the chip row | The chips that did not fit. |
+| Permissions, a waiting job, terminals, agents, a usage limit | The same list as on the desktop, as a sheet. |
+
+A tablet with a touch screen keeps the desktop's cards and menus. The branch, **Worktree** and the **PR** chip open
+their sheet there too, because their details otherwise need a hover.
+
+An action that takes time shows its progress in its own button. **Compact now**, **Copy**, **Merge**, **Refresh** and
+the git step show a spinner while they work and take no second tap. Then they show a check, or shake once and say what
+went wrong. The button keeps its size, so nothing around it moves. On a phone the **Commit** chip above the composer
+does the same.
+
+#### Example: free up a full context window from your phone
+
+A long chat is at 86% and you are away from your desk.
+
+1. Tap the context meter under the composer. **Context Usage** opens with **86%** and the tokens under it.
+2. Read the rows under **In the window**. **Conversation** is the large part, so compacting will help.
+3. Tap **Compact now**. The tile shows a spinner while the agent summarizes the conversation, then a check.
+4. The figure drops. Drag the sheet down and send your next message.
 
 ### A bent foldable
 

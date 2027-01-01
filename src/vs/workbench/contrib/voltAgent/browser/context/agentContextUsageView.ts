@@ -11,6 +11,7 @@ import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposab
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IFileService } from '../../../../../platform/files/common/files.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -35,11 +36,16 @@ import {
 } from './agentContextUsage.js';
 import { WORKTREE_ICON_PATHS } from '../chrome/accessIcons.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
+import { IVoltDetailModel, IVoltDetailSheet, IVoltDetailTile, openVoltDetailSheet, voltSheetContainer } from '../chrome/voltDetailSheet.js';
+import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
+import { composerSurfaceIsSheet } from '../composer/agentComposerSurfaces.js';
+import { NEW_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { formatCost } from '../usage/agentUsageFormat.js';
 import { chatBudgetGate, IChatBudgetGate } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
 import { friendlyToolTitle } from '../blocks/agentHostToolActivity.js';
 import { buildAgentUsage, buildSessionUsage, buildToolUsage, ISessionAgentUsage, ISessionUsageMessage, ISessionUsageModelRef, ISessionUsageOptions, ISessionUsageSummary, ISessionUsageTask, sessionModelIds } from './agentSessionUsage.js';
 import { AgentSessionUsagePanel, createSessionUsageIcon, ISessionUsageExtras, ISubagentBudget } from './agentSessionUsagePanel.js';
+import { contextSheetFacts, renderSessionTurnList, sessionIsPriced, sessionSheetFacts, sessionSheetMetric, sessionSheetSummaryText, sessionSheetTurns, UsageSheetMetric } from './agentUsageSheets.js';
 
 /** A refresh that would count this many messages never counted before waits for the window to be idle. */
 const COUNT_NOW_MAX = 200;
@@ -107,6 +113,26 @@ export interface IAgentContextUsageHost {
 	getSubagentBudget?(): ISubagentBudget | undefined;
 	/** After the session figures were recounted while a budget is set. */
 	onDidRefreshChatSpend?(spend: IAgentChatSpend): void;
+	/** The phone sheet's New chat tile. Absent: it opens a new chat as the New Chat command does. */
+	newChatFromHere?(): void | Promise<void>;
+}
+
+/** A compaction asked for from the phone sheet's tile, until the agent is done with it. */
+interface ICompactRun {
+	readonly usedBefore: number;
+	started: boolean;
+	readonly resolve: (shrank: boolean) => void;
+	readonly reject: (error: Error) => void;
+}
+
+/** The Session Usage sheet while it is open. */
+interface ISessionSheet {
+	readonly handle: IVoltDetailSheet;
+	readonly turns: MutableDisposable<IDisposable>;
+	/** What the list of turns last showed, so a refresh that changes nothing leaves the list alone. */
+	turnsKey: string;
+	/** The figure the user asked to lead with; undefined until they tap the tile. */
+	metric: UsageSheetMetric | undefined;
 }
 
 export class AgentContextUsageView extends Disposable {
@@ -150,6 +176,17 @@ export class AgentContextUsageView extends Disposable {
 	/** A count of a just-opened chat waiting for the window to be idle (see {@link refreshNow}). */
 	private readonly countLater = this._register(new MutableDisposable());
 	private readonly sessionTasksTimer = this._register(new MutableDisposable());
+	/** On a phone the two cards are bottom sheets (agentUsageSheets.ts), and the branch has one too. */
+	private readonly contextSheetStore = this._register(new MutableDisposable<DisposableStore>());
+	private contextSheet: IVoltDetailSheet | undefined;
+	private readonly sessionSheetStore = this._register(new MutableDisposable<DisposableStore>());
+	private sessionSheet: ISessionSheet | undefined;
+	/** The full Session Usage card (the chart of every turn), a page over the sheet. */
+	private readonly sessionDetailsStore = this._register(new MutableDisposable<DisposableStore>());
+	private sessionDetailsPanel: AgentSessionUsagePanel | undefined;
+	private readonly branchSheetStore = this._register(new MutableDisposable<DisposableStore>());
+	private branchSheet: IVoltDetailSheet | undefined;
+	private compactRun: ICompactRun | undefined;
 
 	constructor(
 		private readonly host: IAgentContextUsageHost,
@@ -161,6 +198,7 @@ export class AgentContextUsageView extends Disposable {
 		@INotificationService private readonly notificationService: INotificationService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IVoltFeatureService private readonly features: IVoltFeatureService,
+		@ICommandService private readonly commandService: ICommandService,
 	) {
 		super();
 		this.scanner = new AgentCustomizationScanner(fileService);
@@ -200,7 +238,20 @@ export class AgentContextUsageView extends Disposable {
 		this._register(addDisposableListener(this.branchButton, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();
+			// No hover on a phone: a tap shows what the tooltip and the chevron's menu hold, in a sheet.
+			if (composerSurfaceIsSheet('branch')) {
+				this.showBranchSheet();
+				return;
+			}
 			void this.copyBranchName();
+		}));
+		this._register(addDisposableListener(this.envChip, 'click', e => {
+			if (!composerSurfaceIsSheet('environment')) {
+				return;
+			}
+			e.preventDefault();
+			e.stopPropagation();
+			this.showBranchSheet();
 		}));
 		this._register(addDisposableListener(this.branchChevron, 'click', e => {
 			e.preventDefault();
@@ -210,6 +261,11 @@ export class AgentContextUsageView extends Disposable {
 		this._register(addDisposableListener(this.sessionButton, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();
+			if (composerSurfaceIsSheet('sessionUsage')) {
+				this.showSessionSheet();
+				this.sessionButton.blur();
+				return;
+			}
 			if (this.sessionPanel) {
 				this.hideSessionPanel();
 			} else {
@@ -220,7 +276,11 @@ export class AgentContextUsageView extends Disposable {
 		this._register(addDisposableListener(this.contextButton, 'click', e => {
 			e.preventDefault();
 			e.stopPropagation();
-			this.togglePanel();
+			if (composerSurfaceIsSheet('contextUsage')) {
+				this.showContextSheet();
+			} else {
+				this.togglePanel();
+			}
 			this.contextButton.blur();
 		}));
 		this._register(this.hostTools.onDidChangeMcp(() => void this.refreshOverhead()));
@@ -242,6 +302,7 @@ export class AgentContextUsageView extends Disposable {
 	 * is idle, after its first frame; the meter shows nothing of the last chat meanwhile.
 	 */
 	private refreshNow(countNow: boolean): void {
+		this.syncCompactRun();
 		const messages = this.host.getUsageInput().messages;
 		const hasChat = messages.length > 0;
 		this.contextButton.hidden = !hasChat;
@@ -251,6 +312,7 @@ export class AgentContextUsageView extends Disposable {
 			this.countLater.clear();
 			this.contextButton.classList.remove('counting');
 			this.hidePanel();
+			this.contextSheet?.hide();
 			this.host.onDidRefresh?.(0);
 			return;
 		}
@@ -280,11 +342,12 @@ export class AgentContextUsageView extends Disposable {
 			? localize('voltAgent.contextUsageCompacting', "Compacting context · {0} / {1}", used, limit)
 			: localize('voltAgent.contextUsageDetail', "Context usage: {0} / {1}", used, limit);
 		this.contextButton.setAttribute('aria-label', detail);
-		this.contextButton.setAttribute('aria-expanded', String(this.open));
+		this.contextButton.setAttribute('aria-expanded', String(this.open || !!this.contextSheet));
 		setAgentTooltip(this.contextButton, detail);
 		if (this.open && this.popup) {
 			this.fillPopup(this.popup, snapshot);
 		}
+		this.contextSheet?.update(this.contextSheetModel(snapshot));
 		this.host.onDidRefresh?.(snapshot.percent, snapshot.used, snapshot.limit);
 	}
 
@@ -319,6 +382,15 @@ export class AgentContextUsageView extends Disposable {
 		setAgentTooltip(this.envChip, worktree
 			? path ? localize('voltAgent.status.worktreeAt', "Runs in a worktree: {0}", path) : localize('voltAgent.status.worktreeTooltip', "Runs in a worktree")
 			: localize('voltAgent.env.localTooltip', "Runs in your checkout"));
+		// Where a tap opens its sheet (no hover), it is a button to assistive technology too.
+		if (composerSurfaceIsSheet('environment')) {
+			this.envChip.setAttribute('role', 'button');
+			this.envChip.tabIndex = 0;
+		} else {
+			this.envChip.removeAttribute('role');
+			this.envChip.removeAttribute('tabindex');
+		}
+		this.branchSheet?.update(this.branchSheetModel());
 	}
 
 	/**
@@ -582,13 +654,14 @@ export class AgentContextUsageView extends Disposable {
 		const summary = hasChat && (usageOn || budgeted) ? this.sessionSummary() : undefined;
 		const show = usageOn && !!summary && summary.turns.length > 0;
 		this.sessionButton.hidden = !show;
-		const agents = summary && (budgeted || this.sessionPanel) ? this.sessionAgents(summary) : undefined;
+		const agents = summary && (budgeted || this.sessionPanel || this.sessionDetailsPanel) ? this.sessionAgents(summary) : undefined;
 		const spend = summary ? this.chatSpendOf(summary, agents) : undefined;
 		if (spend && budgeted) {
 			this.host.onDidRefreshChatSpend?.(spend);
 		}
 		if (!summary || !show || !spend) {
 			this.hideSessionPanel();
+			this.sessionSheet?.handle.hide();
 			return;
 		}
 		const priced = summary.turns.length > summary.unpricedTurns;
@@ -604,12 +677,25 @@ export class AgentContextUsageView extends Disposable {
 		this.sessionButton.setAttribute('aria-expanded', String(!!this.sessionPanel));
 		setAgentTooltip(this.sessionButton, detail);
 		this.sessionPanel?.update(summary, this.sessionExtras(summary, agents, spend));
+		if (this.sessionSheet) {
+			this.fillSessionSheet(this.sessionSheet, summary, spend);
+		}
+		this.sessionDetailsPanel?.update(summary, this.sessionExtras(summary, agents, spend));
 	}
 
-	/** Closes whichever card is open: Context Usage or Session Usage. */
+	/** Closes whichever card is open: Context Usage or Session Usage, and their sheets on a phone. */
 	hidePanels(): void {
 		this.hidePanel();
 		this.hideSessionPanel();
+		this.hideSheets();
+	}
+
+	/** Slides away every sheet this view opened. */
+	private hideSheets(): void {
+		this.sessionDetailsStore.clear();
+		this.sessionSheet?.handle.hide();
+		this.contextSheet?.hide();
+		this.branchSheet?.hide();
 	}
 
 	hideSessionPanel(): void {
@@ -669,6 +755,340 @@ export class AgentContextUsageView extends Disposable {
 			}
 		}));
 		this.sessionButton.setAttribute('aria-expanded', 'true');
+	}
+
+	// ---- Phone sheets --------------------------------------------------------------------
+
+	/** One of this view's sheets, kept in `slot` while it is open; `onGone` runs once it is closed or replaced. */
+	private openSheet(slot: MutableDisposable<DisposableStore>, handle: IVoltDetailSheet, onGone: () => void): void {
+		const store = new DisposableStore();
+		store.add(handle);
+		store.add(toDisposable(onGone));
+		slot.value = store;
+		store.add(handle.onDidHide(() => {
+			if (slot.value === store) {
+				slot.clear();
+			}
+		}));
+	}
+
+	/** Context Usage on a phone: how full the window is as the figure, what fills it, and what to do about it. */
+	private showContextSheet(): void {
+		if (this.contextSheet) {
+			return;
+		}
+		this.host.onWillOpenPanel?.();
+		this.hidePanels();
+		void this.refreshOverhead();
+		const title = localize('voltAgent.contextUsageTitle', "Context Usage");
+		const handle = openVoltDetailSheet({ anchor: this.contextButton, ariaLabel: title, title, className: 'volt-context-usage-sheet' }, this.contextSheetModel(this.snapshot()));
+		this.contextSheet = handle;
+		this.contextButton.setAttribute('aria-expanded', 'true');
+		this.openSheet(this.contextSheetStore, handle, () => {
+			if (this.contextSheet === handle) {
+				this.contextSheet = undefined;
+				this.contextButton.setAttribute('aria-expanded', 'false');
+			}
+		});
+	}
+
+	private contextSheetModel(snapshot: IContextUsageSnapshot): IVoltDetailModel {
+		const doc = this.contextButton.ownerDocument;
+		const compactState = this.host.compact ? this.host.getCompactState?.() : undefined;
+		const tiles: IVoltDetailTile[] = [];
+		if (compactState) {
+			// While it runs the tile says so; the line under the tiles is for why it cannot start.
+			const blocked = compactState.running ? undefined : compactState.blockedReason;
+			tiles.push({
+				id: 'compact',
+				label: compactState.running ? localize('voltAgent.compaction.runningShort', "Compacting") : localize('voltAgent.contextSheet.compactNow', "Compact now"),
+				icon: () => createCompactIcon(doc),
+				disabled: !!compactState.blockedReason,
+				...(blocked ? { disabledReason: blocked } : {}),
+				progress: true,
+				run: () => this.compactFromSheet(),
+			});
+		}
+		tiles.push({
+			id: 'newChat',
+			label: localize('voltAgent.contextSheet.newChat', "New chat"),
+			icon: Codicon.add,
+			run: () => this.newChatFromSheet(),
+			closeWhenDone: true,
+		});
+		// The session's figures are a page further, when the chat has any (and the Usage feature is on).
+		if (!this.sessionButton.hidden) {
+			tiles.push({
+				id: 'details',
+				label: localize('voltAgent.contextSheet.details', "Details"),
+				icon: () => createSessionUsageIcon(doc),
+				run: () => this.showSessionSheet(true),
+			});
+		}
+		return { ...contextSheetFacts(snapshot), tiles };
+	}
+
+	/**
+	 * Compact now, from the sheet's tile. Resolves when the agent is done: true when the window
+	 * shrank (the tile shows a check), false when it ended with nothing to show for it. Rejects
+	 * when it could not start; the tile then says why.
+	 */
+	private compactFromSheet(): Promise<boolean> {
+		const state = this.host.compact ? this.host.getCompactState?.() : undefined;
+		if (!this.host.compact || !state || state.blockedReason) {
+			return Promise.reject(new Error(state?.blockedReason ?? localize('voltAgent.contextSheet.compactUnavailable', "Compacting is unavailable right now")));
+		}
+		if (this.compactRun) {
+			return Promise.resolve(false);
+		}
+		const usedBefore = this.snapshot().used;
+		return new Promise<boolean>((resolve, reject) => {
+			this.compactRun = { usedBefore, started: false, resolve, reject };
+			this.host.compact?.();
+			// A host that cannot say whether it compacts gives the tile nothing to wait for.
+			if (!this.host.isCompacting) {
+				this.compactRun = undefined;
+				resolve(false);
+				return;
+			}
+			this.syncCompactRun();
+		});
+	}
+
+	/** Follows a compaction the sheet asked for: it has started once the host says so, and is over when the host stops saying so. */
+	private syncCompactRun(): void {
+		const run = this.compactRun;
+		if (!run) {
+			return;
+		}
+		if (this.host.isCompacting?.()) {
+			run.started = true;
+			return;
+		}
+		this.compactRun = undefined;
+		if (!run.started) {
+			run.reject(new Error(localize('voltAgent.contextSheet.compactNotStarted', "Compacting did not start")));
+			return;
+		}
+		run.resolve(this.snapshot().used < run.usedBefore);
+	}
+
+	private async newChatFromSheet(): Promise<void> {
+		if (this.host.newChatFromHere) {
+			await this.host.newChatFromHere();
+			return;
+		}
+		await this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
+	}
+
+	/**
+	 * Session Usage on a phone: the cost (or the tokens) as the figure, a bar by token kind, rows per
+	 * token kind and per model, then the latest turns as a list. `nested`: opened from the Context
+	 * Usage sheet, so a back arrow leads to it.
+	 */
+	private showSessionSheet(nested = false): void {
+		if (this.sessionSheet) {
+			return;
+		}
+		const summary = this.sessionSummary();
+		if (!summary) {
+			return;
+		}
+		if (!nested) {
+			this.host.onWillOpenPanel?.();
+			this.hidePanels();
+		}
+		const title = localize('voltAgent.sessionUsage.title', "Session Usage");
+		const spend = this.chatSpendOf(summary, this.sessionAgents(summary));
+		const handle = openVoltDetailSheet({
+			anchor: this.sessionButton,
+			ariaLabel: title,
+			title,
+			className: 'volt-session-usage-sheet',
+			...(nested ? { back: { label: localize('voltAgent.sessionSheet.back', "Back to Context Usage") }, restoreFocus: false } : {}),
+		}, this.sessionSheetModel(summary, spend, undefined));
+		// The card's token-kind colours (agentEditor.css) paint the bar and the swatches.
+		handle.view.element.classList.add('volt-session-usage');
+		const sheet: ISessionSheet = { handle, turns: new MutableDisposable<IDisposable>(), turnsKey: '', metric: undefined };
+		this.sessionSheet = sheet;
+		this.sessionButton.setAttribute('aria-expanded', 'true');
+		this.fillSessionSheet(sheet, summary, spend, false);
+		this.openSheet(this.sessionSheetStore, handle, () => {
+			sheet.turns.dispose();
+			if (this.sessionSheet === sheet) {
+				this.sessionSheet = undefined;
+				this.sessionDetailsStore.clear();
+				this.sessionButton.setAttribute('aria-expanded', 'false');
+			}
+		});
+	}
+
+	private sessionSheetModel(summary: ISessionUsageSummary, spend: IAgentChatSpend, wanted: UsageSheetMetric | undefined): IVoltDetailModel {
+		const metric = sessionSheetMetric(summary, wanted);
+		const priced = sessionIsPriced(summary);
+		const doc = this.sessionButton.ownerDocument;
+		const tiles: IVoltDetailTile[] = [
+			{
+				id: 'metric',
+				label: metric === 'cost' ? localize('voltAgent.sessionSheet.showTokens', "Show tokens") : localize('voltAgent.sessionSheet.showCost', "Show cost"),
+				icon: Codicon.arrowSwap,
+				disabled: !priced,
+				...(priced ? {} : { disabledReason: localize('voltAgent.sessionUsage.noPrice', "No price known") }),
+				run: () => this.toggleSessionSheetMetric(),
+			},
+			{
+				id: 'details',
+				label: localize('voltAgent.contextSheet.details', "Details"),
+				icon: () => createSessionUsageIcon(doc),
+				run: () => this.showSessionDetails(),
+			},
+			{
+				id: 'copy',
+				label: localize('voltAgent.sessionSheet.copy', "Copy"),
+				icon: Codicon.copy,
+				progress: true,
+				run: () => this.clipboardService.writeText(sessionSheetSummaryText(summary)),
+			},
+		];
+		const budget = spend.gate.state !== 'off' ? { budgetUsd: spend.budgetUsd, spentUsd: spend.spentUsd } : undefined;
+		return { ...sessionSheetFacts(summary, metric, budget), tiles };
+	}
+
+	private fillSessionSheet(sheet: ISessionSheet, summary: ISessionUsageSummary, spend: IAgentChatSpend, animate = true): void {
+		sheet.handle.view.update(this.sessionSheetModel(summary, spend, sheet.metric));
+		const turns = sessionSheetTurns(summary, sheet.metric);
+		const key = turns.map(turn => `${turn.index}\t${turn.title}\t${turn.meta}\t${turn.value}`).join('\n');
+		if (key !== sheet.turnsKey) {
+			sheet.turnsKey = key;
+			sheet.turns.value = turns.length ? renderSessionTurnList(this.instantiationService, sheet.handle.view.extra, turns, turn => {
+				if (turn.turnId) {
+					this.host.revealTurn?.(turn.turnId);
+				}
+				this.hideSheets();
+			}) : undefined;
+		}
+		sheet.handle.relayout(animate);
+	}
+
+	private toggleSessionSheetMetric(): void {
+		const sheet = this.sessionSheet;
+		const summary = sheet ? this.sessionSummary() : undefined;
+		if (!sheet || !summary) {
+			return;
+		}
+		sheet.metric = sessionSheetMetric(summary, sheet.metric) === 'cost' ? 'tokens' : 'cost';
+		this.fillSessionSheet(sheet, summary, this.chatSpendOf(summary, this.sessionAgents(summary)));
+	}
+
+	/** The full Session Usage card (the chart of every turn, agents, tools) as a page over the sheet. */
+	private showSessionDetails(): void {
+		const summary = this.sessionSummary();
+		if (!summary || this.sessionDetailsPanel) {
+			return;
+		}
+		const store = new DisposableStore();
+		const title = localize('voltAgent.sessionSheet.detailsTitle', "Usage Details");
+		const sheet = new VoltSheet({
+			container: voltSheetContainer(this.sessionButton),
+			ariaLabel: title,
+			title,
+			className: 'volt-session-usage-details-sheet',
+			detents: ['large'],
+			back: { label: localize('voltAgent.sessionSheet.backToUsage', "Back to Session Usage") },
+			restoreFocus: false,
+		});
+		// Hidden before it is disposed, so its place among the open surfaces (the system Back) is given up.
+		store.add(toDisposable(() => sheet.hide()));
+		store.add(sheet);
+		const panel = store.add(new AgentSessionUsagePanel(append(sheet.body, $('.volt-agent-context-panel')), {
+			close: () => sheet.hide(),
+			revealTurn: turnId => {
+				this.host.revealTurn?.(turnId);
+				this.hideSheets();
+			},
+			...(this.host.openSessionAgent ? {
+				openAgent: row => {
+					if (row.taskId && row.parentId) {
+						const { parentId, taskId } = row;
+						this.hideSheets();
+						this.host.openSessionAgent?.(parentId, taskId);
+					}
+				},
+			} : {}),
+		}));
+		const agents = this.sessionAgents(summary);
+		panel.update(summary, this.sessionExtras(summary, agents, this.chatSpendOf(summary, agents)));
+		this.sessionDetailsPanel = panel;
+		store.add(toDisposable(() => {
+			if (this.sessionDetailsPanel === panel) {
+				this.sessionDetailsPanel = undefined;
+			}
+		}));
+		this.sessionDetailsStore.value = store;
+		store.add(sheet.onDidHide(() => {
+			if (this.sessionDetailsStore.value === store) {
+				this.sessionDetailsStore.clear();
+			}
+		}));
+		sheet.show();
+	}
+
+	/** The branch on a phone: what its tooltip and its chevron hold, since a finger cannot hover. */
+	private showBranchSheet(): void {
+		if (this.branchSheet) {
+			return;
+		}
+		this.host.onWillOpenPanel?.();
+		this.hidePanels();
+		const title = localize('voltAgent.branchSheet.title', "Branch");
+		const handle = openVoltDetailSheet({ anchor: this.branchButton, ariaLabel: title, title, className: 'volt-branch-sheet' }, this.branchSheetModel());
+		this.branchSheet = handle;
+		this.openSheet(this.branchSheetStore, handle, () => {
+			if (this.branchSheet === handle) {
+				this.branchSheet = undefined;
+			}
+		});
+	}
+
+	private branchSheetModel(): IVoltDetailModel {
+		const { name, detached, worktree, path } = this.host.getBranch();
+		const doc = this.branchButton.ownerDocument;
+		const text = this.copyText;
+		const tiles: IVoltDetailTile[] = [{
+			id: 'copy',
+			label: localize('voltAgent.branchSheet.copy', "Copy name"),
+			icon: Codicon.copy,
+			disabled: !text,
+			progress: true,
+			run: () => text ? this.clipboardService.writeText(text) : false,
+		}];
+		if (this.host.openMoveMenu) {
+			tiles.push({
+				id: 'move',
+				label: localize('voltAgent.branchSheet.move', "Move chat"),
+				icon: () => createWorktreeIcon(doc),
+				run: () => this.host.openMoveMenu?.(this.branchButton),
+				closeWhenDone: true,
+			});
+		}
+		const rows = [
+			{
+				label: localize('voltAgent.branchSheet.state', "State"),
+				value: name ? localize('voltAgent.branchSheet.onBranch', "On a branch") : detached ? localize('voltAgent.branchSheet.detached', "Detached") : localize('voltAgent.noRepository', "No git repository"),
+			},
+			{
+				label: localize('voltAgent.branchSheet.runsIn', "Runs in"),
+				value: worktree ? localize('voltAgent.status.worktree', "Worktree") : localize('voltAgent.branchSheet.checkout', "Your checkout"),
+			},
+			...(worktree && path ? [{ label: localize('voltAgent.branchSheet.folder', "Folder"), value: path }] : []),
+		];
+		return {
+			hero: name || detached || localize('voltAgent.noBranch', "No branch"),
+			heroKind: 'text',
+			caption: worktree ? localize('voltAgent.status.worktreeTooltip', "Runs in a worktree") : localize('voltAgent.env.localTooltip', "Runs in your checkout"),
+			tiles,
+			sections: [{ rows }],
+		};
 	}
 
 	private fillPopup(popup: IContextPopupRefs, snapshot: IContextUsageSnapshot): void {
