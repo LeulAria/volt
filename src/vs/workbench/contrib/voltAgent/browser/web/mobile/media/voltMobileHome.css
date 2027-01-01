@@ -1,0 +1,638 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The phone's Inbox and Chats (voltMobileHome.ts): the phone app's page over the agent list. A
+ * large title, a search pill, filter chips with counts, and rows that read project, status, title,
+ * latest line. Sizes and weights are the phone app's (apps/mobile/src/theme, ui); colours are the
+ * workbench theme's, so every Volt theme gets the page.
+ */
+
+/* The part the agent list lives in becomes the page's box (only where it is not positioned already). */
+.monaco-workbench .part.volt-mobile-home-host {
+	position: relative;
+}
+
+/* The desktop's list stays mounted under the page and does the work; it is not drawn or read out. */
+.monaco-workbench .part.volt-mobile-home-shown > :not(.volt-mobile-home) {
+	visibility: hidden;
+}
+
+.monaco-workbench .volt-mobile-home {
+	--vmh-surface: var(--vscode-sideBar-background, var(--vscode-editor-background));
+	--vmh-fg: var(--vscode-foreground);
+	--vmh-fg-secondary: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+	--vmh-fg-tertiary: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+	--vmh-fg-quaternary: color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
+	--vmh-fill: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	--vmh-stroke: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+	--vmh-accent: var(--vscode-button-background, #3794ff);
+	--vmh-tonal: color-mix(in srgb, var(--vmh-accent) 26%, var(--vmh-surface));
+	--vmh-info: var(--vscode-charts-blue, #3794ff);
+	--vmh-success: var(--vscode-charts-green, #3fb950);
+	--vmh-warning: var(--vscode-charts-orange, #d18616);
+	--vmh-danger: var(--vscode-errorForeground, #f85149);
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	background: var(--vmh-surface);
+	color: var(--vmh-fg);
+	font-size: 14px;
+	line-height: 19px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench .volt-mobile-home.hidden,
+.monaco-workbench .volt-mobile-home [hidden] {
+	display: none !important;
+}
+
+/* ---- The large title and its actions ------------------------------------------------------- */
+
+.volt-mobile-home-header {
+	flex: none;
+	display: flex;
+	align-items: flex-end;
+	gap: 4px;
+	min-height: 52px;
+	padding: 8px 8px 6px 20px;
+	box-sizing: border-box;
+}
+
+.volt-mobile-home-header > .title {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 28px;
+	line-height: 34px;
+	font-weight: 700;
+	letter-spacing: -0.6px;
+}
+
+.volt-mobile-home-header > .actions {
+	flex: none;
+	display: flex;
+	align-items: center;
+}
+
+.volt-mobile-home-action {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 20px;
+	background: transparent;
+	color: var(--vmh-fg);
+	cursor: pointer;
+}
+
+.volt-mobile-home-action:is(.volt-pressed, :active) {
+	background: var(--vmh-fill);
+}
+
+.volt-mobile-home-action:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-action .codicon[class*='codicon-'] {
+	font-size: 20px;
+	color: inherit;
+}
+
+/* ---- Search: a pill in the lists' fill ------------------------------------------------------ */
+
+.volt-mobile-home-search {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 44px;
+	margin: 2px 16px 4px;
+	padding: 0 4px 0 16px;
+	box-sizing: border-box;
+	border-radius: 22px;
+	background: var(--vmh-fill);
+}
+
+.volt-mobile-home-search:focus-within {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-mobile-home-search > .glass {
+	flex: none;
+	display: flex;
+	color: var(--vmh-fg-secondary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-search .codicon[class*='codicon-'] {
+	font-size: 18px;
+	color: inherit;
+}
+
+/* 16px: smaller, and iOS zooms the page when the field takes the keyboard. */
+.volt-mobile-home-search > input {
+	flex: 1;
+	min-width: 0;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--vmh-fg);
+	font: inherit;
+	font-size: 16px;
+	user-select: text;
+	-webkit-user-select: text;
+	appearance: none;
+	-webkit-appearance: none;
+}
+
+.volt-mobile-home-search > input::placeholder {
+	color: var(--vmh-fg-tertiary);
+}
+
+.volt-mobile-home-search > input::-webkit-search-cancel-button {
+	display: none;
+}
+
+.volt-mobile-home-search > .clear {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: 0;
+	border-radius: 18px;
+	background: transparent;
+	color: var(--vmh-fg-secondary);
+	cursor: pointer;
+}
+
+.volt-mobile-home-search > .clear:is(.volt-pressed, :active) {
+	background: var(--vmh-fill);
+}
+
+/* ---- Tabs: filter chips with counts, in a row that scrolls sideways ------------------------- */
+
+.volt-mobile-home-tabs {
+	position: relative;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 8px 16px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	scrollbar-width: none;
+	overscroll-behavior-x: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
+.volt-mobile-home-tabs::-webkit-scrollbar {
+	display: none;
+}
+
+.volt-mobile-home-tab {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 34px;
+	padding: 0 14px;
+	box-sizing: border-box;
+	border: 1px solid var(--vmh-stroke);
+	border-radius: 17px;
+	background: transparent;
+	color: var(--vmh-fg);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.volt-mobile-home-tab:is(.volt-pressed, :active) {
+	background: var(--vmh-fill);
+}
+
+.volt-mobile-home-tab.selected {
+	border-color: var(--vmh-tonal);
+	background: var(--vmh-tonal);
+	font-weight: 600;
+}
+
+.volt-mobile-home-tab:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+.volt-mobile-home-tab > .count {
+	min-width: 18px;
+	height: 18px;
+	padding: 0 5px;
+	box-sizing: border-box;
+	border-radius: 9px;
+	background: var(--vmh-fill);
+	color: var(--vmh-fg-secondary);
+	font-size: 12px;
+	line-height: 18px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+/* What waits on the user is the one count that shouts. */
+.volt-mobile-home-tab.attention > .count {
+	background: var(--vmh-warning);
+	color: #111;
+}
+
+/* ---- One project's chats: back to the projects ---------------------------------------------- */
+
+.volt-mobile-home-crumb {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 50px;
+	padding: 0 16px 0 8px;
+	box-sizing: border-box;
+}
+
+.volt-mobile-home-crumb > .back {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 34px;
+	padding: 0 12px 0 6px;
+	border: 0;
+	border-radius: 17px;
+	background: transparent;
+	color: var(--vmh-fg-secondary);
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.volt-mobile-home-crumb > .back:is(.volt-pressed, :active) {
+	background: var(--vmh-fill);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-crumb .codicon[class*='codicon-'] {
+	font-size: 18px;
+	color: inherit;
+}
+
+.volt-mobile-home-crumb > .name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 16px;
+	line-height: 21px;
+	font-weight: 600;
+}
+
+/* ---- The list: VS Code's list, rows edge to edge ------------------------------------------- */
+
+.volt-mobile-home-list {
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+}
+
+.volt-mobile-home-list.is-empty {
+	display: none;
+}
+
+.volt-mobile-home-list .monaco-list-row {
+	border-radius: 0;
+}
+
+/* A section's title is not a row: no hover, no press, no selection. */
+.monaco-workbench .volt-mobile-home-list .monaco-list .monaco-list-row.volt-mobile-home-section-row {
+	background: transparent !important;
+	outline: 0 !important;
+	cursor: default;
+}
+
+.volt-mobile-home-section {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	height: 44px;
+	padding: 17px 20px 6px;
+	box-sizing: border-box;
+	font-size: 16px;
+	line-height: 21px;
+	font-weight: 600;
+	letter-spacing: -0.1px;
+	color: var(--vmh-fg);
+}
+
+.volt-mobile-home-section > .count {
+	font-weight: 500;
+	color: var(--vmh-fg-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-mobile-home-row {
+	display: flex;
+	gap: 14px;
+	height: 100%;
+	padding: 14px 16px;
+	box-sizing: border-box;
+	color: var(--vmh-fg);
+	--vmh-tone: var(--vmh-fg-tertiary);
+}
+
+.volt-mobile-home-row.dim > :is(.status, .body) {
+	opacity: 0.62;
+}
+
+.volt-mobile-home-row.kind-input { --vmh-tone: var(--vmh-warning); }
+.volt-mobile-home-row.kind-working { --vmh-tone: var(--vmh-info); }
+.volt-mobile-home-row.kind-done { --vmh-tone: var(--vmh-success); }
+.volt-mobile-home-row.kind-failed { --vmh-tone: var(--vmh-danger); }
+.volt-mobile-home-row:is(.kind-interrupted, .kind-limited) { --vmh-tone: var(--vmh-warning); }
+
+.volt-mobile-home-row > .status {
+	flex: none;
+	display: flex;
+	justify-content: center;
+	width: 24px;
+	padding-top: 1px;
+	color: var(--vmh-tone);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-row > .status .codicon[class*='codicon-'] {
+	font-size: 18px;
+	color: inherit;
+}
+
+.volt-mobile-home-row > .body {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-mobile-home-row .meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 18px;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--vmh-fg-tertiary);
+}
+
+.volt-mobile-home-row .meta > .where {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-home-row .meta .branch {
+	color: var(--vmh-fg-quaternary);
+}
+
+.volt-mobile-home-row .meta .branch:not(:empty) {
+	margin-left: 8px;
+}
+
+.volt-mobile-home-row .meta > .pin {
+	flex: none;
+	display: flex;
+	color: var(--vmh-fg-quaternary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-row .meta > .pin .codicon[class*='codicon-'] {
+	font-size: 11px;
+	color: inherit;
+}
+
+.volt-mobile-home-row .meta > .gap {
+	flex: 1;
+}
+
+.volt-mobile-home-row .meta > .state {
+	flex: none;
+	color: var(--vmh-fg-quaternary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.volt-mobile-home-row .meta > .state.is-status {
+	color: var(--vmh-tone);
+	font-weight: 600;
+}
+
+.volt-mobile-home-row .meta > .unread {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin-left: 2px;
+	border-radius: 4px;
+	background: var(--vmh-accent);
+}
+
+.volt-mobile-home-row .title {
+	margin-top: 2px;
+	height: 22px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+
+.volt-mobile-home-row.is-unread .title {
+	font-weight: 700;
+}
+
+.volt-mobile-home-row .preview {
+	margin-top: 2px;
+	height: 19px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 14px;
+	line-height: 19px;
+	color: var(--vmh-fg-tertiary);
+}
+
+.volt-mobile-home-row .preview.error {
+	color: var(--vmh-danger);
+}
+
+.volt-mobile-home-row .tags {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 18px;
+	margin-top: 5px;
+	overflow: hidden;
+}
+
+.volt-mobile-home-row .tags > .tag {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 3px;
+	height: 18px;
+	padding: 0 6px;
+	box-sizing: border-box;
+	border-radius: 6px;
+	background: var(--vmh-fill);
+	color: var(--vmh-fg-tertiary);
+	font-size: 12px;
+	line-height: 18px;
+	white-space: nowrap;
+}
+
+/* The model: its name alone, after the labels, cut short when the row runs out. */
+.volt-mobile-home-row .tags > .tag.model {
+	flex: 0 1 auto;
+	min-width: 0;
+	padding: 0;
+	background: transparent;
+	color: var(--vmh-fg-quaternary);
+}
+
+.volt-mobile-home-row .tags > .tag.model > .text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-row .tags .codicon[class*='codicon-'] {
+	font-size: 10px;
+	color: inherit;
+}
+
+.volt-mobile-home-row > .chevron {
+	flex: none;
+	display: flex;
+	align-self: center;
+	color: var(--vmh-fg-quaternary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-row > .chevron .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: inherit;
+}
+
+/* A project: its folder in a rounded square, the name, where it is, how many chats. */
+.volt-mobile-home-row.project {
+	align-items: center;
+	gap: 12px;
+	padding: 12px 16px;
+}
+
+.volt-mobile-home-row.project > .avatar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 12px;
+	background: var(--vmh-fill);
+	color: var(--vmh-fg-secondary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-row.project > .avatar .codicon[class*='codicon-'] {
+	font-size: 20px;
+	color: inherit;
+}
+
+.volt-mobile-home-row.project .title {
+	margin-top: 0;
+	height: 21px;
+	line-height: 21px;
+}
+
+.volt-mobile-home-row.project .preview {
+	margin-top: 0;
+}
+
+.volt-mobile-home-row.project > .count {
+	flex: none;
+	font-size: 14px;
+	color: var(--vmh-fg-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-mobile-home-row.project > .count.working {
+	color: var(--vmh-info);
+	font-weight: 600;
+}
+
+/* ---- Nothing to list ------------------------------------------------------------------------ */
+
+.volt-mobile-home-empty {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	padding: 40px 32px;
+	box-sizing: border-box;
+	overflow-y: auto;
+	text-align: center;
+}
+
+.volt-mobile-home-empty > .glyph {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 56px;
+	height: 56px;
+	margin-bottom: 4px;
+	border-radius: 28px;
+	background: var(--vmh-fill);
+	color: var(--vmh-fg-secondary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-empty > .glyph .codicon[class*='codicon-'] {
+	font-size: 28px;
+	color: inherit;
+}
+
+.volt-mobile-home-empty > .title {
+	font-size: 18px;
+	line-height: 24px;
+	font-weight: 600;
+}
+
+.volt-mobile-home-empty > .body {
+	max-width: 300px;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-tertiary);
+}
+
+.volt-mobile-home-empty > .action {
+	margin-top: 8px;
+}

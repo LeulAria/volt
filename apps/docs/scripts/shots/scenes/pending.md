@@ -644,3 +644,19 @@ No scene. It needs a chat with a `tool_batch` row where one call failed, and the
 ## get-started/window-tour-2: editor items only with a file
 
 The `get-started/window-tour-2` shot above must be taken with the chat in focus: the bar shows the branch and the errors and warnings, and no `Ln, Col`, `Spaces`, encoding, language or keyboard layout item.
+
+## remote/web-and-phone-4
+
+`remote/web-and-phone.mdx`, under **Inbox and Chats**. No scene. It needs a phone-sized browser window (390 wide) on a seeded profile with one chat waiting on an approval, one working, one failed and two finished unread.
+
+```mdx
+<Screenshot src="/docs/shots/remote/web-and-phone-4.webp" alt="Volt on a phone: the Inbox with its All, Needs you, Unread, Working and Failed tabs and one row per chat, and Chats with the search field, its tabs, a pinned chat and the recent ones" caption="The Inbox and Chats on a phone." />
+```
+
+## Phone chat list and browser file icons
+
+No scene. `remote/web-and-phone-2.webp` still shows the desktop's list as the phone's chat list: retake it with the new Chats page in its second panel. A capture of the browser's Explorer with the desktop's file icons (Material Icon Theme) would go under **File icons** on the same page.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="Volt on a phone: a new chat with the bottom bar, the Chats page, Settings with the account row and a grid of tools, and the account sheet with Switch computer, Manage devices, Clear kept files and Sign out" caption="A chat, Chats, Settings, and the account sheet on a phone." />` | `remote/web-and-phone.mdx`, The bottom bar (replaces the current capture) |

@@ -23,6 +23,7 @@
 //   natively scrolling pages left to the browser's own touch handling (voltNativeTouch.ts).
 
 import './media/voltMobileWorkbench.css';
+import './voltMobileHome.js';
 import { $, addDisposableListener, getWindow, isHTMLElement } from '../../../../../../base/browser/dom.js';
 import { VoltDragScroll } from '../../../../../../base/browser/ui/voltMobile/voltDragScroll.js';
 import { installVoltFocusGuard } from '../../../../../../base/browser/ui/voltMobile/voltFocusGuard.js';
