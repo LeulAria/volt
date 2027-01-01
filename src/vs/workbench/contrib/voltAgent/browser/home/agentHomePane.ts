@@ -32,6 +32,7 @@ import { disposableTimeout, RunOnceScheduler } from '../../../../../base/common/
 import { Action, IAction, Separator, SubmenuAction, toAction } from '../../../../../base/common/actions.js';
 import { isMacintosh } from '../../../../../base/common/platform.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
 import { COPY_CHAT_LINK_COMMAND_ID } from '../links/voltLinkActions.js';
 import { Disposable, DisposableMap, DisposableStore, dispose, IDisposable, MutableDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { basename, extUriIgnorePathCase } from '../../../../../base/common/resources.js';
@@ -2298,7 +2299,10 @@ export class AgentHomePane extends Disposable {
 			this._register(this.inboxService.onDidChange(() => this.inbox && this.scheduleRefresh()));
 		}
 		livePanes.add(this);
-		this._register(toDisposable(() => livePanes.delete(this)));
+		this._register(toDisposable(() => {
+			livePanes.delete(this);
+			placeChanged.fire();
+		}));
 		this._register(this.attention.onDidChange(() => this.scheduleRefresh()));
 		this._register(this.voltProjects.onDidChange(() => this.scheduleRefresh()));
 		this._register(this.runtime.onDidChangeCatalog(() => this.scheduleRefresh()));
@@ -2444,9 +2448,11 @@ export class AgentHomePane extends Disposable {
 			this.sections = this._register(this.instantiationService.createInstance(AgentHomeSections, this.element));
 			const place = this.instantiationService.invokeFunction(accessor => VOLT_AGENT_PLACE_CONTEXT.bindTo(accessor.get(IContextKeyService)));
 			place.set(this.sections.section);
+			placeChanged.fire();
 			this._register(toDisposable(() => place.reset()));
 			this._register(this.sections.onDidChange(section => {
 				place.set(section);
+				placeChanged.fire();
 				// The Inbox is the chats list with a filter of its own, not a list in its place.
 				this.element.classList.toggle('in-section', section !== 'chats' && section !== 'inbox');
 				if (section === 'chats' || section === 'inbox') {
@@ -3689,6 +3695,16 @@ export class AgentHomePane extends Disposable {
 	}
 
 	/** Shows a place in the sidebar, unfolding the list when only its icons show; false in a list without places. */
+	/** The place this list shows ('chats', 'inbox', ...); none in Related Chats, which has no places. */
+	get place(): AgentHomeSection | undefined {
+		return this.sections?.section;
+	}
+
+	/** Shows a chat picked in another presentation of this list (the phone's home). */
+	showChat(sessionId: string): Promise<unknown> {
+		return this.openChat(sessionId);
+	}
+
 	showSection(section: AgentHomeSection): boolean {
 		if (!this.sections) {
 			return false;
@@ -7100,6 +7116,23 @@ registerRelatedChatsPane((instantiationService, parent) => instantiationService.
 
 /** The agent lists on screen: the left sidebar's and Related Chats. */
 const livePanes = new Set<AgentHomePane>();
+const placeChanged = new Emitter<void>();
+
+/** The agent list moved to another place (Inbox, Chats, Library...), or the list itself came or went. */
+export const onDidChangeAgentHomePlace: Event<void> = placeChanged.event;
+
+/**
+ * The agent list itself (not Related Chats), for another presentation of its chats: the phone's
+ * home shows the same chats, opens them and offers their menu through it.
+ */
+export function agentHomeList(): AgentHomePane | undefined {
+	for (const pane of livePanes) {
+		if (pane.place !== undefined) {
+			return pane;
+		}
+	}
+	return undefined;
+}
 
 /** The chat row with the keyboard in an agent list, and that list. */
 function focusedAgentRow(): { readonly pane: AgentHomePane; readonly session: IAgentSessionMeta } | undefined {

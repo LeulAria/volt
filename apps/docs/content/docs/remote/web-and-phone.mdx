@@ -155,6 +155,39 @@ reloads.
 
 The status bar is hidden on a phone. Hold a row for its menu.
 
+### Inbox and Chats
+
+On a phone the Inbox and the list of chats are pages of their own: a large title, tabs with counts, and one row per
+chat. A row shows the project and branch, the status in its colour (**Input**, **Working**, **Done**, **Failed**) or
+the chat's age, the title, the latest line, and a dot while the chat is unread. Tap a row to open the chat. Hold it
+for the chat's menu: **Pin**, **Move to Settled**, **Snooze…**, **Archive** and the rest.
+
+The **Inbox** tabs:
+
+| Tab | Lists |
+| --- | --- |
+| **All** | Everything in the [Inbox](/docs/agents/inbox): what needs you first, the longest wait on top, then what finished. |
+| **Needs you** | Chats that wait for an approval or an answer. |
+| **Unread** | Chats that finished and that you have not opened. |
+| **Working** | Chats whose agents are running. These are not in the Inbox on the desktop. |
+| **Failed** | Chats whose last run failed or was interrupted. |
+
+**Mark All as Read**, at the top right, shows while a chat is unread.
+
+**Chats** has a search field and these tabs: **All**, **Needs you**, **Working**, **Unread**, **Pinned**, **Projects**,
+**Settled** and **Archived**. **All** lists pinned chats first, then the rest, newest first, with your model
+comparisons above them when you have any. **Projects** lists each folder with its number of chats; tap one for its
+chats, and **Projects** to go back. The search field narrows the tab you are on. The keyboard opens only when you tap
+the field. **New Chat** is at the top right.
+
+A tablet and a desktop browser keep the desktop's list.
+
+### File icons
+
+The Explorer in the browser shows the file icons your desktop Volt uses. Volt finds the icon theme's extension on
+your computer, whether it came with Volt (Material Icon Theme) or you installed it, and gives it to the page. Nothing
+is downloaded. If the theme is not on the computer, the browser shows Volt's coloured icons.
+
 ### Settings
 
 Settings opens with the account you signed in with at getvolt.dev and the computer this Volt runs on. Tap that row for
@@ -203,8 +236,9 @@ using it, so an older browser still gets a layout that fits.
 An agent on your Mac stopped to ask a question while you were out.
 
 1. Open getvolt.dev on your phone. The **Inbox** icon shows a count.
-2. Tap **Inbox**, then the chat. Read the question and answer it.
-3. To check something first, tap **Settings**, then **Terminal**. The shell runs on your Mac. The terminal has a
+2. Tap **Inbox**. The **Needs you** tab shows the same count, and the chat's row says **Input**.
+3. Tap the chat. Read the question and answer it.
+4. To check something first, tap **Settings**, then **Terminal**. The shell runs on your Mac. The terminal has a
    close button; **Chats** takes you back to the chat.
 
 ## On a slow connection
