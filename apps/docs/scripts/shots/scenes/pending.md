@@ -645,57 +645,17 @@ No scene. It needs a chat with a `tool_batch` row where one call failed, and the
 
 The `get-started/window-tour-2` shot above must be taken with the chat in focus: the bar shows the branch and the errors and warnings, and no `Ln, Col`, `Spaces`, encoding, language or keyboard layout item.
 
-## remote/web-and-phone-4
+## Phone shots still to take
 
-`remote/web-and-phone.mdx`, under **Inbox and Chats**. No scene. It needs a phone-sized browser window (390 wide) on a seeded profile with one chat waiting on an approval, one working, one failed and two finished unread.
+Taken on 2027-01-02 from the web rig at 393 wide (see the pages): `remote/web-and-phone-2` (retaken with the floating
+bar and the Chats page), `-4` (Context Usage and Branch sheets), `-5` (Install Volt row and the page's offer), `-6`
+(the status pill and a banner), `-7` (automations as cards) and `agents/context-and-compaction-3` (Session Usage).
+These are still missing. None has a scene; each needs a phone-sized browser window (390 wide) on a seeded profile.
 
-```mdx
-<Screenshot src="/docs/shots/remote/web-and-phone-4.webp" alt="Volt on a phone: the Inbox with its All, Needs you, Unread, Working and Failed tabs and one row per chat, and Chats with the search field, its tabs, a pinned chat and the recent ones" caption="The Inbox and Chats on a phone." />
-```
-
-## Phone chat list and browser file icons
-
-No scene. `remote/web-and-phone-2.webp` still shows the desktop's list as the phone's chat list, and the bottom bar as a full-width strip: retake it with the floating pill bar (the tab on screen open with its name) and the new Chats page (avatars, the tabs in one pill) in its second panel. A capture of the browser's Explorer with the desktop's file icons (Material Icon Theme) would go under **File icons** on the same page.
-
-| Tag | Page and heading |
-| --- | --- |
-| `<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="Volt on a phone: a new chat with the bottom bar, the Chats page, Settings with the account row and a grid of tools, and the account sheet with Switch computer, Manage devices, Clear kept files and Sign out" caption="A chat, Chats, Settings, and the account sheet on a phone." />` | `remote/web-and-phone.mdx`, The bottom bar (replaces the current capture) |
-
-## Phone sheets for the composer's chips and the Effort ruler
-
-No scene. They need a phone-sized browser window (390 wide) on a seeded profile: a chat with several turns and a price for its model, uncommitted changes and a linked pull request.
-
-| Tag | Page and heading |
-| --- | --- |
-| `<Screenshot src="/docs/shots/remote/web-and-phone-5.webp" alt="Volt on a phone: the Context Usage sheet with 49% as its figure, 98K of 200K tokens under it, a thin bar of what fills the window, the Compact now, New chat and Details tiles, and rows for the model, the window and each part" caption="Tap the context meter for what fills the window." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets |
-| `<Screenshot src="/docs/shots/remote/web-and-phone-6.webp" alt="Volt on a phone: the Changes sheet with lines added and removed as its figure and the Review, Commit & Push and More tiles, and the Pull Request sheet with its number, state, checks and the Open, Merge and Refresh tiles" caption="Changes and the chat's pull request as sheets." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets |
-| `<Screenshot src="/docs/shots/remote/web-and-phone-7.webp" alt="A model's options sheet on a phone with the Effort ruler: thin ticks, the High tick taller and in the accent colour, the level names under the ticks and the list of levels below" caption="Effort as a ruler to drag along." />` | `remote/web-and-phone.mdx`, Example: set a model's effort on a phone |
-| `<Screenshot src="/docs/shots/agents/context-and-compaction-3.webp" alt="The Session Usage sheet on a phone: the chat's cost as its figure, tokens and turns under it, a bar by token type, the Show tokens, Details and Copy tiles, rows per token type and per model, and the latest turns" caption="Session usage on a phone." />` | `agents/context-and-compaction.mdx`, On a phone |
-
-## remote/web-and-phone-5 and -6: Install Volt
-
-`remote/web-and-phone.mdx`, under **Install Volt on your phone**. No scene: both need getvolt.dev/connect in a
-phone-sized browser window (390 wide) with a computer connected, in a browser profile where Volt is not installed.
-The first is Settings with the **Install Volt** row above the account (Chrome, after `beforeinstallprompt`). The
-second is the page's own card over the workbench, three seconds after it loads: the icon, **Install Volt**,
-**Install** and **Not now**.
-
-```mdx
-<Screenshot src="/docs/shots/remote/web-and-phone-5.webp" alt="Settings on a phone: the Install Volt row with its Install button above the account row and the grid of tools" caption="Install Volt is the first row in Settings until Volt is installed." />
-<Screenshot src="/docs/shots/remote/web-and-phone-6.webp" alt="The Install Volt sheet over Volt on a phone: the Volt icon, what installing gives you, an Install button and Not now" caption="The page offers the install once Volt has loaded." />
-
-## remote/web-and-phone-5: the status pill, a banner and the rail
-
-`remote/web-and-phone.mdx`, under **What your agents are doing**. No scene. It needs a phone-sized browser window (390 wide) on a seeded profile with three chats: two with a turn running and one that stops on a question while another page is on screen. Three panels: Chats with the **2 agents working** pill over the bar; Pull Requests with the banner pulled down and its **Reply** field showing; an open chat with the rail on its right edge and one avatar's name showing.
-
-```mdx
-<Screenshot src="/docs/shots/remote/web-and-phone-5.webp" alt="Volt on a phone: a pill over the bottom bar that reads 2 agents working, a banner at the top with a chat's question and a Reply field, and an open chat with a column of avatars on its right edge and one chat's name beside it" caption="The pill, a banner and the rail keep you posted on the chats that are not on screen." />
-```
-
-## remote/web-and-phone-6: automations as cards
-
-`remote/web-and-phone.mdx`, under **Automations**. No scene. It needs a phone-sized browser window (390 wide) with four automations: two on a schedule, one on a GitHub event, one turned off.
-
-```mdx
-<Screenshot src="/docs/shots/remote/web-and-phone-6.webp" alt="Automations on a phone: four cards, two to a row, each with a round icon, an on/off switch, the automation's name and when it runs next, under the List, Day, Week and Month tabs" caption="Automations as cards on a phone." />
-```
+| Tag | Page and heading | Needs |
+| --- | --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-8.webp" alt="Volt on a phone: the Inbox with its All, Needs you, Unread, Working and Failed tabs and one row per chat, and Chats with the search field, its tabs, a pinned chat and the recent ones" caption="The Inbox and Chats on a phone." />` | `remote/web-and-phone.mdx`, Inbox and Chats | One chat waiting on an approval, one working, one failed and two finished unread. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-9.webp" alt="The Explorer in the browser with the desktop's Material file icons" caption="The browser shows your desktop's file icons." />` | `remote/web-and-phone.mdx`, File icons | A project with several file types. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-10.webp" alt="Volt on a phone: the Changes sheet with lines added and removed as its figure and the Review, Commit & Push and More tiles, and the Pull Request sheet with its number, state, checks and the Open, Merge and Refresh tiles" caption="Changes and the chat's pull request as sheets." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets | Uncommitted changes and a linked pull request. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-11.webp" alt="A model's options sheet on a phone with the Effort ruler: thin ticks, the High tick taller and in the accent colour, the level names under the ticks and the list of levels below" caption="Effort as a ruler to drag along." />` | `remote/web-and-phone.mdx`, Example: set a model's effort on a phone | A model with effort levels. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-12.webp" alt="Volt on a phone: a banner pulled down with a chat's question and a Reply field, and an open chat with a column of avatars on its right edge and one chat's name beside it" caption="Reply from a banner, and the rail of other chats." />` | `remote/web-and-phone.mdx`, What your agents are doing | Two chats with a turn running and one that stops on a question while another page is on screen. |
