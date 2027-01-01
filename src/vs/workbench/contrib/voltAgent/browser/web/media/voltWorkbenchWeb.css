@@ -21,9 +21,9 @@
 	background-color: var(--volt-agent-window-bg-base) !important;
 }
 
-/* The brand bolt sits where full screen puts it: 5px past the sidebar toggle's edge. */
+/* The brand bolt sits where full screen puts it (no traffic lights either): after the sidebar toggle, not on it. */
 .monaco-workbench.web.volt-layout-agent:not(.volt-primary-sidebar-toggle-in-titlebar):not(.noauxiliarybar):not(.volt-agent-left-collapsed) .part.auxiliarybar > .volt-agent-brand-logo {
-	left: 13px;
+	left: 35px;
 }
 
 .monaco-workbench.web.volt-layout-agent .titlebar-left > .volt-agent-brand-logo.in-titlebar {
