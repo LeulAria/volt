@@ -134,3 +134,46 @@ export function injectShim(html) {
 export function isHtml(contentType) {
 	return /^\s*text\/html\b/i.test(contentType ?? '');
 }
+
+//#region The workbench's files, kept in the browser
+
+/** Cache Storage names: `volt-wb-<machine>-<build>`, one per computer and Volt build. */
+export const CACHE_PREFIX = 'volt-wb-';
+
+/**
+ * Which build of Volt a workbench page is, from the product configuration it carries
+ * (serverWorkbench.ts productForWeb). A release names its commit: its files never change, so
+ * they are kept for good. A dev build has none: its files are kept, and checked again later.
+ * @param {string} html
+ * @returns {{ id: string, immutable: boolean }}
+ */
+export function buildIdOf(html) {
+	const text = String(html).replace(/&quot;|&#34;/g, '"');
+	const pick = (/** @type {string} */ key) => new RegExp(`"${key}"\\s*:\\s*"([^"]{1,80})"`).exec(text)?.[1];
+	const version = pick('version') ?? '0';
+	const commit = pick('commit');
+	const id = commit ? `${version}-${commit.slice(0, 12)}` : `dev-${version}`;
+	return { id: id.replace(/[^A-Za-z0-9._-]/g, '_'), immutable: !!commit };
+}
+
+/** The cache of one computer's build. @param {string} machine @param {string} buildId */
+export function cacheName(machine, buildId) {
+	return `${CACHE_PREFIX}${machine}-${buildId}`;
+}
+
+/** The workbench's own static files: code, styles, fonts, images, translations, wasm. */
+const STATIC_FILE = /\/static\/.+\.(?:m?js|css|woff2?|ttf|svg|png|jpe?g|gif|webp|ico|json|wasm|map|html|txt)$/i;
+
+/**
+ * Whether the answer to a request under a machine's path may be kept in the browser: a plain GET
+ * of one of the workbench's static files. Pages, API calls, sockets and partial (Range) reads are not.
+ * @param {string} method @param {string} path the path under the machine (`/code/...`) @param {Headers | Map<string, string> | undefined} [headers]
+ */
+export function cacheableRequest(method, path, headers) {
+	if (method !== 'GET' || !path.startsWith(WORKBENCH_PATH) || !STATIC_FILE.test(path.split('?')[0])) {
+		return false;
+	}
+	return !headers?.get?.('range');
+}
+
+//#endregion

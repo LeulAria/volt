@@ -15,7 +15,7 @@
 // The device's token never reaches the frame or the worker: it is added here, to each request.
 
 import { tunnelFetch } from '../client/tunnel.mjs';
-import { injectShim, isHtml, machineIdOf, machineRequest, SERVICE_WORKER_SCOPE, SERVICE_WORKER_URL, workbenchAnswerHeaders, workbenchRequestHeaders, workbenchUrl } from '../client/machine.mjs';
+import { buildIdOf, injectShim, isHtml, machineIdOf, machineRequest, SERVICE_WORKER_SCOPE, SERVICE_WORKER_URL, workbenchAnswerHeaders, workbenchRequestHeaders, workbenchUrl } from '../client/machine.mjs';
 import { utf8 } from '../shared/bytes.mjs';
 import { h } from './dom';
 import type { RemoteSession } from './session';
@@ -91,6 +91,8 @@ export interface IWorkbenchOptions {
 	readonly onLoaded?: () => void;
 	/** The workbench could not be started (no service worker, no access): for an embedding page to show. */
 	readonly onError?: (message: string) => void;
+	/** A newer service worker is waiting; `apply` activates it and reloads the page. */
+	readonly onUpdateReady?: (apply: () => void) => void;
 }
 
 export function mountWorkbench(session: RemoteSession, onLeave: () => void, options: IWorkbenchOptions = {}): IWorkbenchView {
@@ -105,6 +107,29 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 	/** Every port this page gave the worker: requests already on an older one keep going. */
 	const hostPorts = new Set<MessagePort>();
 	let offering: Promise<void> | undefined;
+	/** The worker answering for this machine, and the Volt build its page said it is. */
+	let currentWorker: ServiceWorker | undefined;
+	let knownBuild: { id: string; immutable: boolean } | undefined;
+	/** A newer worker that finished installing waits for the page: it is offered, then applied on request. */
+	const watchForUpdate = (registration: ServiceWorkerRegistration) => {
+		const offer = (worker: ServiceWorker | null) => {
+			if (worker && navigator.serviceWorker.controller) {
+				options.onUpdateReady?.(() => {
+					navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+					worker.postMessage({ type: 'skip-waiting' });
+				});
+			}
+		};
+		offer(registration.waiting);
+		registration.addEventListener('updatefound', () => {
+			const next = registration.installing;
+			next?.addEventListener('statechange', () => {
+				if (next.state === 'installed') {
+					offer(next);
+				}
+			});
+		});
+	};
 	let overlayTimer: ReturnType<typeof setTimeout> | undefined;
 	const inflight = new Set<AbortController>();
 	// A dev workbench asks for hundreds of modules at once, more than the link's open streams
@@ -225,7 +250,11 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 				return;
 			}
 			if (request.document && isHtml(res.headers.get('content-type')) && res.body) {
-				const page = utf8(injectShim(await res.text()));
+				const text = await res.text();
+				// Which Volt build this is decides which of the browser's kept files are good for it.
+				knownBuild = buildIdOf(text);
+				currentWorker?.postMessage({ type: 'volt-machine-build', machine, build: knownBuild });
+				const page = utf8(injectShim(text));
 				done();
 				queued = [page];
 				ended = true;
@@ -327,7 +356,8 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 					void onFetch(data as IFetchMessage);
 				}
 			};
-			worker.postMessage({ type: 'volt-machine-host', machine }, [channel.port2]);
+			currentWorker = worker;
+			worker.postMessage({ type: 'volt-machine-host', machine, ...(knownBuild ? { build: knownBuild } : {}) }, [channel.port2]);
 		}).finally(() => { offering = undefined; });
 	}
 
@@ -363,6 +393,7 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 		navigator.serviceWorker.addEventListener('message', onWorkerMessage);
 		navigator.serviceWorker.startMessages();
 		const registration = await navigator.serviceWorker.register(SERVICE_WORKER_URL, { scope: SERVICE_WORKER_SCOPE });
+		watchForUpdate(registration);
 		const worker = await activated(registration);
 		await offerHost(worker);
 		if (disposed) {

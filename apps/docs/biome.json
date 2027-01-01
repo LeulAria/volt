@@ -13,7 +13,8 @@
       "!.source",
       "!src/routeTree.gen.ts",
       "!public/connect",
-      "!public/machine"
+      "!public/machine",
+      "!public/connect-sw.js"
     ]
   },
   "formatter": {
