@@ -58,7 +58,7 @@ export function useSiteSession(): SiteSession {
 }
 
 /** Sends the browser to Google; it comes back to `callbackURL` signed in. */
-export async function signInWithGoogle(callbackURL = "/account") {
+export async function signInWithGoogle(callbackURL = "/connect") {
   const response = await fetch("/api/auth/sign-in/social", {
     method: "POST",
     credentials: "same-origin",
