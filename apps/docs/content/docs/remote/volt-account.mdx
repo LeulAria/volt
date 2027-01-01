@@ -14,6 +14,9 @@ keywords:
   - Scan QR
   - peer to peer
   - WebRTC
+  - install
+  - offline
+  - Clear kept files
 ---
 
 Your Volt account is your getvolt.dev account. Sign in to it in the Volt app, and any phone or browser where you sign in
@@ -69,8 +72,9 @@ Click your picture to open the account menu:
    **Scan QR** and point it at the code. **Or paste the link** takes the link from **Copy link**.
 3. Sign in with the same Google account. The phone connects to the computer and opens its Volt.
 
-The code works once. After that the phone is paired: on your getvolt.dev account page, **Your devices** lists your
-computers, and **Launch** opens one again without a new code.
+The code works once. After that the phone is paired: open getvolt.dev, sign in, and it goes straight to Volt on the
+computer you opened last. On your getvolt.dev account page, **Your devices** lists your computers, and **Launch** opens
+one of them.
 
 <Screenshot src="/docs/shots/remote/volt-account-3.webp" alt="The getvolt.dev account page: Your devices with Work Mac online and a Launch button, an iPhone below it, and a Scan QR button" caption="Your devices on getvolt.dev. Launch opens a computer's Volt in this browser." />
 
@@ -83,9 +87,60 @@ You started an agent on your Mac and you're leaving your desk.
 3. The phone shows Volt from your Mac, laid out for a phone. Open the chat, read what the agent did, and send
    `Run the tests again and fix what fails`. The agent runs on the Mac.
 
-Next time, open getvolt.dev on the phone, go to your account and tap **Launch** next to the Mac.
+Next time, open getvolt.dev on the phone. It connects to the Mac by itself.
 
 <Screenshot src="/docs/shots/remote/volt-account-4.webp" alt="Volt's workbench on a phone-sized browser on getvolt.dev: the composer, Recent projects with shopfront, and the phone tab bar" caption="The computer's own Volt, on a phone, through getvolt.dev." />
+
+## Opening Volt again
+
+The first time a browser opens a computer's Volt, it downloads Volt from that computer and keeps it. After that,
+getvolt.dev opens Volt from the browser's own copy: Volt's window appears at once and starts loading while the connection
+to your computer comes up, and nothing it already has is downloaded again.
+
+The account button is at the bottom of the left rail in Volt on getvolt.dev, as on the desktop:
+
+| Item | What it does |
+| --- | --- |
+| **Switch computer** | Lists your computers so you can open another one. |
+| **Manage devices** | Opens your getvolt.dev account page. |
+| **Install Volt** | Installs getvolt.dev's Volt as an app, in browsers that offer it (Chrome and Edge). |
+| **Kept in this browser** | How much of Volt this browser keeps, and whether the browser may clear it when it needs room. |
+| **Keep Volt's files in this browser** | Asks the browser not to clear Volt's files on its own. The browser decides; Firefox asks you. |
+| **Clear kept files** | Deletes the kept copy. Volt downloads from your computer again next time. |
+| **Sign out** | Signs this browser out and forgets each computer's page and its access. |
+
+What a browser keeps, it can also clear: a private window forgets everything when it closes, and Safari clears sites you
+have not opened in a week. Volt then downloads from your computer again, as it did the first time.
+
+### Install Volt as an app
+
+An installed Volt opens in its own window, without the browser's bars, and browsers keep an installed app's files longer.
+
+| Browser | How |
+| --- | --- |
+| Chrome, Edge (computer and Android) | The account button, then **Install Volt**, or the install icon in the address bar. |
+| Safari on a Mac | **File > Add to Dock**. |
+| Safari on iPhone and iPad | **Share**, then **Add to Home Screen**. |
+| Firefox | Volt works in a tab. Where Firefox offers to install a site or add it to the Home screen, that works too. |
+
+### Without a network
+
+Volt's window still opens, and says **You're offline. Volt connects when the network is back.** It connects by itself
+when the network returns. Your agents, terminals and files are on your computer, so nothing of them is shown until then.
+
+### Updates
+
+When getvolt.dev has a new version, or Volt on your computer was updated, an alert says so with a **Reload** button.
+Nothing reloads while you work: the update waits until you press **Reload** or open Volt the next time.
+
+## Example: pick up where you left off, on the train
+
+You paired your phone with your Mac yesterday.
+
+1. Open getvolt.dev on the phone. Volt's window appears at once, with **Connecting to Work Mac…** at the bottom.
+2. A moment later your Mac's Volt is there, with the chat you left open.
+3. The train enters a tunnel. Volt says **Reconnecting to Work Mac…**, and carries on when the network is back. The
+   agent on the Mac kept working meanwhile.
 
 ## Security
 
@@ -96,6 +151,8 @@ Next time, open getvolt.dev on the phone, go to your account and tap **Launch** 
   and it is disconnected at once.
 - Some mobile networks block direct connections. The connection then goes through an encrypted relay (TURN); it is still
   end to end encrypted.
+- What a browser keeps is Volt's program, per computer. Signing out also deletes each computer's page, which carries
+  that computer's settings. Nothing of your code, chats or terminals is kept in the browser.
 
 ## Settings
 

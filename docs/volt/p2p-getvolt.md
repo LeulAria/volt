@@ -149,6 +149,37 @@ bridge and browser client are tested end to end without the site.
    real WebSocket.
 5. When the link drops, the host reconnects and the iframe stays; if it cannot, it says so over the iframe.
 
+### What the workers keep (design and evidence: [volt-web-instant.md](volt-web-instant.md))
+
+`S/machine/sw.js` keeps the workbench's page and static files in Cache Storage, one generation per computer
+and Volt build (`volt-wb-<machine>-<build>`; the computer's current one is named in `volt-wb-meta`):
+
+- The build is read from the workbench page's configuration (`<meta id="vscode-workbench-web-configuration">`:
+  `productConfiguration.version`, `commit`, `quality`) and from no other page. `build = <version>-<commit 12>`
+  for a release (its files never change), `dev-<version>` without a commit.
+- Kept: `GET /code/` as a page load, and `GET /code/<segment>/static/…` (no `Range`, no `no-store`), keyed
+  without its query. A file is kept only once all of it arrived and its length is the one the computer said.
+- A kept page is answered at once, before the link is up. Behind it the worker asks the computer for the
+  page as it is now (`document: true, patient: true`), and for a dev build which files changed:
+
+  `POST /code/static-check` `{ "segment": "oss-dev", "files": [["out/vs/a.js", "W/\"1a-xyz\""], …] }`
+  → `200 { "changed": ["out/vs/a.js"], "gone": [] }`. The signed-in page only (session cookie, its own
+  `Origin`), at most 8,000 files and 2 MB. `404`/`405` from an older Volt: each file is asked after with
+  `If-None-Match`.
+- Messages, each answered on a `MessagePort` sent with it:
+  `{ type: 'volt-machine-kept', machine }` → `{ page: boolean, build? }`;
+  `{ type: 'volt-machine-stats', machine }` → `{ kept, keptMs, link, stored, pageKept, refreshed }`;
+  `{ type: 'volt-forget', what: 'pages' | 'all' }` → `{ ok }`.
+- To its windows: `{ type: 'volt-machine-update', machine, reason: 'build' | 'page' | 'files' | 'gone' }` and
+  `{ type: 'volt-storage-full' }`. `volt-machine-build` and the `build` field of `volt-machine-host` are no
+  longer read.
+- The host page asks for bodies with `Accept-Encoding: gzip` where it has `DecompressionStream`, and undoes
+  it before the worker sees them (`volt-peer` lets the header through).
+
+`S/connect-sw.js` keeps the page and the files it loads, each with the SHA-256 of its content
+(`volt-connect-<version>`): an update copies files whose hash it already keeps, checks what it downloads, and
+waits for the page's `{ type: 'skip-waiting' }`.
+
 ## 6. The Volt app
 
 The app drives the `volt-peer` CLI (`apps/volt-web/bin/volt-peer.mjs`), run with the app's own Node
