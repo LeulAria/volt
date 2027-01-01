@@ -221,6 +221,7 @@ import './services/voltWindowScope/electron-browser/voltWindowScopeService.js';
 import './contrib/voltAgent/electron-browser/agentOpenInNewWindow.contribution.js';
 // Volt agent server client (after the agent services it can replace)
 import './contrib/voltAgent/electron-browser/agentServerClient.contribution.js';
+import './contrib/voltAgent/electron-browser/voltSiteAccount.contribution.js';
 // Cloud machines: launch, Run on, machine windows (after the agent window's null implementation)
 import './contrib/voltAgent/browser/cloud/voltCloud.contribution.js';
 import './contrib/voltAgent/electron-browser/agentComputerName.contribution.js';

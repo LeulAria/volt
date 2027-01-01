@@ -84,6 +84,7 @@ export const VOLT_SLOT_ITEMS: readonly IVoltSlotItem[] = [
 	{ id: 'volt.usage', label: 'Usage', description: 'Opens Usage; hovering it shows every account\'s limits.', defaultSlot: 'activityBar.top', before: 'volt.extensionsView' },
 	{ id: 'volt.extensionsView', label: 'Extensions (sidebar)', description: 'Shows VS Code\'s Extensions in the agent sidebar.', defaultSlot: 'activityBar.top' },
 	{ id: 'volt.settings', label: 'Settings', description: 'Opens Volt Settings (the gear).', defaultSlot: 'activityBar.bottom' },
+	{ id: 'volt.account', label: 'Account', description: 'Your getvolt.dev account (your picture once signed in): sign in, connect a phone or browser with a QR code, and see and remove your devices.', defaultSlot: 'activityBar.bottom' },
 	{ id: 'volt.customize', label: 'Skills & Plugins', description: 'The old name of `volt.library`: a layout that names it places Library.' },
 	// The files sidebar's views, as in VS Code's activity bar: a click opens the view in the files
 	// sidebar at the right edge, and clicking it again closes the sidebar.

@@ -339,7 +339,7 @@ function localWebUrl(mainService: IVoltAgentServerMainService, path = '/'): Prom
 const DEVICES_PAGE_PATH = `/?next=${encodeURIComponent('/code/?voltSettings=devices')}`;
 
 /** Turns the agent server on (it needs a restart) when it is off. Resolves whether it is on. */
-async function ensureServerMode(configurationService: IConfigurationService, dialogs: IDialogService, host: IHostService): Promise<boolean> {
+export async function ensureServerMode(configurationService: IConfigurationService, dialogs: IDialogService, host: IHostService): Promise<boolean> {
 	if (agentServerEnabled(configurationService)) {
 		return true;
 	}

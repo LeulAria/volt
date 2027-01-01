@@ -351,8 +351,10 @@ export class AgentIconColumn extends Disposable {
 			if (shownItems().includes(id)) {
 				return pluginUi.moveItem(id, 'hidden');
 			}
-			if (id === 'volt.settings') {
-				return pluginUi.moveItem(id, 'activityBar.bottom');
+			if (id === 'volt.settings' || id === 'volt.account') {
+				// Settings, then the account below it.
+				const bottom = this.slotService.placement['activityBar.bottom'];
+				return pluginUi.moveItem(id, 'activityBar.bottom', id === 'volt.settings' && bottom.includes('volt.account') ? 'volt.account' : undefined);
 			}
 			// Back where Volt has it: before the next of its neighbours that shows.
 			const top = this.slotService.placement['activityBar.top'];

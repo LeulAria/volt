@@ -96,8 +96,11 @@ export function iconSpan(parent: HTMLElement, icon: ThemeIcon, className: string
 	return span;
 }
 
-/** A 20px avatar from GitHub, with the login's first letter while it loads or when it fails. */
-export function avatar(parent: HTMLElement, login: string, url: string | undefined, size = 20): HTMLElement {
+/**
+ * A 20px avatar from GitHub, with the login's first letter while it loads or when it fails.
+ * `sizeParam: false` for pictures that are not GitHub's (a Google picture takes no `?s=`).
+ */
+export function avatar(parent: HTMLElement, login: string, url: string | undefined, size = 20, sizeParam = true): HTMLElement {
 	const holder = append(parent, $('span.volt-pr-avatar'));
 	holder.style.width = holder.style.height = `${size}px`;
 	holder.textContent = (login[0] ?? '?').toUpperCase();
@@ -107,7 +110,7 @@ export function avatar(parent: HTMLElement, login: string, url: string | undefin
 		img.alt = '';
 		img.width = img.height = size;
 		img.referrerPolicy = 'no-referrer';
-		img.src = url.includes('?') ? `${url}&s=${size * 2}` : `${url}?s=${size * 2}`;
+		img.src = !sizeParam ? url : url.includes('?') ? `${url}&s=${size * 2}` : `${url}?s=${size * 2}`;
 		img.onload = () => {
 			holder.textContent = '';
 			holder.appendChild(img);

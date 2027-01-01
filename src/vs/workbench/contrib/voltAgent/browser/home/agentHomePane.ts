@@ -198,6 +198,8 @@ import { OPEN_PULL_REQUEST_COMMAND_ID } from '../pullRequests/agentPullRequestCo
 import { IAgentPrBadge, prBadge, sessionPrFilterTag, visibleLinks } from '../../common/agentPullRequests.js';
 import { VoltPrState } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
 import { prStateIcon } from '../pullRequests/agentPullRequestUi.js';
+import { createVoltAccountIcon, openVoltAccount, voltAccountLabel } from '../account/voltAccount.js';
+import { IVoltSiteAccountService } from '../../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
 import { AgentChangesEditorInput, OPEN_AGENT_CHANGES_COMMAND_ID } from '../review/agentChangesEditor.js';
 import { IAgentEditsService } from '../review/agentEditsService.js';
 import { ISCMRepository, ISCMService } from '../../../scm/common/scm.js';
@@ -3549,6 +3551,34 @@ export class AgentHomePane extends Disposable {
 							}
 						}, true));
 						item.wire(button, store);
+					},
+				};
+			}
+			case 'volt.account': {
+				// The getvolt.dev account: only where the main process can sign in (not in a browser).
+				const account = this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltSiteAccountService));
+				if (!account) {
+					return undefined;
+				}
+				return {
+					label: voltAccountLabel(account.account),
+					icon: () => createVoltAccountIcon(account.account),
+					wire: (button, store) => {
+						button.setAttribute('aria-haspopup', 'dialog');
+						run(button, store, b => this.instantiationService.invokeFunction(accessor => openVoltAccount(accessor, b)), voltAccountLabel(account.account));
+						// Signing in or out swaps the outline for the picture in place.
+						let shown = account.account;
+						store.add(account.onDidChange(() => {
+							const now = account.account;
+							if (now?.email === shown?.email && now?.image === shown?.image && now?.name === shown?.name) {
+								return;
+							}
+							shown = now;
+							button.replaceChildren(createVoltAccountIcon(now));
+							const label = voltAccountLabel(now);
+							button.setAttribute('aria-label', label);
+							setAgentTooltip(button, label, undefined, undefined, plain ? 'end' : undefined);
+						}));
 					},
 				};
 			}
