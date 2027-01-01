@@ -135,6 +135,25 @@ export function isHtml(contentType) {
 	return /^\s*text\/html\b/i.test(contentType ?? '');
 }
 
+/**
+ * Where a path at the site's root, asked for by one of a machine's pages at `pagePath`, really
+ * lives; undefined when it is the site's own. The workbench (`/machine/w…/code/…`) addresses some
+ * of the computer's routes from the root (`/code/…`, `/api/…`, `/proxy/<port>/…`, `/ws`); a page
+ * previewed through the computer's proxy (`/machine/w…/proxy/<port>/…`) addresses its own server
+ * from the root (`/assets/…`, `/@vite/client`). The base to put in front is returned.
+ * @param {string} pagePath @param {string} path
+ */
+export function rootTarget(pagePath, path) {
+	const page = /^\/machine\/(w[0-9a-f]{6})(\/proxy\/\d{1,5})?(?:\/|$)/.exec(pagePath);
+	if (!page || path.startsWith('/machine/')) {
+		return undefined;
+	}
+	if (page[2]) {
+		return `/machine/${page[1]}${page[2]}`;
+	}
+	return /^\/(?:code|api|proxy|ws)(?:[/?#]|$)/.test(path) ? `/machine/${page[1]}` : undefined;
+}
+
 //#region The workbench's files, kept in the browser
 
 /** Cache Storage names: `volt-wb-<machine>-<build>`, one per computer and Volt build. */
