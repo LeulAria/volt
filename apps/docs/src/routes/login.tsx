@@ -6,7 +6,6 @@ import { Avatar, GoogleMark } from "@/components/landing/accountBits";
 import { SiteFooter } from "@/components/landing/closing";
 import { COLUMN, Guides, SectionRule } from "@/components/landing/geometry";
 import { focusRing, InstallCommand } from "@/components/landing/install";
-import { PagePlace, PLACES } from "@/components/landing/photoPlace";
 import { HEADING_INSET, PageBackdrop } from "@/components/landing/primitives";
 import { SiteHeader } from "@/components/landing/siteHeader";
 import { cn } from "@/lib/cn";
@@ -49,14 +48,13 @@ function LoginPage() {
         <div className="relative">
           <PageBackdrop src="/hero-backdrop.webp" position="50% 45%" />
           <section
-            // pb-32: room under the grid for the place pin
-            className={cn(COLUMN, "relative pt-20 pb-32 md:pt-28")}
+            className={cn(COLUMN, "relative pt-20 pb-20 md:pt-28 md:pb-28")}
           >
             <div className={HEADING_INSET}>
-              <h1 className="text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.03em] text-white sm:text-[56px] md:text-[68px]">
+              {/* phones go straight to the sign-in card; the title stays for screen readers */}
+              <h1 className="text-balance text-[40px] font-medium leading-[1.02] tracking-[-0.03em] text-white max-md:sr-only sm:text-[56px] md:text-[68px]">
                 {LOGIN_PAGE.title}
               </h1>
-              {/* phones go straight from the title to the sign-in card */}
               <p className="mt-5 max-w-xl text-pretty text-[15px] leading-[1.65] text-white max-md:hidden md:text-[17px]">
                 {LOGIN_PAGE.description}
               </p>
@@ -66,7 +64,6 @@ function LoginPage() {
               <AddressForm />
             </div>
           </section>
-          <PagePlace place={PLACES.axum} />
         </div>
 
         <SectionRule />
