@@ -254,6 +254,19 @@
 	border-radius: 8px;
 }
 
+/* Get Started, Copy Link and Done: white, like the account's Continue with Google and Connect a device. */
+.monaco-workbench .volt-phone-card > .buttons > .volt-button.volt-button-primary {
+	color: #111111;
+	border-color: transparent;
+	background: #ffffff;
+}
+
+.monaco-workbench .volt-phone-card > .buttons > .volt-button.volt-button-primary:hover {
+	color: #111111;
+	border-color: transparent;
+	background: #e8e8e8;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.volt-phone-card,
 	.volt-phone-scene > .phone.waiting {
