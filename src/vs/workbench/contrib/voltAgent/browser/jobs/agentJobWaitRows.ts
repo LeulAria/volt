@@ -326,8 +326,10 @@ export class AgentJobWaitRows extends Disposable {
 			return;
 		}
 		parts.title.textContent = rowTitle(view);
-		parts.line.textContent = view.line ?? rowFallbackLine(view);
-		parts.line.classList.toggle('placeholder', !view.line);
+		// Ended: a failed job says why, a finished one keeps the last line it printed.
+		const line = rowLine(view);
+		parts.line.textContent = line ?? rowFallbackLine(view);
+		parts.line.classList.toggle('placeholder', !line);
 		const progress = view.progress;
 		parts.root.classList.toggle('has-progress', progress !== undefined);
 		parts.percent.textContent = progress !== undefined && view.state === 'running' ? `${Math.round(progress * 100)}%` : '';
@@ -381,13 +383,19 @@ function timerLine(view: IAgentTimer): string {
 	return view.message ? localize('voltAgent.timer.lineNote', "{0} \u00b7 {1}", when, view.message) : when;
 }
 
+/** How an ended job reads at a glance: a check, an error, or a muted mark where Volt stopped watching. Never the dots. */
 function endIcon(view: IAgentJobWait): ThemeIcon {
 	switch (view.state) {
-		case 'done': return Codicon.passFilled;
+		case 'done': return Codicon.check;
 		case 'failed': return Codicon.error;
 		case 'timedOut': return Codicon.watch;
-		default: return Codicon.warning;
+		default: return Codicon.circleSlash;
 	}
+}
+
+/** The row's second line: why it failed or its check stopped working, else the last line it printed. */
+function rowLine(view: IAgentJobWait): string | undefined {
+	return (view.state === 'failed' || view.state === 'broken' ? view.reason : undefined) ?? view.line;
 }
 
 function rowTitle(view: IAgentJobWait): string {

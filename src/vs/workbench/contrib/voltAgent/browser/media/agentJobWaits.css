@@ -62,9 +62,40 @@
 	color: var(--vscode-testing-iconFailed, #f14c4c);
 }
 
+/* Volt stopped watching (it ran out of time, or its check stopped working): muted, it is no result. */
 .volt-agent-job-wait.timedOut .volt-agent-job-wait-mark,
 .volt-agent-job-wait.broken .volt-agent-job-wait-mark {
-	color: var(--vscode-editorWarning-foreground);
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-agent-job-wait.timedOut .volt-agent-job-wait-title,
+.volt-agent-job-wait.broken .volt-agent-job-wait-title {
+	color: var(--vscode-descriptionForeground);
+}
+
+/* Why it failed reads as the error it is, and wraps: a reason cut at one line says nothing. */
+.volt-agent-job-wait.failed .volt-agent-job-wait-line,
+.volt-agent-job-wait.broken .volt-agent-job-wait-line {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 3;
+	line-clamp: 3;
+}
+
+.volt-agent-job-wait.failed .volt-agent-job-wait-line {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+/* An ended row's marks and bar stand still. */
+.volt-agent-job-wait:not(.running):not(.waiting) .volt-agent-job-dots > i {
+	animation: none;
+}
+
+.monaco-workbench .volt-agent-job-waits .volt-agent-job-wait:not(.running) .volt-agent-job-wait-mark .codicon[class*='codicon-'] {
+	font-size: 15px;
+	color: inherit;
 }
 
 /* Three dots that rise and brighten in turn: opacity and transform only, so the compositor runs them. */

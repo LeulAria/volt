@@ -289,7 +289,8 @@ class BackgroundRenderer implements IListRenderer<BackgroundRow, IBackgroundTemp
 	renderElement(row: BackgroundRow, _index: number, template: IBackgroundTemplate): void {
 		template.store.clear();
 		template.element = row;
-		const working = row.kind === 'job' || (row.kind === 'timer' && row.timer.state === 'running');
+		// Only what still runs breathes: a job whose watch ended is never drawn as working.
+		const working = (row.kind === 'job' && row.job.state === 'running') || (row.kind === 'timer' && row.timer.state === 'running');
 		template.row.className = `volt-agent-dock-bg-row ${row.kind}${working ? ' working' : ''}${row.kind !== 'automation' ? ' stoppable' : ''}${row.kind === 'automation' && !row.automation.enabled ? ' off' : ''}`;
 		if (working) {
 			// Three dots that breathe, as on the chat's waiting row.

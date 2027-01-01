@@ -56,6 +56,8 @@ export interface IAgentJobWait {
 	readonly endedAt?: number;
 	/** The latest line it printed (or its check printed). */
 	readonly line?: string;
+	/** Why it ended, when it failed or its check stopped working. */
+	readonly reason?: string;
 	/** 0 to 1, when it said how far along it is. */
 	readonly progress?: number;
 	/** `watch`: the command Volt runs to check it. */
@@ -297,6 +299,7 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 			startedAt: watch.startedAt,
 			...(watch.endedAt !== undefined ? { endedAt: watch.endedAt } : {}),
 			...(watch.line ? { line: watch.line } : {}),
+			...(watch.reason && (watch.state === 'failed' || watch.state === 'broken') ? { reason: watch.reason } : {}),
 			...(watch.progress !== undefined ? { progress: watch.progress } : {}),
 			...(watch.spec.check ? { check: watch.spec.check } : {}),
 			everyMs: watch.spec.everyMs,
@@ -466,7 +469,23 @@ export class AgentJobWaitsService extends Disposable implements IAgentJobWaitsSe
 
 	//#region Checking
 
+	/**
+	 * One round of checking. Whatever goes wrong in it, the watch ends: a watch left `running` with
+	 * no timer behind it would show as working for good, in the chat and in the side toolbar.
+	 */
 	private async tick(watch: IWatch): Promise<void> {
+		try {
+			await this.checkOnce(watch);
+		} catch (err) {
+			this.logService.warn(`[volt jobs] checking ${watch.id} failed`, err);
+			if (watch.state === 'running' && this.watches.get(watch.id) === watch) {
+				watch.reason = err instanceof Error ? err.message : String(err);
+				this.end(watch, 'broken');
+			}
+		}
+	}
+
+	private async checkOnce(watch: IWatch): Promise<void> {
 		if (watch.state !== 'running' || this.watches.get(watch.id) !== watch) {
 			return;
 		}
