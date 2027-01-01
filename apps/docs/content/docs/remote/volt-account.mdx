@@ -1,0 +1,111 @@
+---
+title: Your Volt account
+description: >-
+  Sign in to Volt with your getvolt.dev account, show a QR code, and open your computer's Volt on a
+  phone or any browser over a direct, encrypted connection. getvolt.dev only introduces the two devices.
+icon: CircleUser
+keywords:
+  - account
+  - sign in
+  - Google
+  - getvolt.dev
+  - QR code
+  - Connect a device
+  - Scan QR
+  - peer to peer
+  - WebRTC
+---
+
+Your Volt account is your getvolt.dev account. Sign in to it in the Volt app, and any phone or browser where you sign in
+to the same account can open that computer's Volt: the full workbench, with your chats, terminals and files. Nothing to
+install on the phone, no address to type, no port to open.
+
+The two devices connect directly over an encrypted WebRTC link. getvolt.dev signs you in and passes the first few
+messages between them; after that it carries none of the traffic. Your code, chats and terminals stay on your computer.
+
+## Sign in on your computer
+
+The account button is at the bottom of the left rail, below **Settings**.
+
+<Steps>
+<Step>
+
+Click the account button (a person outline while you are signed out).
+
+</Step>
+<Step>
+
+Choose **Continue with Google**. Your browser opens getvolt.dev. Sign in with Google if you aren't already, then choose
+**Sign in** on **Sign in Volt on this computer?**.
+
+</Step>
+<Step>
+
+Back in Volt, the button shows your Google picture. Volt on this computer is now listed in your account and ready for
+your other devices.
+
+</Step>
+</Steps>
+
+<Screenshot src="/docs/shots/remote/volt-account.webp" alt="The Sign in to Volt card over the agent window, with a Continue with Google button, and the account button at the bottom of the left rail" caption="Signed out, the account button opens this card." />
+
+## The account menu
+
+Click your picture to open the account menu:
+
+| Item | What it does |
+| --- | --- |
+| **Connect a device** | Shows a QR code for a phone or another browser. A new code comes every 5 minutes; **Copy link** copies it. |
+| **Devices** | The devices connected now ("Connected directly" or "Connected through a relay"), then the ones paired before. **Remove** signs a device out at once. |
+| **Open getvolt.dev** | Opens your account page in the browser. |
+| **Sign out** | Signs this computer out. Paired devices can no longer reach it until you sign in again. |
+
+<Screenshot src="/docs/shots/remote/volt-account-2.webp" alt="The account menu: Demo User, Connect a device, the Devices list with Chrome on Mac connected directly, Open getvolt.dev and Sign out" caption="A browser connected directly to this computer." />
+
+## Connect a phone or a browser
+
+1. On the computer, open the account menu and choose **Connect a device**.
+2. On the phone, scan the QR code with the camera. It opens getvolt.dev. Or open getvolt.dev, go to your account, tap
+   **Scan QR** and point it at the code. **Or paste the link** takes the link from **Copy link**.
+3. Sign in with the same Google account. The phone connects to the computer and opens its Volt.
+
+The code works once. After that the phone is paired: on your getvolt.dev account page, **Your devices** lists your
+computers, and **Launch** opens one again without a new code.
+
+<Screenshot src="/docs/shots/remote/volt-account-3.webp" alt="The getvolt.dev account page: Your devices with Work Mac online and a Launch button, an iPhone below it, and a Scan QR button" caption="Your devices on getvolt.dev. Launch opens a computer's Volt in this browser." />
+
+## Example: keep an agent going from your phone
+
+You started an agent on your Mac and you're leaving your desk.
+
+1. On the Mac, click your picture and choose **Connect a device**.
+2. Scan the code with your phone and sign in with Google.
+3. The phone shows Volt from your Mac, laid out for a phone. Open the chat, read what the agent did, and send
+   `Run the tests again and fix what fails`. The agent runs on the Mac.
+
+Next time, open getvolt.dev on the phone, go to your account and tap **Launch** next to the Mac.
+
+<Screenshot src="/docs/shots/remote/volt-account-4.webp" alt="Volt's workbench on a phone-sized browser on getvolt.dev: the composer, Recent projects with shopfront, and the phone tab bar" caption="The computer's own Volt, on a phone, through getvolt.dev." />
+
+## Security
+
+- Each device has its own key, made on the device. A new device gets in only with a QR code the computer made, and only
+  once, within 5 minutes.
+- The computer checks every device itself. getvolt.dev decides who may ask to connect; it cannot let a device in.
+- Every paired device also appears in **Settings > Devices** on the computer. Remove it there or in the account menu,
+  and it is disconnected at once.
+- Some mobile networks block direct connections. The connection then goes through an encrypted relay (TURN); it is still
+  end to end encrypted.
+
+## Settings
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `volt.account.siteUrl` | `https://getvolt.dev` | The site Volt signs in to and connects through. |
+
+## Next steps
+
+<Cards>
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Open Volt in a browser on the same network, or pair the phone app." />
+  <Card title="Volt Web (direct connection)" href="/docs/remote/volt-web" description="Run your own control plane instead of getvolt.dev." />
+</Cards>
