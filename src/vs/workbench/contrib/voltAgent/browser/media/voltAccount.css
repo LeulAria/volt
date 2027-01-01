@@ -14,10 +14,30 @@
 	height: 20px;
 }
 
-.volt-account-picture .volt-pr-avatar {
-	font-size: 10px;
-	font-weight: 600;
+/* The initial, until the picture loads: a regular-weight letter on a flat, solid, neutral circle.
+ * No gradient, no shadow, and the system's own UI font so the letter sits in the middle. */
+.volt-account-picture .volt-pr-avatar,
+.volt-account-head .volt-pr-avatar {
+	background: #3a3a3c;
+	box-shadow: none;
+	color: #f2f2f7;
+	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+	font-weight: 400;
 	line-height: 1;
+	letter-spacing: 0;
+	text-shadow: none;
+}
+
+.monaco-workbench.vs .volt-account-picture .volt-pr-avatar,
+.monaco-workbench.vs .volt-account-head .volt-pr-avatar,
+.monaco-workbench.hc-light .volt-account-picture .volt-pr-avatar,
+.monaco-workbench.hc-light .volt-account-head .volt-pr-avatar {
+	background: #e5e5ea;
+	color: #1c1c1e;
+}
+
+.volt-account-picture .volt-pr-avatar {
+	font-size: 11px;
 }
 
 /* ---- Sign in ---- */
@@ -98,8 +118,7 @@
 }
 
 .volt-account-head .volt-pr-avatar {
-	font-size: 15px;
-	font-weight: 600;
+	font-size: 16px;
 }
 
 .volt-account-who {
@@ -250,7 +269,8 @@
 	white-space: nowrap;
 }
 
-/* ---- Connect a device (the QR code) ---- */
+/* ---- Connect a device (the QR code) ----
+ * The panel (voltConnectQr.ts) is also in Add a device and in "Steer from your phone". */
 
 .volt-account-qr-head {
 	display: flex;

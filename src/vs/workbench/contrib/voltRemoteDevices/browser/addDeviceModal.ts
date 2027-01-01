@@ -24,7 +24,9 @@ import { IOpenerService } from '../../../../platform/opener/common/opener.js';
 import { defaultInputBoxStyles } from '../../../../platform/theme/browser/defaultStyles.js';
 import { VOLT_ALLOW_NETWORK_COMMAND_ID as ALLOW_NETWORK_COMMAND_ID } from '../../../../platform/voltAgentServer/common/agentServerService.js';
 import { IVoltConnectStatus, IVoltLinkPeer, IVoltPairedDevice, IVoltPairingCode, IVoltSshTunnelOptions, IVoltTunnelStatus, VoltTunnelKind } from '../../../../platform/voltAgentServer/common/protocol.js';
+import { IVoltSiteAccountService, IVoltSiteAccountState } from '../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
 import { IAgentServerClientService } from '../../../services/voltAgentServer/common/agentServerClient.js';
+import { connectVoltBridge, isVoltSignInCancelled, voltBridgeNotice, VoltConnectQr } from '../../voltAgent/browser/account/voltConnectQr.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 import { IRemoteModal, openRemoteModal, renderVoltMark } from '../../voltAgent/browser/remote/voltRemoteIntro.js';
 import { renderQrCode } from '../../voltAgent/browser/remote/voltQrCode.js';
@@ -107,8 +109,8 @@ export function maskLinkTicket(id: string): string {
 	return `voltlink://${id.slice(0, 8)}...`;
 }
 
-/** The Volt mark: the relay is Volt's own way in. */
-function relayGlyph(): SVGElement {
+/** The Volt mark: Volt Connect is Volt's own way in. */
+function voltGlyph(): SVGElement {
 	return renderVoltMark(mainWindow.document.createElement('span'), 26);
 }
 
@@ -139,10 +141,17 @@ function appendPrivateText(parent: HTMLElement, text: string, secrets: readonly 
 
 //#region The connection list
 
+/**
+ * What Add Device lists: Volt Connect (through getvolt.dev, with the Volt account), then the ways
+ * in through the agent server. Volt Link and Volt Relay stay connection kinds of the agent server,
+ * but are not offered here.
+ */
+export type AddDeviceKind = VoltConnectionKind | 'connect';
+
 type ConnectionTone = 'ready' | 'off' | 'busy' | 'error';
 
 interface IConnectionItem {
-	readonly kind: VoltConnectionKind;
+	readonly kind: AddDeviceKind;
 	readonly label: string;
 	readonly description: string;
 	readonly icon: ThemeIcon | (() => SVGElement);
@@ -207,14 +216,45 @@ class ConnectionRenderer implements IListRenderer<IConnectionItem, IConnectionTe
 	disposeTemplate(): void { }
 }
 
-const CONNECTIONS: readonly Pick<IConnectionItem, 'kind' | 'label' | 'description' | 'icon' | 'badge'>[] = [
-	{ kind: 'link', label: localize('addDevice.link', "Volt Link"), description: localize('addDevice.linkDesc', "Direct and encrypted between your devices. No account."), icon: Codicon.zap, badge: localize('addDevice.recommended', "Recommended") },
+type ConnectionDef = Pick<IConnectionItem, 'kind' | 'label' | 'description' | 'icon' | 'badge'>;
+
+const VOLT_CONNECT: ConnectionDef = { kind: 'connect', label: localize('addDevice.connect', "Volt Connect"), description: localize('addDevice.connectDesc', "Through getvolt.dev, direct and encrypted. Sign in with Google."), icon: voltGlyph, badge: localize('addDevice.recommended', "Recommended") };
+
+const CONNECTIONS: readonly ConnectionDef[] = [
 	{ kind: 'lan', label: localize('addDevice.lan', "Same Wi-Fi"), description: localize('addDevice.lanDesc', "Phones and computers on this network"), icon: Codicon.radioTower },
-	{ kind: 'relay', label: localize('addDevice.relay', "Volt Relay"), description: localize('addDevice.relayDesc', "One link that works from any network"), icon: relayGlyph },
 	{ kind: 'tailscale', label: 'Tailscale', description: localize('addDevice.tailscaleDesc', "Your own devices, from any network"), icon: tailscaleGlyph },
 	{ kind: 'cloudflare', label: localize('addDevice.cloudflare', "Cloudflare Tunnel"), description: localize('addDevice.cloudflareDesc', "A private https link, no account needed"), icon: cloudflareGlyph },
 	{ kind: 'ssh', label: localize('addDevice.ssh', "SSH Tunnel"), description: localize('addDevice.sshDesc', "Through a server you can SSH into"), icon: Codicon.terminal },
 ];
+
+/**
+ * The ways Add Device offers, in order: Volt Connect first where this Volt has a getvolt.dev
+ * account (the desktop app; a browser workbench has none), then the ways through the agent server.
+ */
+export function addDeviceKinds(hasAccount: boolean): AddDeviceKind[] {
+	return [...(hasAccount ? [VOLT_CONNECT] : []), ...CONNECTIONS].map(connection => connection.kind);
+}
+
+/** The way Add Device opens on: the one asked for when it is offered, the first one otherwise. */
+export function resolveAddDeviceKind(kind: AddDeviceKind | undefined, hasAccount: boolean): AddDeviceKind {
+	const kinds = addDeviceKinds(hasAccount);
+	return kind && kinds.includes(kind) ? kind : kinds[0];
+}
+
+/** Volt Connect on this computer, in a word: signed out, connecting, ready. */
+function voltConnectState(state: IVoltSiteAccountState): Pick<IConnectionItem, 'tone' | 'statusText'> {
+	if (!state.account) {
+		return state.signingIn
+			? { tone: 'busy', statusText: localize('addDevice.statusSigningIn', "Signing in") }
+			: { tone: 'off', statusText: localize('addDevice.statusSignedOut', "Signed out") };
+	}
+	switch (state.bridge) {
+		case 'online': return { tone: 'ready', statusText: localize('addDevice.statusReady', "Ready") };
+		case 'connecting': return { tone: 'busy', statusText: localize('addDevice.statusConnecting', "Connecting") };
+		case 'offline': return { tone: 'error', statusText: localize('addDevice.statusOffline', "Offline") };
+		default: return { tone: 'off', statusText: localize('addDevice.statusOff', "Off") };
+	}
+}
 
 function tunnelState(tunnel: Pick<IVoltTunnelStatus, 'state'> | undefined): Pick<IConnectionItem, 'tone' | 'statusText'> | undefined {
 	switch (tunnel?.state) {
@@ -278,6 +318,8 @@ interface IStepDef {
 	readonly error?: string;
 	/** Working on it (a tunnel starting, an install): shown with a spinner instead of the buttons. */
 	readonly working?: string;
+	/** Buttons while it is working (Cancel, for a sign-in waiting on the browser). */
+	readonly workingActions?: readonly IStepAction[];
 	/** A warning on a done step (the tunnel is up but not reachable from outside). */
 	readonly warning?: string;
 	/** A command to copy (`ssh -L`). */
@@ -352,16 +394,17 @@ class PeerRenderer implements IListRenderer<IVoltLinkPeer, IPeerTemplate> {
 //#endregion
 
 export interface IAddDeviceOptions {
-	readonly kind?: VoltConnectionKind;
-	/** A device paired (the Devices page lists it). */
+	/** The way it opens on. One that is not offered (Volt Link, Volt Relay) opens on the first way instead. */
+	readonly kind?: AddDeviceKind;
+	/** A device paired (the Devices page lists it), or scanned Volt Connect's code. */
 	readonly onDidPair?: () => void;
 	readonly onDidClose?: () => void;
 }
 
 /**
- * Add Device: pick how the phone or browser reaches this computer from a list (Volt Link, this Wi-Fi,
- * Volt Relay, Tailscale, a Cloudflare tunnel, SSH), follow its steps right here, then scan the QR code on the
- * left or open the link. Turns green when the device pairs. Codes renew on their own while open.
+ * Add Device: pick how the phone or browser reaches this computer from a list (Volt Connect, this
+ * Wi-Fi, Tailscale, a Cloudflare tunnel, SSH), follow its steps right here, then scan the QR code on
+ * the left or open the link. Turns green when the device pairs. Codes renew on their own while open.
  */
 export function showAddDeviceModal(container: HTMLElement, instantiationService: IInstantiationService, options: IAddDeviceOptions = {}): void {
 	instantiationService.createInstance(AddDeviceModal, container, options);
@@ -372,7 +415,15 @@ class AddDeviceModal {
 	private readonly modal: IRemoteModal;
 	private readonly store: DisposableStore;
 	private readonly list: WorkbenchList<IConnectionItem>;
-	private kind: VoltConnectionKind;
+	/** The getvolt.dev account: undefined in a browser workbench, which has none (and so no Volt Connect). */
+	private readonly account: IVoltSiteAccountService | undefined;
+	private readonly connections: readonly ConnectionDef[];
+	private kind: AddDeviceKind;
+	/** Volt Connect's code while it is the picked way and this computer is reachable: it makes and renews its own. */
+	private connectQr: { readonly qr: VoltConnectQr; readonly store: DisposableStore } | undefined;
+	/** Who scanned Volt Connect's code. */
+	private connectClaimed: string | undefined;
+	private signingIn = false;
 	private sshMode: SshMode = 'reverse';
 	private status: IVoltConnectStatus | undefined;
 	private statusError: string | undefined;
@@ -420,11 +471,14 @@ class AddDeviceModal {
 		@IOpenerService private readonly opener: IOpenerService,
 		@ICommandService private readonly commands: ICommandService,
 	) {
-		this.kind = options.kind ?? 'link';
+		this.account = instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltSiteAccountService));
+		this.connections = this.account ? [VOLT_CONNECT, ...CONNECTIONS] : CONNECTIONS;
+		this.kind = resolveAddDeviceKind(options.kind, !!this.account);
 		this.modal = openRemoteModal(container, 'volt-add-device', () => options.onDidClose?.(), { split: true });
 		this.store = this.modal.store;
 		this.store.add(this.renderStore);
 		this.store.add(this.formStore);
+		this.store.add(toDisposable(() => this.connectQr?.store.dispose()));
 		const { body, hero } = this.modal;
 
 		this.heroStage = append(hero, $('.stage'));
@@ -437,7 +491,7 @@ class AddDeviceModal {
 
 		append(body, $('.section-label')).textContent = localize('addDevice.connectOver', "Connect over");
 		const listHost = append(body, $('.volt-connect-list'));
-		listHost.style.height = `${CONNECTIONS.length * ROW_HEIGHT}px`;
+		listHost.style.height = `${this.connections.length * ROW_HEIGHT}px`;
 		this.list = this.store.add(instantiationService.createInstance(WorkbenchList<IConnectionItem>, 'voltAddDeviceConnections', listHost, new ConnectionDelegate(), [new ConnectionRenderer()], {
 			identityProvider: { getId: (item: IConnectionItem) => item.kind },
 			multipleSelectionSupport: false,
@@ -448,9 +502,9 @@ class AddDeviceModal {
 				getAriaLabel: (item: IConnectionItem) => item.statusText ? `${item.label}, ${item.statusText}` : item.label,
 			},
 		}));
-		this.list.layout(CONNECTIONS.length * ROW_HEIGHT);
+		this.list.layout(this.connections.length * ROW_HEIGHT);
 		this.updateList();
-		const index = CONNECTIONS.findIndex(connection => connection.kind === this.kind);
+		const index = this.connections.findIndex(connection => connection.kind === this.kind);
 		this.list.setSelection([index]);
 		this.list.setFocus([index]);
 		this.store.add(this.list.onDidOpen(e => e.element && this.pick(e.element.kind)));
@@ -483,6 +537,13 @@ class AddDeviceModal {
 			this.code = undefined;
 			void this.tick();
 		}));
+		// Signed in, signed out, this computer reachable or not: Volt Connect's row and steps follow.
+		if (this.account) {
+			this.store.add(this.account.onDidChange(() => {
+				this.updateList();
+				this.render();
+			}));
+		}
 		this.modal.window.requestAnimationFrame(() => this.list.domFocus());
 		void this.start();
 	}
@@ -491,7 +552,7 @@ class AddDeviceModal {
 		return this.store.isDisposed;
 	}
 
-	private pick(kind: VoltConnectionKind): void {
+	private pick(kind: AddDeviceKind): void {
 		if (kind === this.kind) {
 			return;
 		}
@@ -504,7 +565,11 @@ class AddDeviceModal {
 	}
 
 	private updateList(): void {
-		const items = CONNECTIONS.map(connection => ({ ...connection, ...connectionState(connection.kind, this.status) }));
+		const account = this.account;
+		const items = this.connections.map(connection => ({
+			...connection,
+			...(connection.kind !== 'connect' ? connectionState(connection.kind, this.status) : account ? voltConnectState(account.state) : { tone: 'off' as const, statusText: '' }),
+		}));
 		const key = JSON.stringify(items.map(item => [item.tone, item.statusText]));
 		if (key === this.listed) {
 			return;
@@ -630,6 +695,9 @@ class AddDeviceModal {
 		}
 		const status = this.status;
 		switch (this.kind) {
+			case 'connect':
+				// Volt Connect's code is getvolt.dev's, not the agent server's: its panel holds the link.
+				return undefined;
 			case 'link':
 				return code.urls.find(url => url.via === 'link')?.url;
 			case 'lan': {
@@ -746,7 +814,106 @@ class AddDeviceModal {
 		};
 	}
 
+	/** Whether the picked way shows a code a device can scan now. */
+	private hasCode(): boolean {
+		return this.kind === 'connect' ? !!this.connectQr?.qr.link : !!this.linkFor(this.code);
+	}
+
+	/**
+	 * Volt Connect's code lives while it is the picked way, the account is signed in and this
+	 * computer is reachable through getvolt.dev. Its panel makes and renews the code itself.
+	 */
+	private syncConnectQr(): void {
+		const state = this.kind === 'connect' && !this.paired ? this.account?.state : undefined;
+		if (!state?.account || state.bridge !== 'online') {
+			this.connectQr?.store.dispose();
+			this.connectQr = undefined;
+			return;
+		}
+		if (this.connectQr) {
+			return;
+		}
+		// A new code: nobody has scanned it yet.
+		this.connectClaimed = undefined;
+		const store = new DisposableStore();
+		const qr = store.add(this.instantiationService.createInstance(VoltConnectQr, { size: QR_SIZE }));
+		store.add(qr.onDidChange(() => this.render()));
+		store.add(qr.onDidClaim(name => {
+			this.connectClaimed = name;
+			this.options.onDidPair?.();
+			this.render();
+		}));
+		this.connectQr = { qr, store };
+	}
+
+	private async signIn(): Promise<void> {
+		const account = this.account;
+		if (!account || this.signingIn) {
+			return;
+		}
+		this.signingIn = true;
+		this.actionError = undefined;
+		this.render();
+		try {
+			await account.signIn();
+			// The agent server, then the bridge: the next step ticks itself off once this computer is reachable.
+			await connectVoltBridge(this.commands);
+		} catch (err) {
+			if (!isVoltSignInCancelled(err)) {
+				this.actionError = toErrorMessage(err);
+			}
+		} finally {
+			this.signingIn = false;
+		}
+		this.render();
+	}
+
+	/** Volt Connect: sign in, have this computer reachable through getvolt.dev, scan. Nothing of it waits on the agent server's status. */
+	private connectView(): IView {
+		const state = this.account?.state;
+		if (!state) {
+			return { steps: [] };
+		}
+		const account = state.account;
+		const notice = voltBridgeNotice(state);
+		const waiting = !account && (this.signingIn || state.signingIn);
+		const signIn: IStepDef = {
+			title: account ? localize('addDevice.connectSignedIn', "Signed in to Volt") : localize('addDevice.connectSignIn', "Sign in to Volt"),
+			done: !!account,
+			detail: localize('addDevice.connectSignInDetail', "Use your getvolt.dev account. Your browser opens to sign in with Google."),
+			doneDetail: account?.email,
+			actions: state.available ? [{ label: this.actionError ? localize('addDevice.tryAgain', "Try Again") : localize('addDevice.connectGoogle', "Continue with Google"), kind: 'primary', run: () => this.signIn() }] : [],
+			error: state.available ? undefined : localize('addDevice.connectNotPackaged', "Signing in to getvolt.dev is not in this build of Volt yet."),
+			working: waiting ? localize('addDevice.connectWaiting', "Finish signing in in your browser…") : undefined,
+			workingActions: [{ label: localize('addDevice.connectCancel', "Cancel"), run: () => this.account?.cancelSignIn() }],
+		};
+		const offline = state.bridge === 'offline' && notice
+			? (notice.detail ? localize('addDevice.connectOfflineWhy', "{0} ({1}). Volt keeps trying.", notice.text, notice.detail) : localize('addDevice.connectOffline', "{0}. Volt keeps trying.", notice.text))
+			: undefined;
+		const reach: IStepDef = {
+			title: notice ? localize('addDevice.connectReach', "Connect this computer to getvolt.dev") : localize('addDevice.connectReached', "This computer is on getvolt.dev"),
+			done: !notice,
+			detail: notice?.text,
+			doneDetail: localize('addDevice.connectReachedDetail', "Devices connect to it directly and encrypted. getvolt.dev only introduces them."),
+			actions: notice?.action ? [{ label: notice.action, kind: 'primary', run: () => this.act(localize('addDevice.connectStarting', "Connecting to getvolt.dev…"), () => connectVoltBridge(this.commands)) }] : [],
+			error: offline,
+			working: state.bridge === 'connecting' ? notice?.text : undefined,
+		};
+		const scan: IStepDef = this.connectClaimed
+			? {
+				title: localize('addDevice.connectClaimed', "{0} scanned the code", this.connectClaimed),
+				done: true,
+				doneDetail: localize('addDevice.connectClaimedDetail', "It opens Volt from this computer once it is signed in to the same account. Remove it in the account menu, under Devices."),
+			}
+			: this.scanStep(false, localize('addDevice.connectScan', "Or open getvolt.dev on the phone and tap Scan QR. Works from any network."));
+		return { steps: sequence([signIn, reach, scan]) };
+	}
+
 	private view(): IView {
+		const kind = this.kind;
+		if (kind === 'connect') {
+			return this.connectView();
+		}
 		const status = this.status;
 		if (!status) {
 			return {
@@ -758,7 +925,7 @@ class AddDeviceModal {
 				}],
 			};
 		}
-		switch (this.kind) {
+		switch (kind) {
 			case 'link': {
 				const tunnel = this.tunnel('link');
 				const state = tunnel?.state ?? 'off';
@@ -1033,6 +1200,7 @@ class AddDeviceModal {
 		if (this.closed) {
 			return;
 		}
+		this.syncConnectQr();
 		const view = this.withProgress(this.view());
 		const link = this.linkFor(this.code);
 		const ticket = this.kind === 'link' ? this.tunnel('link')?.link?.ticket : undefined;
@@ -1040,7 +1208,7 @@ class AddDeviceModal {
 			this.ticketSeen = ticket;
 			this.ticketVersion++;
 		}
-		const key = JSON.stringify([this.kind, this.sshMode, view, link, this.code?.code, this.paired?.id, this.copied, [...this.revealed], this.ticketVersion]);
+		const key = JSON.stringify([this.kind, this.sshMode, view, link, this.code?.code, this.paired?.id, this.copied, [...this.revealed], this.ticketVersion, !!this.connectQr, this.hasCode(), this.connectClaimed]);
 		if (!force && key === this.rendered) {
 			return;
 		}
@@ -1064,7 +1232,7 @@ class AddDeviceModal {
 				return step;
 			}
 			if (this.busy) {
-				return { ...step, state: 'current' as const, error: undefined, working: this.busy };
+				return { ...step, state: 'current' as const, error: undefined, working: this.busy, workingActions: undefined };
 			}
 			if (this.actionError) {
 				return { ...step, state: 'error' as const, error: this.actionError };
@@ -1082,6 +1250,11 @@ class AddDeviceModal {
 			append(stage, $('.paired-mark')).appendChild(renderIcon(Codicon.check));
 			append(stage, $('.paired-name')).textContent = this.paired.label;
 			append(stage, $('.paired-detail')).textContent = localize('addDevice.pairedJustNow', "{0} · Paired just now", kindLabel(this.paired));
+			return;
+		}
+		if (this.connectQr) {
+			// Volt Connect: the same panel as the account menu's Connect a device (the code, who scanned it, its renewal, Copy link).
+			stage.appendChild(this.connectQr.qr.element);
 			return;
 		}
 		const forward = this.kind === 'ssh' && this.sshMode === 'forward';
@@ -1137,7 +1310,7 @@ class AddDeviceModal {
 			const marker = append(item, $('span.step-marker'));
 			if (step.state === 'done') {
 				marker.appendChild(renderIcon(Codicon.check));
-			} else if (step.state === 'current' && (step.working || (step.waits && !this.paired && this.linkFor(this.code)))) {
+			} else if (step.state === 'current' && (step.working || (step.waits && !this.paired && this.hasCode()))) {
 				marker.appendChild(renderIcon(SPIN));
 			} else if (step.state === 'error') {
 				marker.textContent = '!';
@@ -1148,13 +1321,13 @@ class AddDeviceModal {
 			append(body, $('.step-title')).textContent = step.title;
 			const detail = step.state === 'done' ? step.doneDetail
 				: step.state === 'error' ? step.error
-					: step.state === 'current' ? (step.working ?? (step.waits && this.linkFor(this.code) ? localize('addDevice.waiting', "Waiting for a device…") : step.detail))
+					: step.state === 'current' ? (step.working ?? (step.waits && this.hasCode() ? localize('addDevice.waiting', "Waiting for a device…") : step.detail))
 						: undefined;
 			const secrets = this.secrets();
 			if (detail) {
 				appendPrivateText(append(body, $('.step-detail')), detail, secrets);
 			}
-			if (step.state === 'current' && step.waits && step.detail && this.linkFor(this.code)) {
+			if (step.state === 'current' && step.waits && step.detail && this.hasCode()) {
 				appendPrivateText(append(body, $('.step-detail')), step.detail, secrets);
 			}
 			if (step.state === 'done' && step.warning) {
@@ -1165,7 +1338,7 @@ class AddDeviceModal {
 			if ((step.state === 'current' || step.state === 'error') && step.command) {
 				this.renderSecretField(append(body, $('.step-command')), 'command', step.command, Codicon.terminal, localize('addDevice.copy', "Copy"));
 			}
-			const actions = step.state === 'done' ? step.doneActions : (step.state === 'current' || step.state === 'error') && !step.working ? step.actions : undefined;
+			const actions = step.state === 'done' ? step.doneActions : step.state === 'current' || step.state === 'error' ? (step.working ? step.workingActions : step.actions) : undefined;
 			if (actions?.length && !this.paired) {
 				const host = append(step.state === 'done' ? item : body, $(step.state === 'done' ? '.step-side' : '.step-actions'));
 				for (const action of actions) {
@@ -1232,11 +1405,13 @@ class AddDeviceModal {
 	/** Addresses, host names and the account: blurred in the steps until hovered. */
 	private secrets(): string[] {
 		const status = this.status;
+		// The Volt account's address too (Volt Connect's first step), whether or not the agent server has answered.
+		const email = this.account?.account?.email;
 		if (!status) {
-			return [];
+			return email ? [email] : [];
 		}
 		const hosts = status.tunnels.flatMap(tunnel => [tunnel.url?.replace(/^https?:\/\//, ''), tunnel.ssh?.target, tunnel.ssh?.publicUrl?.replace(/^https?:\/\//, '')]);
-		return [status.lanAddress, status.tailscale.ip, status.tailscale.dnsName, status.tailscale.tailnet, status.hostname, status.relay?.host, this.ssh.target.trim(), ...hosts]
+		return [email, status.lanAddress, status.tailscale.ip, status.tailscale.dnsName, status.tailscale.tailnet, status.hostname, status.relay?.host, this.ssh.target.trim(), ...hosts]
 			.filter((value): value is string => !!value);
 	}
 
@@ -1287,17 +1462,25 @@ class AddDeviceModal {
 	private renderActions(): void {
 		clearNode(this.actions);
 		append(this.actions, $('span.footnote')).textContent = localize('addDevice.footnote', "Each device gets its own key. Codes work once.");
-		if (this.paired) {
+		// Volt Connect's code was scanned: it is used up, like a code a device paired with.
+		const claimed = this.kind === 'connect' && !!this.connectClaimed && !this.paired;
+		if (this.paired || claimed) {
 			const another = this.renderStore.add(createVoltButton(this.actions, 'secondary'));
 			another.label = localize('addDevice.another', "Add Another");
 			this.renderStore.add(another.onDidClick(() => {
+				if (claimed) {
+					this.connectClaimed = undefined;
+					void this.connectQr?.qr.refresh();
+					this.render(true);
+					return;
+				}
 				this.known?.add(this.paired!.id);
 				this.paired = undefined;
 				this.render(true);
 				void this.tick();
 			}));
 		}
-		const done = this.renderStore.add(createVoltButton(this.actions, this.paired ? 'primary' : 'secondary'));
+		const done = this.renderStore.add(createVoltButton(this.actions, this.paired || claimed ? 'primary' : 'secondary'));
 		done.label = localize('addDevice.done', "Done");
 		this.renderStore.add(done.onDidClick(() => this.modal.close()));
 	}

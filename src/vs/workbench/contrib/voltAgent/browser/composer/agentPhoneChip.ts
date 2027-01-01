@@ -17,9 +17,11 @@ import { IConfigurationService } from '../../../../../platform/configuration/com
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 import { IVoltPairedDevice, IVoltPairingCode, IVoltPairingUrl } from '../../../../../platform/voltAgentServer/common/protocol.js';
+import { IVoltSiteAccountService, IVoltSiteAccountState } from '../../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
 import { IAgentServerClientService } from '../../../../services/voltAgentServer/common/agentServerClient.js';
 import { IVoltFeatureModule, IVoltFeatureModuleService } from '../../../voltCustomize/browser/voltFeatureModules.js';
 import { IVoltRemoteDevicesModule, REMOTE_DEVICES_FEATURE_ID } from '../../../voltRemoteDevices/common/voltRemoteDevices.js';
+import { connectVoltBridge, isVoltSignInCancelled, voltBridgeNotice, VoltConnectQr } from '../account/voltConnectQr.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import { renderQrCode } from '../remote/voltQrCode.js';
@@ -36,6 +38,28 @@ const POLL_MS = 1500;
 /** A code with less left than this is replaced. */
 const CODE_MIN_LEFT_MS = 20_000;
 const QR_SIZE = 156;
+/** Volt Connect's code holds a longer link than the agent server's, so it is drawn larger. */
+const CONNECT_QR_SIZE = 180;
+
+/**
+ * What the card shows of Volt Connect (the getvolt.dev account) once Get Started chose it:
+ * waiting on the browser's sign-in, the code, how to get this computer reachable, or why the
+ * sign-in failed. Undefined while it is not chosen, or there is nothing of it to show (signed out).
+ */
+export type PhoneConnectMode = 'signingIn' | 'qr' | 'bridge' | 'error';
+
+export function phoneConnectMode(chosen: boolean, state: IVoltSiteAccountState | undefined, signingIn: boolean, error: string | undefined): PhoneConnectMode | undefined {
+	if (!chosen || !state) {
+		return undefined;
+	}
+	if (state.account) {
+		return state.bridge === 'online' ? 'qr' : 'bridge';
+	}
+	if (signingIn || state.signingIn) {
+		return 'signingIn';
+	}
+	return error ? 'error' : undefined;
+}
 
 /**
  * The link to put in the QR code: one that works from anywhere before one that needs this Wi-Fi,
@@ -52,13 +76,7 @@ export function pickPhoneLink(urls: readonly IVoltPairingUrl[]): IVoltPairingUrl
 
 /** Where the phone has to be for the link to work. */
 export function phoneLinkReach(link: IVoltPairingUrl): string {
-	if (link.via === 'relay') {
-		return localize('voltAgent.phone.relay', "Works from anywhere through Volt Relay.");
-	}
-	if (link.via === 'link') {
-		return localize('voltAgent.phone.link', "Works from anywhere through Volt Link.");
-	}
-	if (link.via === 'cloudflare') {
+	if (link.via === 'relay' || link.via === 'link' || link.via === 'cloudflare') {
 		return localize('voltAgent.phone.tunnel', "Works from anywhere.");
 	}
 	if (link.kind === 'tailnet') {
@@ -71,6 +89,9 @@ export function phoneLinkReach(link: IVoltPairingUrl): string {
  * "Steer from your phone" in the row above the composer, once a chat is underway. Its card shows a
  * QR code that pairs the phone, or how to set that up. Hovering peeks at it; a click keeps it open.
  * Nothing is asked of the server (and no code is made) until the card opens.
+ *
+ * With no way in set up, Get Started shows Volt Connect's code (through getvolt.dev) in the card
+ * itself, signing in to the Volt account first when signed out. More Ways opens Add a device.
  */
 export class AgentPhoneChip extends Disposable {
 
@@ -95,6 +116,13 @@ export class AgentPhoneChip extends Disposable {
 	private copied = false;
 	private rendered = '';
 	private ticking = false;
+	/** Get Started chose Volt Connect. Kept while the chip lives, so the card opens on its code again. */
+	private connectChosen = false;
+	private signingIn = false;
+	private connectError: string | undefined;
+	/** Volt Connect's code while the card shows it: its panel makes and renews the code itself. */
+	private readonly connectQr = this._register(new MutableDisposable<DisposableStore>());
+	private qr: VoltConnectQr | undefined;
 
 	constructor(
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
@@ -149,6 +177,15 @@ export class AgentPhoneChip extends Disposable {
 		return this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentServerClientService));
 	}
 
+	/** The getvolt.dev account: undefined in a browser workbench, which has none. */
+	private get account(): IVoltSiteAccountService | undefined {
+		return this.instantiationService.invokeFunction(accessor => accessor.getIfExists(IVoltSiteAccountService));
+	}
+
+	private get connectMode(): PhoneConnectMode | undefined {
+		return phoneConnectMode(this.connectChosen, this.account?.state, this.signingIn, this.connectError);
+	}
+
 	private scheduleShow(): void {
 		this.cancelHide();
 		if (this.shown.value || this.showHandle !== undefined) {
@@ -191,6 +228,8 @@ export class AgentPhoneChip extends Disposable {
 		this.pinned = false;
 		this.shown.clear();
 		this.content.clear();
+		this.qr = undefined;
+		this.connectQr.clear();
 		this.card.remove();
 		this.element.classList.remove('open');
 		this.element.setAttribute('aria-expanded', 'false');
@@ -228,6 +267,14 @@ export class AgentPhoneChip extends Disposable {
 				this.element.focus();
 			}
 		}, true));
+		const account = this.account;
+		if (account) {
+			// Signed in or out, this computer reachable or not: the card follows.
+			store.add(account.onDidChange(() => {
+				this.render();
+				void this.tick();
+			}));
+		}
 		const client = this.client;
 		if (client) {
 			// Codes live in the server's memory: one made before it restarted would be refused.
@@ -244,7 +291,8 @@ export class AgentPhoneChip extends Disposable {
 
 	/** Reads what the card needs: a code while it is fresh, and whether a phone has used it. */
 	private async tick(): Promise<void> {
-		if (this.ticking || this.paired) {
+		// Volt Connect's code is getvolt.dev's: nothing is asked of the agent server while the card shows it.
+		if (this.ticking || this.paired || this.connectMode) {
 			return;
 		}
 		const store = this.shown.value;
@@ -285,7 +333,18 @@ export class AgentPhoneChip extends Disposable {
 		if (!this.shown.value) {
 			return;
 		}
-		const key = JSON.stringify([this.link, this.paired?.id, this.copied]);
+		const { paired } = this;
+		const mode = paired ? undefined : this.connectMode;
+		if (mode === 'qr') {
+			// Reachable now: what went wrong on the way is over.
+			this.connectError = undefined;
+		}
+		const qr = this.syncConnectQr(mode === 'qr');
+		// While the card shows Volt Connect, no agent server link stands beside it.
+		const link = mode ? null : this.link;
+		const state = mode ? this.account?.state : undefined;
+		const notice = mode === 'bridge' && state ? voltBridgeNotice(state) : undefined;
+		const key = JSON.stringify([link, paired?.id, this.copied, mode, !!qr?.link, this.connectError, notice?.text]);
 		if (key === this.rendered) {
 			return;
 		}
@@ -293,48 +352,173 @@ export class AgentPhoneChip extends Disposable {
 		this.content.clear();
 		const card = this.card;
 		card.replaceChildren();
-		const { link, paired } = this;
 
-		const scene = append(card, $('.volt-phone-scene'));
-		append(scene, $('.sun'));
-		append(scene, $('.ridge.far'));
-		append(scene, $('.ridge.near'));
-		if (paired) {
-			append(scene, $('.done')).appendChild(renderIcon(Codicon.check));
-		} else if (link) {
-			renderQrCode(append(scene, $('.tile')), link.url, QR_SIZE, true);
+		if (qr) {
+			// The account menu's Connect a device panel, where the scene was.
+			const panel = append(card, $('.volt-phone-connect'));
+			panel.appendChild(qr.element);
+			this.renderDismiss(panel);
 		} else {
-			this.renderPhone(scene, link === undefined);
+			const scene = append(card, $('.volt-phone-scene'));
+			append(scene, $('.sun'));
+			append(scene, $('.ridge.far'));
+			append(scene, $('.ridge.near'));
+			if (paired) {
+				append(scene, $('.done')).appendChild(renderIcon(Codicon.check));
+			} else if (link) {
+				renderQrCode(append(scene, $('.tile')), link.url, QR_SIZE, true);
+			} else {
+				this.renderPhone(scene, link === undefined || mode === 'signingIn' || state?.bridge === 'connecting');
+			}
+			this.renderDismiss(scene);
 		}
 
-		const hide = append(scene, $('button.dismiss')) as HTMLButtonElement;
+		append(card, $('.title')).textContent = paired
+			? localize('voltAgent.phone.paired', "{0} is paired", paired.label)
+			: localize('voltAgent.phone.chip', "Steer from your phone");
+		const failed = mode === 'error' || (mode === 'bridge' && !!this.connectError);
+		const detail = append(card, $('.detail'));
+		detail.classList.toggle('error', failed);
+		if (failed) {
+			detail.setAttribute('role', 'alert');
+		}
+		detail.textContent = paired
+			? localize('voltAgent.phone.pairedDetail', "Open this chat on it to follow the agent, answer its questions and send the next message.")
+			: failed
+				? this.connectError ?? ''
+				: mode === 'qr'
+					? localize('voltAgent.phone.connectDetail', "Follow this chat, answer its questions and send messages, from any network.")
+					: mode === 'signingIn'
+						? localize('voltAgent.phone.signingIn', "Finish signing in in your browser. Your code shows here after that.")
+						: mode === 'bridge'
+							? notice?.text ?? ''
+							: link
+								? localize('voltAgent.phone.scan', "Scan with your camera to follow this chat, answer its questions and send messages. {0}", phoneLinkReach(link))
+								: localize('voltAgent.phone.setUpDetail', "Follow this chat, answer the agent's questions and send the next message while you are away from your desk.");
+
+		const actions = append(card, $('.buttons'));
+		const moreWays = () => this.button(actions, 'secondary', localize('voltAgent.phone.more', "More Ways"), () => void this.openAddDevice());
+		const copyLabel = this.copied ? localize('voltAgent.phone.copied', "Copied") : localize('voltAgent.phone.copy', "Copy Link");
+		if (paired) {
+			this.button(actions, 'primary', localize('voltAgent.phone.doneButton', "Done"), () => this.hide());
+		} else if (mode === 'qr') {
+			const connectLink = qr?.link;
+			this.button(actions, 'primary', copyLabel, () => {
+				if (connectLink) {
+					void this.copy(connectLink);
+				}
+			}).enabled = !!connectLink;
+			moreWays();
+		} else if (mode === 'signingIn') {
+			this.button(actions, 'secondary', localize('voltAgent.phone.cancel', "Cancel"), () => void this.account?.cancelSignIn());
+		} else if (mode === 'bridge') {
+			if (notice?.action) {
+				this.button(actions, 'primary', notice.action, () => void this.connectBridge());
+			} else if (state?.bridge === 'connecting') {
+				this.button(actions, 'primary', localize('voltAgent.phone.connecting', "Connecting"), () => undefined).enabled = false;
+			}
+			moreWays();
+		} else if (mode === 'error') {
+			this.button(actions, 'primary', localize('voltAgent.phone.tryAgain', "Try Again"), () => this.getStarted());
+			moreWays();
+		} else if (link) {
+			this.button(actions, 'primary', copyLabel, () => this.copy(link.url));
+			moreWays();
+		} else if (link === null) {
+			this.button(actions, 'primary', localize('voltAgent.phone.start', "Get Started"), () => this.getStarted());
+		} else {
+			this.button(actions, 'primary', localize('voltAgent.phone.preparing', "Preparing Your Code"), () => undefined).enabled = false;
+		}
+		this.place();
+	}
+
+	/**
+	 * Volt Connect's code lives while the card shows it (signed in, this computer reachable through
+	 * getvolt.dev). Its panel makes and renews the code itself, so the card only places it.
+	 */
+	private syncConnectQr(wanted: boolean): VoltConnectQr | undefined {
+		if (!wanted) {
+			this.qr = undefined;
+			this.connectQr.clear();
+			return undefined;
+		}
+		if (!this.qr) {
+			const store = new DisposableStore();
+			const qr = store.add(this.instantiationService.createInstance(VoltConnectQr, { size: CONNECT_QR_SIZE, copy: false }));
+			// Its code arrived, was scanned or was renewed: Copy Link follows, and the card is as tall as it is now.
+			store.add(qr.onDidChange(() => {
+				this.render();
+				this.place();
+			}));
+			this.connectQr.value = store;
+			this.qr = qr;
+		}
+		return this.qr;
+	}
+
+	/** The × that turns the chip off, in a corner of the card's picture. */
+	private renderDismiss(parent: HTMLElement): void {
+		const hide = append(parent, $('button.dismiss')) as HTMLButtonElement;
 		hide.type = 'button';
 		hide.setAttribute('aria-label', localize('voltAgent.phone.hide', "Hide this chip"));
 		setAgentTooltip(hide, localize('voltAgent.phone.hideTip', "Hide this chip. Turn it back on with \"Steer From Phone\" in Settings."));
 		hide.appendChild(renderIcon(Codicon.close));
 		this.content.add(addDisposableListener(hide, 'click', () => void this.configurationService.updateValue(STEER_FROM_PHONE_SETTING, false)));
+	}
 
-		append(card, $('.title')).textContent = paired
-			? localize('voltAgent.phone.paired', "{0} is paired", paired.label)
-			: localize('voltAgent.phone.chip', "Steer from your phone");
-		append(card, $('.detail')).textContent = paired
-			? localize('voltAgent.phone.pairedDetail', "Open this chat on it to follow the agent, answer its questions and send the next message.")
-			: link
-				? localize('voltAgent.phone.scan', "Scan with your camera to follow this chat, answer its questions and send messages. {0}", phoneLinkReach(link))
-				: localize('voltAgent.phone.setUpDetail', "Follow this chat, answer the agent's questions and send the next message while you are away from your desk.");
-
-		const actions = append(card, $('.buttons'));
-		if (paired) {
-			this.button(actions, 'primary', localize('voltAgent.phone.doneButton', "Done"), () => this.hide());
-		} else if (link) {
-			this.button(actions, 'primary', this.copied ? localize('voltAgent.phone.copied', "Copied") : localize('voltAgent.phone.copy', "Copy Link"), () => this.copy(link.url));
-			this.button(actions, 'secondary', localize('voltAgent.phone.more', "More Ways"), () => void this.openAddDevice());
-		} else if (link === null) {
-			this.button(actions, 'primary', localize('voltAgent.phone.start', "Get Started"), () => void this.openAddDevice());
-		} else {
-			this.button(actions, 'primary', localize('voltAgent.phone.preparing', "Preparing Your Code"), () => undefined).enabled = false;
+	/**
+	 * Get Started: Volt Connect's code right here when signed in to the Volt account, after signing
+	 * in (Continue with Google, in the browser) when signed out. A Volt without the account (a
+	 * browser workbench, or a build that can not sign in) opens Add a device, as before.
+	 */
+	private getStarted(): void {
+		const account = this.account;
+		if (!account?.state.available) {
+			void this.openAddDevice();
+			return;
 		}
-		this.place();
+		// Chosen with a click: the card stays while the browser signs in.
+		this.pinned = true;
+		this.connectChosen = true;
+		this.connectError = undefined;
+		if (account.account) {
+			this.render();
+			return;
+		}
+		void this.signIn(account);
+	}
+
+	private async signIn(account: IVoltSiteAccountService): Promise<void> {
+		if (this.signingIn) {
+			return;
+		}
+		this.signingIn = true;
+		this.render();
+		try {
+			await account.signIn();
+			// The agent server, then the bridge: the code shows once this computer is reachable.
+			await connectVoltBridge(this.commandService);
+		} catch (err) {
+			if (isVoltSignInCancelled(err)) {
+				this.connectChosen = false;
+			} else {
+				this.connectError = err instanceof Error ? err.message : String(err);
+			}
+		} finally {
+			this.signingIn = false;
+		}
+		this.render();
+		void this.tick();
+	}
+
+	private async connectBridge(): Promise<void> {
+		this.connectError = undefined;
+		try {
+			await connectVoltBridge(this.commandService);
+		} catch (err) {
+			this.connectError = err instanceof Error ? err.message : String(err);
+		}
+		this.render();
 	}
 
 	private button(parent: HTMLElement, kind: 'primary' | 'secondary', label: string, run: () => void) {

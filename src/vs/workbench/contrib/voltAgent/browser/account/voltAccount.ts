@@ -13,25 +13,25 @@ import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMo
 import { Button } from '../../../../../base/browser/ui/button/button.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { fromNow } from '../../../../../base/common/date.js';
-import { isCancellationError } from '../../../../../base/common/errors.js';
 import { DisposableStore, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { URI } from '../../../../../base/common/uri.js';
 import { localize } from '../../../../../nls.js';
-import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
-import { CommandsRegistry, ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../platform/instantiation/common/instantiation.js';
 import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
-import { IVoltSiteAccount, IVoltSiteAccountService, IVoltSiteDevice, IVoltSitePairing, IVoltSiteSession, IVoltSiteStatus, VOLT_SITE_CONNECT_COMMAND_ID } from '../../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
+import { IVoltSiteAccount, IVoltSiteAccountService, IVoltSiteDevice, IVoltSiteSession, IVoltSiteStatus } from '../../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
 import { createVoltButton } from '../chrome/voltButton.js';
 import { createHomeAccountIcon } from '../home/agentHomeIcons.js';
 import { avatar } from '../pullRequests/agentPullRequestUi.js';
-import { renderQrCode } from '../remote/voltQrCode.js';
 import { openRemoteModal, renderVoltMark } from '../remote/voltRemoteIntro.js';
+import { connectVoltBridge, isVoltSignInCancelled, voltBridgeNotice, VoltConnectQr } from './voltConnectQr.js';
+
+export { countdownLabel } from './voltConnectQr.js';
 
 /** The site's origin (what the account signed in to, without `/p2p`). */
 function siteOrigin(account: IVoltSiteAccount): string {
@@ -66,11 +66,6 @@ export function openVoltAccount(accessor: ServicesAccessor, anchor: HTMLElement)
 	} else {
 		showVoltSignIn(accessor.get(ILayoutService).activeContainer, service, accessor.get(ICommandService));
 	}
-}
-
-/** After a sign-in: the agent server, then the bridge (desktop only; the command is not there in a browser). */
-function connectBridge(commandService: ICommandService): Promise<unknown> {
-	return CommandsRegistry.getCommand(VOLT_SITE_CONNECT_COMMAND_ID) ? commandService.executeCommand(VOLT_SITE_CONNECT_COMMAND_ID) : Promise.resolve();
 }
 
 // ---- Sign in ----------------------------------------------------------------------------------
@@ -110,12 +105,12 @@ export function showVoltSignIn(container: HTMLElement, service: IVoltSiteAccount
 			if (!closed) {
 				modal.close();
 			}
-			void connectBridge(commandService).catch(() => { /* the popover says when the bridge is not up */ });
+			void connectVoltBridge(commandService).catch(() => { /* the popover says when the bridge is not up */ });
 		}, err => {
 			if (closed) {
 				return;
 			}
-			if (isCancellationError(err) || (err instanceof Error && err.name === 'Canceled')) {
+			if (isVoltSignInCancelled(err)) {
 				phase = 'idle';
 			} else {
 				phase = 'error';
@@ -289,12 +284,6 @@ class DeviceRenderer implements IListRenderer<IDeviceRow, IDeviceTemplate> {
 	}
 }
 
-/** How long is left, as m:ss. */
-export function countdownLabel(msLeft: number): string {
-	const seconds = Math.max(0, Math.ceil(msLeft / 1000));
-	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 /**
  * The account's popover above the rail icon: who is signed in, Connect a device (a QR code that
  * renews itself), the devices connected now and paired before (Remove), Open getvolt.dev and Sign out.
@@ -304,9 +293,6 @@ export class VoltAccountPopover {
 	private view: 'main' | 'qr' = 'main';
 	private status: IVoltSiteStatus | undefined;
 	private statusError = false;
-	private pairing: IVoltSitePairing | undefined;
-	private pairingError: string | undefined;
-	private claimedBy: string | undefined;
 	private rerender: (() => void) | undefined;
 	private hide: (() => void) | undefined;
 
@@ -315,7 +301,6 @@ export class VoltAccountPopover {
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IOpenerService private readonly openerService: IOpenerService,
-		@IClipboardService private readonly clipboardService: IClipboardService,
 		@INotificationService private readonly notificationService: INotificationService,
 		@ICommandService private readonly commandService: ICommandService,
 	) { }
@@ -378,15 +363,8 @@ export class VoltAccountPopover {
 						this.refreshStatus();
 					}
 				}));
-				store.add(this.service.onDidChangeDevices(e => {
-					if (e.kind === 'pairing-claimed') {
-						this.claimedBy = e.name ?? localize('voltAccount.aDevice', "A device");
-						if (this.view === 'qr') {
-							this.rerender?.();
-						}
-					}
-					this.refreshStatus();
-				}));
+				// The code's own panel says who scanned it; the Devices list follows here.
+				store.add(this.service.onDidChangeDevices(() => this.refreshStatus()));
 				store.add(toDisposable(() => {
 					anchor.classList.remove('open');
 					anchor.setAttribute('aria-expanded', 'false');
@@ -430,39 +408,20 @@ export class VoltAccountPopover {
 			append(who, $('.volt-account-email')).textContent = account.email;
 		}
 
-		if (state.bridge !== 'online') {
+		const notice = voltBridgeNotice(state);
+		if (notice) {
 			const line = append(root, $('.volt-account-bridge'));
 			line.setAttribute('role', 'status');
-			const text = append(line, $('span.volt-account-bridge-text'));
-			let action: string | undefined;
-			switch (state.bridge) {
-				case 'connecting':
-					line.prepend(renderIcon(ThemeIcon.modify(Codicon.loading, 'spin')));
-					text.textContent = localize('voltAccount.bridgeConnecting', "Connecting to getvolt.dev…");
-					break;
-				case 'offline':
-					line.prepend(renderIcon(Codicon.warning));
-					text.textContent = localize('voltAccount.bridgeOffline', "Can't reach getvolt.dev");
-					if (state.bridgeError) {
-						line.title = state.bridgeError;
-					}
-					break;
-				case 'needsServer':
-					line.prepend(renderIcon(Codicon.info));
-					text.textContent = localize('voltAccount.bridgeNeedsServer', "Devices reach this computer through the agent server, which is off.");
-					action = localize('voltAccount.turnOn', "Turn On");
-					break;
-				default:
-					line.prepend(renderIcon(Codicon.circleSlash));
-					text.textContent = localize('voltAccount.bridgeOff', "Not connected to getvolt.dev");
-					action = localize('voltAccount.connect', "Connect");
-					break;
+			line.appendChild(renderIcon(notice.icon));
+			append(line, $('span.volt-account-bridge-text')).textContent = notice.text;
+			if (notice.detail) {
+				line.title = notice.detail;
 			}
-			if (action) {
+			if (notice.action) {
 				const button = store.add(createVoltButton(line, 'secondary'));
-				button.label = action;
+				button.label = notice.action;
 				store.add(button.onDidClick(() => {
-					void connectBridge(this.commandService).catch(err => this.notificationService.error(err instanceof Error ? err.message : String(err)));
+					void connectVoltBridge(this.commandService).catch(err => this.notificationService.error(err instanceof Error ? err.message : String(err)));
 				}));
 			}
 		}
@@ -472,11 +431,7 @@ export class VoltAccountPopover {
 		connectButton.label = localize('voltAccount.connectDevice', "Connect a device");
 		store.add(connectButton.onDidClick(() => {
 			this.view = 'qr';
-			this.pairing = undefined;
-			this.pairingError = undefined;
-			this.claimedBy = undefined;
 			this.rerender?.();
-			void this.newPairing();
 		}));
 
 		append(root, $('.volt-account-sep'));
@@ -531,19 +486,6 @@ export class VoltAccountPopover {
 		});
 	}
 
-	private async newPairing(): Promise<void> {
-		try {
-			this.pairing = await this.service.createPairing();
-			this.pairingError = undefined;
-		} catch (err) {
-			this.pairing = undefined;
-			this.pairingError = err instanceof Error ? err.message : String(err);
-		}
-		if (this.view === 'qr') {
-			this.rerender?.();
-		}
-	}
-
 	private renderQr(root: HTMLElement, store: DisposableStore): void {
 		const head = append(root, $('.volt-account-qr-head'));
 		const back = store.add(createVoltButton(head, 'ghost'));
@@ -556,60 +498,9 @@ export class VoltAccountPopover {
 		}));
 		append(head, $('.volt-account-qr-title')).textContent = localize('voltAccount.connectDevice', "Connect a device");
 
-		const body = append(root, $('.volt-account-qr'));
-		const pairing = this.pairing;
-		if (!pairing) {
-			const wait = append(body, $('.volt-account-qr-placeholder'));
-			if (this.pairingError) {
-				wait.classList.add('error');
-				wait.textContent = this.pairingError;
-				const retry = store.add(createVoltButton(body, 'secondary'));
-				retry.label = localize('voltAccount.tryAgain', "Try again");
-				store.add(retry.onDidClick(() => {
-					this.pairingError = undefined;
-					this.rerender?.();
-					void this.newPairing();
-				}));
-			} else {
-				wait.appendChild(renderIcon(ThemeIcon.modify(Codicon.loading, 'spin')));
-			}
-			return;
-		}
-		renderQrCode(body, pairing.link, 196);
-		append(body, $('p.volt-account-qr-hint')).textContent = localize('voltAccount.qrHint', "Scan with your phone's camera, or open getvolt.dev on it and tap Scan QR");
-		if (this.claimedBy) {
-			const claimed = append(body, $('.volt-account-qr-claimed'));
-			claimed.appendChild(renderIcon(Codicon.check));
-			append(claimed, $('span')).textContent = localize('voltAccount.claimed', "{0} scanned the code", this.claimedBy);
-		}
-		const countdown = append(body, $('.volt-account-qr-countdown'));
-		const window = getWindow(root);
-		let expired = false;
-		const tick = () => {
-			const left = pairing.expiresAt - Date.now();
-			countdown.textContent = localize('voltAccount.expiresIn', "New code in {0}", countdownLabel(left));
-			if (left <= 0 && !expired) {
-				expired = true;
-				// Runs out: a new code in its place (after this render, never inside it).
-				window.setTimeout(() => {
-					if (this.pairing === pairing) {
-						this.pairing = undefined;
-						this.rerender?.();
-						void this.newPairing();
-					}
-				}, 0);
-			}
-		};
-		const timer = window.setInterval(tick, 1000);
-		store.add(toDisposable(() => window.clearInterval(timer)));
-		tick();
-
-		const actions = append(body, $('.volt-account-qr-actions'));
-		const copy = store.add(createVoltButton(actions, 'secondary'));
-		copy.label = localize('voltAccount.copyLink', "Copy link");
-		store.add(copy.onDidClick(async () => {
-			await this.clipboardService.writeText(pairing.link);
-			copy.label = localize('voltAccount.copied', "Copied");
-		}));
+		// The code, who scanned it and its renewal are the panel's own (one flow for every place that shows it).
+		const qr = store.add(this.instantiationService.createInstance(VoltConnectQr, {}));
+		root.appendChild(qr.element);
+		store.add(qr.onDidChange(() => this.contextViewService.layout()));
 	}
 }
