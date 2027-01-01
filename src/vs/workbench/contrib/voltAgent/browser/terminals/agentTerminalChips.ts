@@ -119,7 +119,7 @@ export class AgentTerminalChips extends Disposable {
 		if (detail) {
 			append(main, $('span.volt-agent-terminal-runs-detail')).textContent = detail;
 		}
-		setAgentTooltip(main, tooltipFor(info));
+		// No hover card: the chip says what it is, and its menu lists the terminal, its command and its address.
 		main.setAttribute('aria-label', `${info.label}, ${statusLabel(info)}`);
 		this.renderStore.add(addDisposableListener(main, 'click', e => {
 			EventHelper.stop(e, true);
@@ -145,20 +145,19 @@ export class AgentTerminalChips extends Disposable {
 	private renderSummary(list: readonly IAgentTerminalInfo[]): void {
 		const live = list.filter(info => isTerminalLive(info.status));
 		const failed = list.filter(info => info.status === 'failed');
-		// While any terminal works, the chip leads with the loader; failures wait in the tooltip and menu.
+		// While any terminal works, the chip leads with the loader; failures wait in the menu.
 		const top = [...(live.length ? live : list)].sort((a, b) => STATUS_WEIGHT[b.status] - STATUS_WEIGHT[a.status])[0];
 		const chip = this.element;
 		this.setTone(top.status, true);
 		const main = append(chip, $('button.volt-agent-terminal-runs-main')) as HTMLButtonElement;
 		main.type = 'button';
 		main.appendChild(statusIndicator(top.status));
-		// Just the count (running ones while any run); names, ports and failures are in the tooltip and menu.
+		// Just the count (running ones while any run); names, ports and failures are in the menu.
 		const label = terminalCountLabel(live.length || list.length);
 		append(main, $('span.volt-agent-composer-chip-label.volt-agent-terminal-runs-label')).textContent = label;
 		main.setAttribute('aria-label', failed.length
 			? localize('voltAgent.terminal.summaryAriaFailed', "{0}, {1} failed", label, failed.length)
 			: label);
-		setAgentTooltip(main, list.map(info => `${info.label}: ${statusLabel(info)}${info.urls[0] ? ` \u00b7 ${info.urls[0]}` : ''}`).join('\n'));
 		this.renderStore.add(addDisposableListener(main, 'click', e => {
 			EventHelper.stop(e, true);
 			this.revealAll(list);
@@ -320,24 +319,10 @@ function terminalCountLabel(count: number): string {
 		: localize('voltAgent.terminal.count', "{0} terminals", count);
 }
 
-/** The muted text after a chip's label: why it failed or waits (where it serves is in the tooltip). */
+/** The muted text after a chip's label: why it failed or waits (where it serves is in the menu). */
 function chipDetail(info: IAgentTerminalInfo): string | undefined {
 	if (info.status === 'failed') {
 		return info.exitCode !== undefined ? localize('voltAgent.terminal.exitShort', "exit {0}", info.exitCode) : statusLabel(info);
 	}
 	return info.status === 'attention' ? statusLabel(info) : undefined;
-}
-
-function tooltipFor(info: IAgentTerminalInfo): string {
-	const lines = [`${info.label} \u00b7 ${statusLabel(info)}`, info.kind === 'terminal' ? `$ ${info.command}` : localize('voltAgent.terminal.agentTask', "Run by the agent in the background")];
-	if (info.urls.length) {
-		lines.push(info.urls.join('  '));
-	}
-	if (info.error && (info.status === 'failed' || info.status === 'attention')) {
-		lines.push(info.error);
-	}
-	lines.push(info.viewable
-		? localize('voltAgent.terminal.clickToOpen', "Click to open it beside the chat")
-		: localize('voltAgent.terminal.closed', "Its terminal was closed"));
-	return lines.join('\n');
 }
