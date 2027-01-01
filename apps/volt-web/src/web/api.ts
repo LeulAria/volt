@@ -22,6 +22,8 @@ export interface IControlPlaneConfig {
 	readonly signup: 'open' | 'closed';
 	readonly protocol: number;
 	readonly signal?: 'ws' | 'http';
+	/** getvolt.dev on a local dev server: "Continue with dev" signs in the local dev user. */
+	readonly devSignIn?: boolean;
 }
 
 export interface IAccountDevice {
