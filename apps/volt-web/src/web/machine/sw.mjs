@@ -16,7 +16,7 @@
 //   request-> host     pull | cancel
 //   worker -> windows  { type: 'volt-machine-need-host', machine }    (after the worker restarted)
 
-import { CACHE_PREFIX, cacheableRequest, cacheName, MACHINE_ID, machineRequest } from '../../client/machine.mjs';
+import { CACHE_PREFIX, cacheableRequest, cacheName, MACHINE_ID, machineRequest, rootTarget } from '../../client/machine.mjs';
 
 const ACCEPT_TIMEOUT_MS = 4_000;
 const HOST_WAIT_MS = 10_000;
@@ -80,6 +80,11 @@ self.addEventListener('fetch', event => {
 	}
 	const target = machineRequest(url.pathname, url.search);
 	if (!target) {
+		// A page of a machine asking for a path at the site's root (`/code/…`, `/api/…`, or a
+		// previewed app's `/assets/…`): it means the machine's, so it goes there.
+		if (!url.pathname.startsWith('/machine/') && event.clientId) {
+			event.respondWith(rootRequest(event, url));
+		}
 		// `/machine/sw.js`, `/machine/ws-shim.js` and anything else of the site's own.
 		return;
 	}
@@ -90,6 +95,24 @@ self.addEventListener('fetch', event => {
 	}
 	event.respondWith(forward(event.request, target.machine, target.path));
 });
+
+/**
+ * A request at the site's root from one of a machine's pages. The workbench addresses some of the
+ * computer's routes from the root (`/api/workbench/session`, `/code/device-stream/…`), and a page
+ * previewed through the computer's proxy (`/proxy/<port>/`) loads its own files from the root
+ * (`/assets/index.js`, `/@vite/client`). Both mean the computer: the request goes under the
+ * machine's path (or the previewed page's port). Anything else is the site's.
+ * @param {FetchEvent} event @param {URL} url
+ */
+async function rootRequest(event, url) {
+	const client = await self.clients.get(event.clientId).catch(() => undefined);
+	const where = client ? rootTarget(new URL(client.url).pathname, url.pathname) : undefined;
+	if (!where) {
+		return fetch(event.request);
+	}
+	const target = machineRequest(`${where}${url.pathname}`, url.search);
+	return target ? forward(event.request, target.machine, target.path) : fetch(event.request);
+}
 
 /**
  * The workbench's static files: from the browser's cache when they are there (no trip over the

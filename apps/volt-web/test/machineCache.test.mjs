@@ -8,7 +8,33 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildIdOf, cacheableRequest, cacheName } from '../src/client/machine.mjs';
+import { buildIdOf, cacheableRequest, cacheName, rootTarget } from '../src/client/machine.mjs';
+
+test('root paths of the workbench go to the computer: its own routes only', () => {
+	const workbench = '/machine/w1a2b3c/code/';
+	assert.equal(rootTarget(workbench, '/proxy/5173/'), '/machine/w1a2b3c');
+	assert.equal(rootTarget(workbench, '/api/workbench/session'), '/machine/w1a2b3c');
+	assert.equal(rootTarget(workbench, '/code/device-stream/abc'), '/machine/w1a2b3c');
+	assert.equal(rootTarget(workbench, '/ws'), '/machine/w1a2b3c');
+	// The site's own pages and files stay the site's.
+	assert.equal(rootTarget(workbench, '/connect'), undefined);
+	assert.equal(rootTarget(workbench, '/p2p/api/config'), undefined);
+	assert.equal(rootTarget(workbench, '/codex'), undefined);
+	// Already under the machine: nothing to move.
+	assert.equal(rootTarget(workbench, '/machine/w1a2b3c/code/x.js'), undefined);
+});
+
+test('a page previewed through the computer\'s proxy loads all its root paths from its own server', () => {
+	const preview = '/machine/w1a2b3c/proxy/5173/index.html';
+	assert.equal(rootTarget(preview, '/assets/index.js'), '/machine/w1a2b3c/proxy/5173');
+	assert.equal(rootTarget(preview, '/@vite/client'), '/machine/w1a2b3c/proxy/5173');
+	assert.equal(rootTarget(preview, '/'), '/machine/w1a2b3c/proxy/5173');
+});
+
+test('pages that are not a machine\'s move nothing', () => {
+	assert.equal(rootTarget('/connect', '/api/x'), undefined);
+	assert.equal(rootTarget('/account', '/code/'), undefined);
+});
 
 const page = settings => `<!doctype html><html><head><meta id="vscode-workbench-web-configuration" data-settings="${JSON.stringify(settings).replace(/"/g, '&quot;')}"></head><body></body></html>`;
 
