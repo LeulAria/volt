@@ -139,14 +139,12 @@ export class AgentThreadLifecycleService extends Disposable implements IAgentThr
 		if (!entry) {
 			return false;
 		}
-		// Newest first, so a chat touched twice ends where it started.
-		for (const item of [...entry.items].reverse()) {
-			if (entry.action === 'read') {
-				await this.history.setUnread(item.sessionId, true);
-			} else {
-				await this.history.restoreLifecycle(item.sessionId, item.previous);
-			}
-		}
+		// Newest first, so a chat touched twice ends where it started. All are asked for now, in that
+		// order, not each after the one before was answered: against the agent server that put the
+		// rows back one round trip at a time. A chat's own changes still apply in the order asked.
+		await Promise.all([...entry.items].reverse().map(item => entry.action === 'read'
+			? this.history.setUnread(item.sessionId, true)
+			: this.history.restoreLifecycle(item.sessionId, item.previous)));
 		return true;
 	}
 

@@ -138,6 +138,8 @@ import '../externalMcp/externalMcpWindow.contribution.js';
 import '../workspace/agentWorkspaceContext.js';
 import '../preview/browserCookieImport.js';
 import '../../../../services/voltRuntime/browser/voltAccountsWindow.contribution.js';
+// What the user does shows before the agent server answers (the Remote* services send through it).
+import '../../../../services/voltRuntime/browser/optimistic/voltOptimisticService.js';
 
 /** What the agent server put in the page's configuration. */
 interface IVoltPageConfiguration {

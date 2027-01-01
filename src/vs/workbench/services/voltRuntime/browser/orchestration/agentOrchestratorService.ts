@@ -349,7 +349,7 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 		return threadId === undefined ? this.whenReady : this.ensureThreadLoaded(threadId);
 	}
 
-	async submit(threadId: string, prompt: IOrchPrompt, delivery: OrchDelivery, requestedTurnId?: string): Promise<IOrchSubmitResult> {
+	async submit(threadId: string, prompt: IOrchPrompt, delivery: OrchDelivery, requestedTurnId?: string, commandId?: string): Promise<IOrchSubmitResult> {
 		// Not a default parameter: from a window, an id left out arrives as null (JSON has no
 		// undefined). A turn with no id was never written to the chat's history, and its reply was
 		// lost the next time the agent server restarted.
@@ -358,7 +358,9 @@ export class AgentOrchestratorService extends Disposable implements IAgentOrches
 		this.describeThread(threadId, prompt.modelRef);
 		const thread = this.state.threads[threadId];
 		const canSteer = !!thread?.active?.steerable || this.runtime.canSteer(threadId);
-		const step = this.apply({ type: 'thread.submit', threadId, turnId, prompt, delivery, canSteer });
+		// With a command id (a window of the agent server sends one), the same prompt sent again after
+		// a dropped connection is acknowledged as `duplicate`, not started or queued a second time.
+		const step = this.apply({ type: 'thread.submit', threadId, turnId, prompt, delivery, canSteer }, commandId || undefined);
 		const outcome = step.decision.outcome;
 		return outcome ? { outcome } : { outcome: 'rejected', ...(step.decision.rejected ? { reason: step.decision.rejected } : {}) };
 	}
