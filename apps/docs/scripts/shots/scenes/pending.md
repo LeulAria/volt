@@ -672,3 +672,15 @@ No scene. They need a phone-sized browser window (390 wide) on a seeded profile:
 | `<Screenshot src="/docs/shots/remote/web-and-phone-7.webp" alt="A model's options sheet on a phone with the Effort ruler: thin ticks, the High tick taller and in the accent colour, the level names under the ticks and the list of levels below" caption="Effort as a ruler to drag along." />` | `remote/web-and-phone.mdx`, Example: set a model's effort on a phone |
 | `<Screenshot src="/docs/shots/agents/context-and-compaction-3.webp" alt="The Session Usage sheet on a phone: the chat's cost as its figure, tokens and turns under it, a bar by token type, the Show tokens, Details and Copy tiles, rows per token type and per model, and the latest turns" caption="Session usage on a phone." />` | `agents/context-and-compaction.mdx`, On a phone |
 
+## remote/web-and-phone-5 and -6: Install Volt
+
+`remote/web-and-phone.mdx`, under **Install Volt on your phone**. No scene: both need getvolt.dev/connect in a
+phone-sized browser window (390 wide) with a computer connected, in a browser profile where Volt is not installed.
+The first is Settings with the **Install Volt** row above the account (Chrome, after `beforeinstallprompt`). The
+second is the page's own card over the workbench, three seconds after it loads: the icon, **Install Volt**,
+**Install** and **Not now**.
+
+```mdx
+<Screenshot src="/docs/shots/remote/web-and-phone-5.webp" alt="Settings on a phone: the Install Volt row with its Install button above the account row and the grid of tools" caption="Install Volt is the first row in Settings until Volt is installed." />
+<Screenshot src="/docs/shots/remote/web-and-phone-6.webp" alt="The Install Volt sheet over Volt on a phone: the Volt icon, what installing gives you, an Install button and Not now" caption="The page offers the install once Volt has loaded." />
+```

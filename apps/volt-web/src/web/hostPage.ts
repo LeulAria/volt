@@ -9,6 +9,8 @@
 // keyboard by making the frame shorter, and says who is signed in here.
 // Every part is asked for before it is used: a browser without one of them gives zeros.
 
+import type { IInstall } from './install';
+
 export interface IHostAction {
 	readonly id: string;
 	readonly label: string;
@@ -47,8 +49,13 @@ export function keyboardHeight(pageHeight: number, view: { readonly height: numb
 	return covered >= KEYBOARD_MIN ? covered : 0;
 }
 
-export function installHost(root: HTMLElement, account: () => IHostAccount | undefined, actions: () => readonly IHostAction[]) {
+/**
+ * `install`: whether this page can be installed as an app, and the way to ask (install.ts). The
+ * workbench's Settings offers it on a phone.
+ */
+export function installHost(root: HTMLElement, account: () => IHostAccount | undefined, actions: () => readonly IHostAction[], install?: IInstall) {
 	const events = new EventTarget();
+	install?.onChange(() => events.dispatchEvent(new Event('install')));
 	const probe = document.createElement('div');
 	probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;'
 		+ 'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
@@ -110,6 +117,11 @@ export function installHost(root: HTMLElement, account: () => IHostAccount | und
 		/** The connection to the computer, as the page sees it: the page shows its own quiet status while it is not `online`. */
 		get link() { return link; },
 		get actions() { return actions().map(({ id, label, icon, danger }) => ({ id, label, icon, danger })); },
+		/** Installing the page as an app; `events` fires `install` when the state changes. Absent where the page does not follow it. */
+		install: install && {
+			get state() { return install.state; },
+			prompt: () => install.prompt(),
+		},
 		events,
 		edgeToEdge: () => root.classList.add('edge'),
 		run: (id: string) => actions().find(action => action.id === id)?.run(),

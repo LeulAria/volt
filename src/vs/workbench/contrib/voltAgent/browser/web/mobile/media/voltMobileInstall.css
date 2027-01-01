@@ -1,0 +1,161 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* "Install Volt" at the top of a phone's Settings (voltMobileInstall.ts): one card, the whole of it
+   the button. 60px tall with 8px above and below: INSTALL_ROW_HEIGHT. */
+.volt-mobile-install {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	box-sizing: border-box;
+	width: calc(100% - 32px);
+	height: 60px;
+	margin: 8px 16px;
+	padding: 0 12px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-mobile-install-icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 9px;
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+.monaco-workbench .volt-mobile-install .volt-mobile-install-icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+.volt-mobile-install-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+
+.volt-mobile-install-text > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-install-title {
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+}
+
+.volt-mobile-install-detail {
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	line-height: 17px;
+}
+
+/* How the row's action reads. The row takes the tap, so this takes none of its own. */
+.monaco-workbench .volt-mobile-install .volt-mobile-install-action.volt-button {
+	flex: none;
+	height: 32px;
+	padding: 0 14px;
+	border-radius: 16px;
+	font-size: 13px;
+	pointer-events: none;
+}
+
+.volt-mobile-install.busy .volt-mobile-install-action {
+	opacity: 0.6;
+}
+
+/* The steps on an iPhone or iPad, in a sheet. */
+.volt-mobile-install-sheet .volt-sheet-body {
+	padding: 0 20px 16px;
+}
+
+.volt-mobile-install-lede {
+	margin: 0 0 16px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 14px;
+	line-height: 20px;
+}
+
+.volt-mobile-install-steps {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.volt-mobile-install-steps > li {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.volt-mobile-install-step-icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-mobile-install-step-icon > svg {
+	width: 21px;
+	height: 21px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.monaco-workbench .volt-mobile-install-steps .volt-mobile-install-step-icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+.volt-mobile-install-step-text {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+
+.volt-mobile-install-step-title {
+	font-size: 15px;
+	font-weight: 500;
+	line-height: 20px;
+}
+
+.volt-mobile-install-step-detail {
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	line-height: 17px;
+}
+
+.volt-mobile-install-actions {
+	display: flex;
+	margin-top: 20px;
+}
+
+.monaco-workbench .volt-mobile-install-actions .volt-button {
+	flex: 1;
+	width: 100%;
+	height: 44px;
+	border-radius: 10px;
+	font-size: 15px;
+}

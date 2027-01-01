@@ -62,6 +62,8 @@ for (const file of readdirSync(join(root, 'src', 'web', 'public'))) {
 	if (file === 'manifest.webmanifest') {
 		const manifest = JSON.parse(readFileSync(join(root, 'src', 'web', 'public', file), 'utf8'));
 		// The installed app opens the page; its identity stays the same wherever the manifest is served from.
+		// Its scope stays the whole site: signing in (`/p2p/api/auth`) and the account page leave the page
+		// and come back, and must do so inside the installed app's window.
 		manifest.start_url = appPath || '/';
 		manifest.id = appPath || '/';
 		manifest.icons = manifest.icons.map(icon => ({ ...icon, src: `${appPath}${icon.src}` }));

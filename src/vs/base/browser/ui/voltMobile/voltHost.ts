@@ -38,13 +38,31 @@ export interface IVoltHostAccount {
 	readonly computer?: string;
 }
 
+/**
+ * Whether the page is installed as an app: it is (`installed`), the browser has a prompt the page can
+ * open (`promptable`), it is an iPhone or iPad where the person adds it from the Share menu
+ * (`manual-ios`), or there is nothing to offer (`unsupported`).
+ */
+export type VoltHostInstallState = 'installed' | 'promptable' | 'manual-ios' | 'unsupported';
+
+/** What came of asking: the person's answer to the browser's prompt, or there was no prompt to open. */
+export type VoltHostInstallOutcome = 'accepted' | 'dismissed' | 'unavailable';
+
+export interface IVoltHostInstall {
+	readonly state: VoltHostInstallState;
+	/** Opens the browser's install prompt. Call it from a tap: the browser refuses it otherwise. */
+	prompt(): Promise<VoltHostInstallOutcome>;
+}
+
 export interface IVoltHost {
 	readonly version: 1;
 	readonly viewport: IVoltHostViewport;
 	readonly account: IVoltHostAccount | undefined;
 	/** What the account can do from here (switch computer, devices, sign out). */
 	readonly actions: readonly IVoltHostAction[];
-	/** Fires `viewport` and `account`. */
+	/** Installing the page as an app. Absent on a page that does not follow it (an older one). */
+	readonly install?: IVoltHostInstall;
+	/** Fires `viewport`, `account`, and `install` when the install state changes. */
 	readonly events: EventTarget;
 	/** The workbench lays itself out inside the safe areas: the page gives it the whole screen. */
 	edgeToEdge(): void;

@@ -6,13 +6,15 @@
 // The top of Settings on a phone: who is signed in, the computer this is, and the workbench's tools as
 // tiles a thumb reaches. On getvolt.dev the account is the page's (voltHost.ts), and a tap on it
 // offers what the page can do with it (switch computer, devices, sign out); a workbench opened straight
-// from its computer has no account, so the row names the computer's address instead.
+// from its computer has no account, so the row names the computer's address instead. Above it all,
+// while the page is not installed as an app, "Install Volt" (voltMobileInstall.ts).
 
 import { $, addDisposableListener, append } from '../../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../../base/browser/ui/iconLabel/iconLabels.js';
-import { getVoltHost, IVoltHostAction } from '../../../../../../base/browser/ui/voltMobile/voltHost.js';
+import { getVoltHost, IVoltHost, IVoltHostAction } from '../../../../../../base/browser/ui/voltMobile/voltHost.js';
 import { mainWindow } from '../../../../../../base/browser/window.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
+import { Emitter, Event } from '../../../../../../base/common/event.js';
 import { DisposableStore, IDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { localize } from '../../../../../../nls.js';
@@ -23,6 +25,7 @@ import { INotificationService } from '../../../../../../platform/notification/co
 import { IVoltSettingsPhoneHeader } from '../../../../voltSettings/browser/settingsPhoneHeader.js';
 import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../../voltUsage/common/voltUsage.js';
 import { showVoltMenu } from '../../ui/menu/voltMenu.js';
+import { INSTALL_ROW_HEIGHT, offersInstall, renderInstallRow } from './voltMobileInstall.js';
 import { showMobileMorePage } from './voltMobileMore.js';
 import { CLEAR_MOBILE_SCREEN_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID } from './voltMobileNavigation.js';
 
@@ -54,9 +57,23 @@ export function profileInitial(name: string | undefined, email: string | undefin
 	return ((name || email || '').trim()[0] ?? '?').toUpperCase();
 }
 
+/** What the account menu lists: installing has a row of its own above the account, where the page says whether it can be. */
+export function profileActions(host: Pick<IVoltHost, 'actions' | 'install'> | undefined): readonly IVoltHostAction[] {
+	if (!host) {
+		return [];
+	}
+	return host.install ? host.actions.filter(action => action.id !== 'install') : host.actions;
+}
+
 export class VoltMobileProfile implements IVoltSettingsPhoneHeader {
 
-	readonly height = PROFILE_HEIGHT + TILES_HEIGHT;
+	private readonly _onDidChangeHeight = new Emitter<void>();
+	/** "Install Volt" came or went. */
+	readonly onDidChangeHeight: Event<void> = this._onDidChangeHeight.event;
+
+	get height(): number {
+		return PROFILE_HEIGHT + TILES_HEIGHT + (offersInstall(getVoltHost(mainWindow)?.install?.state) ? INSTALL_ROW_HEIGHT : 0);
+	}
 
 	constructor(
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
@@ -71,6 +88,11 @@ export class VoltMobileProfile implements IVoltSettingsPhoneHeader {
 		store.add(toDisposable(() => root.remove()));
 
 		const host = getVoltHost(mainWindow);
+		if (host?.install) {
+			store.add(renderInstallRow(root, { install: host.install, notify: message => this.notificationService.info(message) }));
+			// Installed meanwhile, or the browser said late that it can be: Settings draws this header again, at its new height.
+			store.add(addDisposableListener(host.events, 'install', () => this._onDidChangeHeight.fire()));
+		}
 		const row = append(root, $('button.volt-mobile-profile-row.volt-tap-click')) as HTMLButtonElement;
 		row.type = 'button';
 		const draw = () => {
@@ -92,15 +114,16 @@ export class VoltMobileProfile implements IVoltSettingsPhoneHeader {
 			const text = append(row, $('span.volt-mobile-profile-text'));
 			append(text, $('span.volt-mobile-profile-name')).textContent = account?.name || account?.email || localize('voltMobile.profile.direct', "Your computer");
 			append(text, $('span.volt-mobile-profile-detail')).textContent = account ? [account.name ? account.email : undefined, account.computer].filter(Boolean).join(' · ') : mainWindow.location.host;
-			if (host?.actions.length) {
+			const hasActions = profileActions(host).length > 0;
+			if (hasActions) {
 				row.appendChild(renderIcon(Codicon.chevronRight));
 			}
-			row.disabled = !host?.actions.length;
+			row.disabled = !hasActions;
 		};
 		draw();
 		if (host) {
 			store.add(addDisposableListener(host.events, 'account', draw));
-			store.add(addDisposableListener(row, 'click', () => this.showActions(row, host.actions, id => host.run(id))));
+			store.add(addDisposableListener(row, 'click', () => this.showActions(row, profileActions(host), id => host.run(id))));
 		}
 
 		const tiles = append(root, $('.volt-mobile-tools'));
