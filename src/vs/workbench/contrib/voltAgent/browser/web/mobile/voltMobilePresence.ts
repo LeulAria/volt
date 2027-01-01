@@ -125,6 +125,7 @@ class VoltMobilePresenceContribution extends Disposable implements IWorkbenchCon
 		if (classes.contains('volt-agent-drawer-open') || classes.contains('volt-settings-open') || classes.contains('volt-sidebar-page-open') || isMobileMorePageOpen()) {
 			return undefined;
 		}
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the tools area is the agent layout's own element, not this pill's DOM
 		if (this.layoutService.isVisible(Parts.PANEL_PART) || this.root.querySelector(':scope > .volt-agent-tools-area:not(.hidden):not(.floating)')) {
 			return undefined;
 		}

@@ -279,6 +279,10 @@
 			"project": "vscode-workbench"
 		},
 		{
+			"name": "vs/workbench/contrib/voltAutomations",
+			"project": "vscode-workbench"
+		},
+		{
 			"name": "vs/workbench/services/voltAgentServer",
 			"project": "vscode-workbench"
 		},

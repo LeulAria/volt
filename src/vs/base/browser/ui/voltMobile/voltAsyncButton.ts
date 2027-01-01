@@ -45,7 +45,8 @@ export function nextVoltAsyncButtonState(state: VoltAsyncButtonState, event: Vol
 
 /** Whether the button takes a tap in `state`. */
 export function voltAsyncButtonAcceptsTap(state: VoltAsyncButtonState): boolean {
-	return nextVoltAsyncButtonState(state, 'start') === 'busy';
+	// A tap that leaves the state as it is (a run, or the check) is no tap at all.
+	return nextVoltAsyncButtonState(state, 'start') !== state;
 }
 
 /** The check stays this long. */
