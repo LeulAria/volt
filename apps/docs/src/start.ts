@@ -1,7 +1,8 @@
 import { createMiddleware, createStart } from "@tanstack/react-start";
 
 /** Files and APIs answer for themselves, whatever the Accept header. */
-const NOT_A_PAGE = /^\/(api\/|assets\/|_|llms|og\/)|\.[a-z0-9]+$/i;
+const NOT_A_PAGE =
+  /^\/(api\/|p2p\/|machine\/|connect(\/|$)|assets\/|_|llms|og\/)|\.[a-z0-9]+$/i;
 
 /**
  * A request that prefers Markdown (`Accept: text/markdown`) gets the page as Markdown, and an unknown

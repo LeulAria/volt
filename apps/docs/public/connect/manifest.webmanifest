@@ -1,0 +1,15 @@
+{
+	"name": "Volt",
+	"short_name": "Volt",
+	"start_url": "/connect",
+	"display": "standalone",
+	"background_color": "#141414",
+	"theme_color": "#141414",
+	"icons": [
+		{
+			"src": "/connect/volt-mark.svg",
+			"sizes": "any",
+			"type": "image/svg+xml"
+		}
+	]
+}

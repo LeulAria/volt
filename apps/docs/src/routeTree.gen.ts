@@ -17,6 +17,7 @@ import { Route as ChangelogRouteImport } from './routes/changelog'
 import { Route as ChangelogDotmdRouteImport } from './routes/changelog[.]md'
 import { Route as ContactRouteImport } from './routes/contact'
 import { Route as ContactDotmdRouteImport } from './routes/contact[.]md'
+import { Route as DesktopRouteImport } from './routes/desktop'
 import { Route as DonorsRouteImport } from './routes/donors'
 import { Route as DonorsDotmdRouteImport } from './routes/donors[.]md'
 import { Route as DownloadRouteImport } from './routes/download'
@@ -37,8 +38,10 @@ import { Route as ApiMcpRouteImport } from './routes/api/mcp'
 import { Route as ApiSearchRouteImport } from './routes/api/search'
 import { Route as ApiVoltsRouteImport } from './routes/api/volts'
 import { Route as DocsSplatRouteImport } from './routes/docs/$'
+import { Route as MachineSplatRouteImport } from './routes/machine/$'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as LlmsDotmdxDocsSplatRouteImport } from './routes/llms[.]mdx.docs.$'
+import { Route as P2pApiSplatRouteImport } from './routes/p2p/api/$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -78,6 +81,11 @@ const ContactRoute = ContactRouteImport.update({
 const ContactDotmdRoute = ContactDotmdRouteImport.update({
   id: '/contact.md',
   path: '/contact.md',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DesktopRoute = DesktopRouteImport.update({
+  id: '/desktop',
+  path: '/desktop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DonorsRoute = DonorsRouteImport.update({
@@ -182,6 +190,11 @@ const DocsSplatRoute = DocsSplatRouteImport.update({
   path: '/docs/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MachineSplatRoute = MachineSplatRouteImport.update({
+  id: '/machine/$',
+  path: '/machine/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -190,6 +203,11 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 const LlmsDotmdxDocsSplatRoute = LlmsDotmdxDocsSplatRouteImport.update({
   id: '/llms.mdx/docs/$',
   path: '/llms.mdx/docs/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const P2pApiSplatRoute = P2pApiSplatRouteImport.update({
+  id: '/p2p/api/$',
+  path: '/p2p/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 
@@ -202,6 +220,7 @@ export interface FileRoutesByFullPath {
   '/changelog.md': typeof ChangelogDotmdRoute
   '/contact': typeof ContactRoute
   '/contact.md': typeof ContactDotmdRoute
+  '/desktop': typeof DesktopRoute
   '/donors': typeof DonorsRoute
   '/donors.md': typeof DonorsDotmdRoute
   '/download': typeof DownloadRoute
@@ -222,8 +241,10 @@ export interface FileRoutesByFullPath {
   '/api/search': typeof ApiSearchRoute
   '/api/volts': typeof ApiVoltsRoute
   '/docs/$': typeof DocsSplatRoute
+  '/machine/$': typeof MachineSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/llms.mdx/docs/$': typeof LlmsDotmdxDocsSplatRoute
+  '/p2p/api/$': typeof P2pApiSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -234,6 +255,7 @@ export interface FileRoutesByTo {
   '/changelog.md': typeof ChangelogDotmdRoute
   '/contact': typeof ContactRoute
   '/contact.md': typeof ContactDotmdRoute
+  '/desktop': typeof DesktopRoute
   '/donors': typeof DonorsRoute
   '/donors.md': typeof DonorsDotmdRoute
   '/download': typeof DownloadRoute
@@ -254,8 +276,10 @@ export interface FileRoutesByTo {
   '/api/search': typeof ApiSearchRoute
   '/api/volts': typeof ApiVoltsRoute
   '/docs/$': typeof DocsSplatRoute
+  '/machine/$': typeof MachineSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/llms.mdx/docs/$': typeof LlmsDotmdxDocsSplatRoute
+  '/p2p/api/$': typeof P2pApiSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -267,6 +291,7 @@ export interface FileRoutesById {
   '/changelog.md': typeof ChangelogDotmdRoute
   '/contact': typeof ContactRoute
   '/contact.md': typeof ContactDotmdRoute
+  '/desktop': typeof DesktopRoute
   '/donors': typeof DonorsRoute
   '/donors.md': typeof DonorsDotmdRoute
   '/download': typeof DownloadRoute
@@ -287,8 +312,10 @@ export interface FileRoutesById {
   '/api/search': typeof ApiSearchRoute
   '/api/volts': typeof ApiVoltsRoute
   '/docs/$': typeof DocsSplatRoute
+  '/machine/$': typeof MachineSplatRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/llms.mdx/docs/$': typeof LlmsDotmdxDocsSplatRoute
+  '/p2p/api/$': typeof P2pApiSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -301,6 +328,7 @@ export interface FileRouteTypes {
     | '/changelog.md'
     | '/contact'
     | '/contact.md'
+    | '/desktop'
     | '/donors'
     | '/donors.md'
     | '/download'
@@ -321,8 +349,10 @@ export interface FileRouteTypes {
     | '/api/search'
     | '/api/volts'
     | '/docs/$'
+    | '/machine/$'
     | '/api/auth/$'
     | '/llms.mdx/docs/$'
+    | '/p2p/api/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -333,6 +363,7 @@ export interface FileRouteTypes {
     | '/changelog.md'
     | '/contact'
     | '/contact.md'
+    | '/desktop'
     | '/donors'
     | '/donors.md'
     | '/download'
@@ -353,8 +384,10 @@ export interface FileRouteTypes {
     | '/api/search'
     | '/api/volts'
     | '/docs/$'
+    | '/machine/$'
     | '/api/auth/$'
     | '/llms.mdx/docs/$'
+    | '/p2p/api/$'
   id:
     | '__root__'
     | '/'
@@ -365,6 +398,7 @@ export interface FileRouteTypes {
     | '/changelog.md'
     | '/contact'
     | '/contact.md'
+    | '/desktop'
     | '/donors'
     | '/donors.md'
     | '/download'
@@ -385,8 +419,10 @@ export interface FileRouteTypes {
     | '/api/search'
     | '/api/volts'
     | '/docs/$'
+    | '/machine/$'
     | '/api/auth/$'
     | '/llms.mdx/docs/$'
+    | '/p2p/api/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -398,6 +434,7 @@ export interface RootRouteChildren {
   ChangelogDotmdRoute: typeof ChangelogDotmdRoute
   ContactRoute: typeof ContactRoute
   ContactDotmdRoute: typeof ContactDotmdRoute
+  DesktopRoute: typeof DesktopRoute
   DonorsRoute: typeof DonorsRoute
   DonorsDotmdRoute: typeof DonorsDotmdRoute
   DownloadRoute: typeof DownloadRoute
@@ -418,8 +455,10 @@ export interface RootRouteChildren {
   ApiSearchRoute: typeof ApiSearchRoute
   ApiVoltsRoute: typeof ApiVoltsRoute
   DocsSplatRoute: typeof DocsSplatRoute
+  MachineSplatRoute: typeof MachineSplatRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   LlmsDotmdxDocsSplatRoute: typeof LlmsDotmdxDocsSplatRoute
+  P2pApiSplatRoute: typeof P2pApiSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -478,6 +517,13 @@ declare module '@tanstack/react-router' {
       path: '/contact.md'
       fullPath: '/contact.md'
       preLoaderRoute: typeof ContactDotmdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/desktop': {
+      id: '/desktop'
+      path: '/desktop'
+      fullPath: '/desktop'
+      preLoaderRoute: typeof DesktopRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/donors': {
@@ -620,6 +666,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/machine/$': {
+      id: '/machine/$'
+      path: '/machine/$'
+      fullPath: '/machine/$'
+      preLoaderRoute: typeof MachineSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -634,6 +687,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LlmsDotmdxDocsSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/p2p/api/$': {
+      id: '/p2p/api/$'
+      path: '/p2p/api/$'
+      fullPath: '/p2p/api/$'
+      preLoaderRoute: typeof P2pApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -646,6 +706,7 @@ const rootRouteChildren: RootRouteChildren = {
   ChangelogDotmdRoute: ChangelogDotmdRoute,
   ContactRoute: ContactRoute,
   ContactDotmdRoute: ContactDotmdRoute,
+  DesktopRoute: DesktopRoute,
   DonorsRoute: DonorsRoute,
   DonorsDotmdRoute: DonorsDotmdRoute,
   DownloadRoute: DownloadRoute,
@@ -667,8 +728,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSearchRoute: ApiSearchRoute,
   ApiVoltsRoute: ApiVoltsRoute,
   DocsSplatRoute: DocsSplatRoute,
+  MachineSplatRoute: MachineSplatRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   LlmsDotmdxDocsSplatRoute: LlmsDotmdxDocsSplatRoute,
+  P2pApiSplatRoute: P2pApiSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

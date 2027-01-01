@@ -15,6 +15,7 @@
     "test:links": "node scripts/check-links.mjs",
     "check:shots": "node scripts/shots/check.mjs",
     "test:shots": "node --test scripts/shots/check.test.mjs",
+    "test:p2p": "node --test src/server/p2p/controlPlane.test.ts",
     "postinstall": "fumadocs-mdx",
     "lint": "biome check",
     "format": "biome format --write"
@@ -37,6 +38,7 @@
     "fumadocs-mdx": "14.2.11",
     "fumadocs-ui": "16.7.7",
     "gsap": "^3.15.0",
+    "jsqr": "^1.4.0",
     "kysely": "^0.29.10",
     "lucide-react": "^1.6.0",
     "mermaid": "^11.17.2",

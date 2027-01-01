@@ -9,6 +9,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { YourDevices } from "@/components/account/yourDevices";
 import { Avatar } from "@/components/landing/accountBits";
 import { SiteFooter } from "@/components/landing/closing";
 import {
@@ -126,6 +127,8 @@ function Account({ user }: { user: SiteUser }) {
           Sign out
         </button>
       </div>
+
+      <YourDevices />
 
       <YourVolts />
 

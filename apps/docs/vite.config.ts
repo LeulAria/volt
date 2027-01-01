@@ -63,6 +63,56 @@ const MARKDOWN_ROUTES = [
   },
 ];
 
+/**
+ * Volt over P2P's static parts (built from apps/volt-web): the connect page is
+ * public/connect/index.html at /connect and /connect/, and the workbench service worker may
+ * control /machine/ and is always asked again. These run before Vercel's filesystem phase; the
+ * dev server does the same in `p2pStatic()`. Any other /machine/… path falls through to the
+ * server route src/routes/machine/$.ts.
+ */
+const P2P_ROUTES: Array<{
+  src: string;
+  dest?: string;
+  headers: Record<string, string>;
+  continue?: boolean;
+}> = [
+  {
+    src: "^/connect/?$",
+    dest: "/connect/index.html",
+    headers: { "Cache-Control": "no-cache" },
+  },
+  {
+    src: "^/machine/(sw|ws-shim)\\.js$",
+    headers: {
+      "Service-Worker-Allowed": "/machine/",
+      "Cache-Control": "no-cache",
+    },
+    continue: true,
+  },
+];
+
+function p2pStatic(): Plugin {
+  return {
+    name: "volt-p2p-static",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const [path, query] = (req.url ?? "").split("?");
+        if (path === "/connect" || path === "/connect/") {
+          req.url = `/connect/index.html${query ? `?${query}` : ""}`;
+          res.setHeader("Cache-Control", "no-cache");
+        } else if (
+          path === "/machine/sw.js" ||
+          path === "/machine/ws-shim.js"
+        ) {
+          res.setHeader("Service-Worker-Allowed", "/machine/");
+          res.setHeader("Cache-Control", "no-cache");
+        }
+        next();
+      });
+    },
+  };
+}
+
 /** Pages that moved into sections: the old address answers with a permanent redirect. */
 const DOCS_REDIRECT_ROUTES = Object.entries(DOCS_REDIRECTS).map(
   ([from, to]) => ({
@@ -80,6 +130,7 @@ export default defineConfig({
   },
   plugins: [
     changelogSource(),
+    p2pStatic(),
     mdx(await import("./source.config")),
     tailwindcss(),
     tanstackStart({
@@ -141,7 +192,7 @@ export default defineConfig({
       vercel: {
         config: {
           version: 3,
-          routes: [...DOCS_REDIRECT_ROUTES, ...MARKDOWN_ROUTES],
+          routes: [...P2P_ROUTES, ...DOCS_REDIRECT_ROUTES, ...MARKDOWN_ROUTES],
         },
       },
       rolldownConfig: {

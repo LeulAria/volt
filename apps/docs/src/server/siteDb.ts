@@ -12,6 +12,7 @@ import {
   SqliteIntrospector,
   SqliteQueryCompiler,
 } from "kysely";
+import { migrateP2p, type P2pDatabase } from "./p2p/schema.ts";
 
 /**
  * The website's database: Better Auth's tables (user, session, account, verification) and the
@@ -147,4 +148,22 @@ export function getDb(): Promise<Kysely<SiteDatabase>> {
     dbPromise = undefined;
   });
   return dbPromise;
+}
+
+let p2pDbPromise: Promise<Kysely<P2pDatabase>> | undefined;
+
+/**
+ * The same connection with the Volt over P2P tables (src/server/p2p/schema.ts) created. Only the
+ * /p2p/api routes ask for it, so the rest of the site does not pay for their migrations.
+ */
+export function getP2pDb(): Promise<Kysely<P2pDatabase>> {
+  p2pDbPromise ??= (async () => {
+    const db = (await getDb()) as unknown as Kysely<P2pDatabase>;
+    await migrateP2p(db);
+    return db;
+  })();
+  p2pDbPromise.catch(() => {
+    p2pDbPromise = undefined;
+  });
+  return p2pDbPromise;
 }
