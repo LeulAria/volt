@@ -56,9 +56,8 @@ export function contextSheetFacts(snapshot: IContextUsageSnapshot): UsageSheetFa
 	if (snapshot.estimated) {
 		notes.push(localize('voltAgent.contextSheet.estimated', "Estimated from the conversation: the agent has not reported its own count yet."));
 	}
-	if (snapshot.compacted) {
-		notes.push(localize('voltAgent.contextSheet.compacted', "This chat was compacted: the agent continues from a summary."));
-	}
+	// No note for `snapshot.compacted`: it only says the conversation does not fit beside Volt's own
+	// estimate of the prompt and tools, which a one-turn chat also hits. It shapes the bar, not a claim.
 	return {
 		hero: formatContextPercent(snapshot.percent),
 		caption: localize('voltAgent.contextSheet.caption', "{0} of {1} tokens", used, limit),

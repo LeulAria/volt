@@ -103,7 +103,8 @@
 	position: absolute;
 	left: 50%;
 	bottom: calc(var(--volt-bottom-bar, 0px) + 6px);
-	z-index: 79;
+	/* Over every page it floats on (the Chats and Inbox drawer at 100, Settings at 250), under a sheet and the banner. */
+	z-index: 260;
 	max-width: calc(100% - 32px);
 	height: 38px;
 	padding: 0 14px 0 12px;
