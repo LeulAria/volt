@@ -1041,6 +1041,7 @@ export class TerminalService extends Disposable implements ITerminalService {
 			: typeof options?.location === 'object' ? hasKey(options.location, { parentTerminal: true }) : false;
 
 		await this._resolveCwd(shellLaunchConfig, splitActiveTerminal, options, contributedProfile === undefined);
+		this._onServerInWeb(shellLaunchConfig);
 
 		// Launch the contributed profile
 		// If it's a custom pty implementation, we did not await the profiles ready, so
@@ -1320,6 +1321,20 @@ export class TerminalService extends Disposable implements ITerminalService {
 			return location;
 		}
 		return undefined;
+	}
+
+	/**
+	 * Volt: in a browser the workbench's files are the server's (Volt's agent server, reached directly
+	 * or through getvolt.dev), so a `file:` folder a chat, a Run script or a pull request names is a
+	 * folder there. It becomes the remote folder, and the shell starts on that computer, not as a
+	 * "local" shell in the browser's place.
+	 */
+	private _onServerInWeb(shellLaunchConfig: IShellLaunchConfig) {
+		const remoteAuthority = this._environmentService.remoteAuthority;
+		const cwd = shellLaunchConfig.cwd;
+		if (isWeb && remoteAuthority && cwd && !isString(cwd) && cwd.scheme === Schemas.file) {
+			shellLaunchConfig.cwd = cwd.with({ scheme: Schemas.vscodeRemote, authority: remoteAuthority });
+		}
 	}
 
 	private _evaluateLocalCwd(shellLaunchConfig: IShellLaunchConfig) {
