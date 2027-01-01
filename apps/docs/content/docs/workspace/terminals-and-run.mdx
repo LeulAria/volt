@@ -115,6 +115,41 @@ The side toolbar's **Progress** and **Background** sections list what the chat i
 
 A watched task stops after 3 identical failures ("Stuck on the same error"), 5 attempts or 2 hours. **Run Again** runs it again yourself.
 
+### The waiting chip
+
+When the agent's turn has ended but the chat still waits on a watched task, a job, a watched pull request or a timer, a chip at the start of the row above the composer says so. An idle chat with a CI run or a deploy behind it never looks like nothing is happening.
+
+- The chip shows what the chat waits on. After the title comes the progress the job's check prints, such as `3/16 jobs` or `40%`, a timer's countdown, or how long the wait has run.
+- **×** on the chip stops that wait. It does what **Stop waiting**, **Stop Watching** and **Cancel Timer** do in the table above; for a pull request it stops watching it.
+- With several waits the chip shows the first and a count, such as `+2`. Click the chip for the list. Each row has its own **×**.
+
+The chip hides while the agent works and when nothing waits.
+
+### How a job row ends
+
+A job's row in the chat stops moving when Volt stops checking it, and says how it ended. It also leaves the side toolbar's **Background** list.
+
+| Row | What it means |
+| --- | --- |
+| A check mark and "finished" | The job ended. The last line its check printed stays under the title. |
+| An error mark and "failed" | The job failed. The reason is under the title. |
+| Muted, "is still running; stopped waiting" | The watch ran out of time. The job itself may still run. |
+| Muted, "Stopped watching: its check did not work" | The check could not run 5 times in a row, or printed an error of its own, such as a pattern `grep` could not read or a shell syntax error. The line under the title says which. Volt tells the agent, so it can fix the check. |
+
+### Example: wait for CI without watching the chat
+
+You pushed a branch and the CI run takes twelve minutes.
+
+```text
+Watch the CI run for this branch and tell me when it finishes.
+```
+
+1. The agent starts a job wait and its turn ends. The chip above the composer reads **Wait for CI on main**, then `3/16 jobs`.
+2. Work in another chat. The count moves as jobs finish.
+3. When the run ends, the chip goes, the row in the chat shows a check mark with the last line, and the agent replies with the result.
+
+To give up on the wait, click **×** on the chip. CI keeps running, and the agent is not told when it ends.
+
 ### Example: a Docker build that fixes itself
 
 The image build takes eight minutes and has been failing since yesterday.

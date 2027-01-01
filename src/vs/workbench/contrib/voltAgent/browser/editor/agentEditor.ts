@@ -192,6 +192,7 @@ import { auditTurn, isEmptyAudit, ITurnAudit } from '../../../../services/voltRu
 import { pinnedRulesKey } from '../../../../services/voltRuntime/common/audit/pinnedRules.js';
 import { AGENT_TURN_AUDIT_SETTING } from '../../common/agentAuditSettings.js';
 import { AgentJobWaitRows } from '../jobs/agentJobWaitRows.js';
+import { AgentWaitingChip } from '../jobs/agentWaitingChip.js';
 import { AgentStandingOrderRows } from '../automations/agentStandingOrderRows.js';
 import { AgentQuestionTray } from '../composer/agentQuestionTray.js';
 import { AgentComposerTraySlot } from '../composer/agentComposerTraySlot.js';
@@ -951,6 +952,8 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 	private visualParking!: HTMLElement;
 	private turnNav!: AgentTurnNav;
 	private jobWaitRows!: AgentJobWaitRows;
+	/** "Waiting" in the composer's chip row: what the idle chat still waits on (jobs, watches, timers). */
+	private waitingChip: AgentWaitingChip | undefined;
 	private standingOrderRows!: AgentStandingOrderRows;
 	private threadEl!: HTMLElement;
 	private threadInner!: HTMLElement;
@@ -1833,6 +1836,11 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		this.composerChips?.addLeadChip(this.composerQueue.queueChip);
 		this.composerChips?.addLeadChip(this.questionTray.chip);
 		this.composerChips?.addLeadChip(this.budgetCard.chip);
+		if (this.composerChips) {
+			this.waitingChip = this._register(this.instantiationService.createInstance(AgentWaitingChip));
+			this.waitingChip.setChat(this.sessionKey ? this.runtime.chatFor(this.sessionKey) : undefined);
+			this.composerChips.addLeadChip(this.waitingChip);
+		}
 		this.commitReviewSlot?.mount(this.composerEl, this.questionTray.element);
 		// The voice call's tray: above the chip row, which then stays in flow under it.
 		this.voiceChatSlot?.mount(this.composerEl, this.questionTray.element);
@@ -2806,6 +2814,7 @@ export class AgentEditor extends EditorPane implements IAgentFindHost, IAgentQue
 		}
 		this.threadInput = input;
 		this.jobWaitRows.setChat(this.sessionKey);
+		this.waitingChip?.setChat(this.sessionKey ? this.runtime.chatFor(this.sessionKey) : undefined);
 		this.standingOrderRows.setChat(this.sessionKey);
 		if (!followTail && chat.scrollTop !== undefined) {
 			this.threadScroll.setScrollPosition({ scrollTop: chat.scrollTop });
