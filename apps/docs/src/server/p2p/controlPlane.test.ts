@@ -25,7 +25,11 @@ type Json = Record<string, any>;
 
 async function setup(
   t: { after(fn: () => unknown): void },
-  extra: { env?: Record<string, string>; fetch?: typeof fetch } = {},
+  extra: {
+    env?: Record<string, string>;
+    fetch?: typeof fetch;
+    pollIntervalMs?: number;
+  } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), "p2p-test-"));
   const database = new DatabaseSync(join(dir, "site.db"));
@@ -92,7 +96,7 @@ async function setup(
     env: extra.env ?? {},
     fetch: extra.fetch,
     log: () => {},
-    pollIntervalMs: 20,
+    pollIntervalMs: extra.pollIntervalMs ?? 20,
   });
 
   async function call(
@@ -845,6 +849,60 @@ test("signaling: open, send, poll, ack, presence, refusals", async (t) => {
       .executeTakeFirst();
     return Number(row?.n ?? 0);
   }
+});
+
+test("signaling: a message queued here wakes a waiting poll before its next look", async (t) => {
+  // Looks a minute apart: only the wake-up can return the poll in time.
+  const { call, register, desktopLogin, openSignal } = await setup(t, {
+    pollIntervalMs: 60_000,
+  });
+  const token = await desktopLogin("alice");
+  const desktop = await register({ bearer: token }, "desktop", "Mac");
+  const phone = await register({ user: "alice" }, "phone", "Phone");
+  const desk = await openSignal({ bearer: token }, desktop);
+  const mobile = await openSignal({ user: "alice" }, phone);
+
+  const started = performance.now();
+  const waiting = call("GET", "/api/signal/poll?after=0&wait=20", {
+    signal: desk.token,
+  });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const sent = await call("POST", "/api/signal/send", {
+    signal: mobile.token,
+    body: {
+      messages: [
+        {
+          to: desktop.id,
+          sid: "session-1",
+          data: { type: "offer", sdp: "v=0" },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(sent.body.results, [{ ok: true }]);
+  const woke = await waiting;
+  assert.ok(
+    performance.now() - started < 2000,
+    "the poll returned with the message, not at its next look",
+  );
+  assert.equal(woke.body.messages.length, 1);
+  assert.equal(woke.body.messages[0].data.type, "offer");
+
+  // A poll for another device is not woken by it, and still ends by its own wait.
+  const other = call("GET", "/api/signal/poll?after=0&wait=1", {
+    signal: mobile.token,
+  });
+  await call("POST", "/api/signal/send", {
+    signal: mobile.token,
+    body: {
+      messages: [
+        { to: desktop.id, sid: "session-1", data: { candidate: "c" } },
+      ],
+    },
+  });
+  const quiet = await other;
+  assert.equal(quiet.status, 200);
+  assert.deepEqual(quiet.body.messages, []);
 });
 
 test("ice: STUN by default, Cloudflare TURN when configured, :53 dropped", async () => {

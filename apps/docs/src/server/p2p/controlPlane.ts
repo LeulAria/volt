@@ -482,6 +482,37 @@ export function createP2pHandler(options: P2pOptions) {
         created_at: now(),
       })
       .execute();
+    wakePolls(toDevice);
+  }
+
+  // Polls that wait in this server instance, by device. A message queued by
+  // the same instance wakes them at once, so an offer and its answer do not
+  // each sit out the rest of a look (`pollIntervalMs`): that wait is most of
+  // what a reconnect spends in signaling. A poll held by another instance
+  // finds the message on its next look, as before: the table stays the only
+  // place a message lives, and this only ever makes delivery sooner.
+  const pollWaiters = new Map<string, Set<() => void>>();
+  function wakePolls(deviceId: string) {
+    for (const wake of [...(pollWaiters.get(deviceId) ?? [])]) wake();
+  }
+  /** Resolves after `ms`, or sooner: a message for the device was queued here, or the request went away. */
+  function untilNextLook(deviceId: string, ms: number, gone?: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      let set = pollWaiters.get(deviceId);
+      if (!set) pollWaiters.set(deviceId, (set = new Set()));
+      const waiters = set;
+      const done = () => {
+        clearTimeout(timer);
+        gone?.removeEventListener("abort", done);
+        waiters.delete(done);
+        if (!waiters.size && pollWaiters.get(deviceId) === waiters)
+          pollWaiters.delete(deviceId);
+        resolve();
+      };
+      const timer = setTimeout(done, ms);
+      waiters.add(done);
+      gone?.addEventListener("abort", done, { once: true });
+    });
   }
 
   /** Drops what ran out, at most once a minute per server instance. */
@@ -1283,11 +1314,10 @@ export function createP2pHandler(options: P2pOptions) {
         request.signal?.aborted
       )
         break;
-      await new Promise((resolve) =>
-        setTimeout(
-          resolve,
-          Math.min(pollIntervalMs, Math.max(0, deadline - performance.now())),
-        ),
+      await untilNextLook(
+        who.deviceId,
+        Math.min(pollIntervalMs, Math.max(0, deadline - performance.now())),
+        request.signal,
       );
     }
     if (wait > 0) {
