@@ -65,6 +65,21 @@
 	margin-top: 18px;
 }
 
+/* Continue with Google and Connect a device: white, like the site's own buttons. */
+.monaco-workbench .volt-remote-intro.volt-account-signin .actions .volt-button.volt-button-primary,
+.monaco-workbench .volt-account-connect .volt-button.volt-button-primary {
+	color: #111111;
+	border-color: transparent;
+	background: #ffffff;
+}
+
+.monaco-workbench .volt-remote-intro.volt-account-signin .actions .volt-button.volt-button-primary:hover,
+.monaco-workbench .volt-account-connect .volt-button.volt-button-primary:hover {
+	color: #111111;
+	border-color: transparent;
+	background: #e8e8e8;
+}
+
 /* ---- The signed-in popover ---- */
 
 .volt-account-popover {

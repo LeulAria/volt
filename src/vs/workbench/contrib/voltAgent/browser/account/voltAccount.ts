@@ -467,7 +467,7 @@ export class VoltAccountPopover {
 			}
 		}
 
-		const connect = append(root, $('.volt-account-section'));
+		const connect = append(root, $('.volt-account-section.volt-account-connect'));
 		const connectButton = store.add(createVoltButton(connect, 'primary'));
 		connectButton.label = localize('voltAccount.connectDevice', "Connect a device");
 		store.add(connectButton.onDidClick(() => {
