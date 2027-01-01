@@ -87,6 +87,16 @@ export const VoltMobileDestinations = new VoltMobileDestinationRegistry();
 const LABEL_FALLBACK_WIDTH = 120;
 
 /**
+ * The name's own width, rounded up. Not `scrollWidth`: that rounds down, and "Settings" 52.2px wide
+ * in a 52px box loses its last letters to an ellipsis. 0 while it is not laid out.
+ */
+function labelTextWidth(label: HTMLElement): number {
+	const range = label.ownerDocument.createRange();
+	range.selectNodeContents(label);
+	return Math.ceil(range.getBoundingClientRect().width);
+}
+
+/**
  * The bar: a pill that floats over the bottom edge, clear of the home indicator. Every place is an
  * icon; the one on screen opens into a lighter pill with its name beside the icon. The workbench
  * leaves the bar's strip free (voltViewport.ts `setBottomBar`), so no page ends up under it.
@@ -261,7 +271,7 @@ export class VoltMobileNavigationBar extends Disposable {
 	private sizeLabel(id: string, open: boolean): void {
 		const label = this.labels.get(id);
 		if (label) {
-			label.style.maxWidth = open ? `${label.scrollWidth || LABEL_FALLBACK_WIDTH}px` : '';
+			label.style.maxWidth = open ? `${labelTextWidth(label) || LABEL_FALLBACK_WIDTH}px` : '';
 		}
 	}
 

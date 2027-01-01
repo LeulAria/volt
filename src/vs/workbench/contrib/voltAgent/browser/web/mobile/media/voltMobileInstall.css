@@ -69,6 +69,10 @@
 	height: 32px;
 	padding: 0 14px;
 	border-radius: 16px;
+	/* Light on dark (dark on light), as the page's own Install button and the connect card's. */
+	border-color: transparent;
+	background: var(--vscode-foreground);
+	color: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
 	font-size: 13px;
 	pointer-events: none;
 }
