@@ -108,24 +108,62 @@ function railIcon(name: keyof typeof RAIL_PATHS, active = false): HTMLElement {
 	return span;
 }
 
+/**
+ * The rest of the agent window's icons, copied from the workbench as it draws them (the sidebar's header
+ * and tools, the Draft section, the title bar, the composer, codicons in the status bar), each with its own
+ * view box and stroke, so the frame reads as the Volt that replaces it.
+ */
+const stroked = (viewBox: string, width: number, body: string) => `<svg viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const filled = (viewBox: string, ...paths: string[]) => `<svg viewBox="${viewBox}" fill="currentColor" aria-hidden="true">${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+const paths = (...list: string[]) => list.map(d => `<path d="${d}"/>`).join('');
+const WB_ICONS = {
+	toggle: filled('0 0 16 16', 'M14 2a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM2 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2z', 'M3 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'),
+	back: stroked('0 0 16 16', 1, paths('M12.5 8H4', 'M7 4.5L3.5 8L7 11.5')),
+	forward: stroked('0 0 16 16', 1, paths('M3.5 8H12', 'M9 4.5L12.5 8L9 11.5')),
+	search: stroked('0 0 24 24', 1.5, paths('m21 21l-4.343-4.343m0 0A8 8 0 1 0 5.343 5.343a8 8 0 0 0 11.314 11.314')),
+	filter: stroked('0 0 24 24', 1.5, paths('M2 5.5h20M5.333 12h13.334m-9.334 6.5h5.334')),
+	collapse: stroked('0 0 24 24', 1, paths('M5 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z', 'M7 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2', 'M7.5 14.5h6')),
+	openWorkspace: stroked('0 0 24 24', 1, paths('M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6z', 'M12 10v6', 'M9 13h6')),
+	newChat: stroked('0 0 24 24', 1.5, paths(RAIL_PATHS.tasks[0])),
+	chat: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${RAIL_PATHS.tasks[0]}" stroke-width="1" vector-effect="non-scaling-stroke"/></svg>`,
+	draft: stroked('1 1 22 22', 1.5, paths('M12.99 6.74L14.92 10.18M21 21L18.84 17.16M3 21L11.02 6.74M14 5C14 6.10457 13.1046 7 12 7C10.8954 7 10 6.10457 10 5C10 3.89543 10.8954 3 12 3C13.1046 3 14 3.89543 14 5Z', 'M19.136 12C18.2051 12.948 17.0947 13.7011 15.8696 14.2151C14.6444 14.7292 13.3291 14.994 12.0005 14.994C10.6719 14.994 9.35656 14.7292 8.13141 14.2151C6.90626 13.7011 5.79583 12.948 4.86499 12')),
+	edit: stroked('0 0 24 24', 1.5, paths('M12 15l8.385 -8.415a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3z', 'M16 5l3 3', 'M9 7.07a7 7 0 0 0 1 13.93a7 7 0 0 0 6.929 -6')),
+	laptopTitle: stroked('0 0 24 24', 1.5, paths('M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16')),
+	ide: stroked('0 0 24 24', 1.5, paths('M7 7h10v10M7 17 17 7')),
+	sideToolbar: stroked('0 0 24 24', 1.5, paths('M3.75 12H20.25M3.75 15.75H20.25M3.75 19.5H20.25M5.625 4.5H18.375C19.4105 4.5 20.25 5.33947 20.25 6.375C20.25 7.41053 19.4105 8.25 18.375 8.25H5.625C4.58947 8.25 3.75 7.41053 3.75 6.375C3.75 5.33947 4.58947 4.5 5.625 4.5Z')),
+	panelBottom: stroked('0 0 24 24', 1.5, '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15h18"/>'),
+	explorer: stroked('0 0 24 24', 1.5, paths('M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z')),
+	panelRight: stroked('0 0 24 24', 1.5, '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/>'),
+	machine: stroked('0 0 24 24', 1.3, paths('M1 20H23M4 16H20C20.5523 16 21 15.5523 21 15V5C21 4.44772 20.5523 4 20 4H4C3.44772 4 3 4.44772 3 5V15C3 15.5523 3.44772 16 4 16Z')),
+	lock: stroked('0 0 24 24', 1.5, '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>'),
+	folderKey: stroked('0 0 24 24', 1.5, paths('M2 11.5V5a2 2 0 0 1 2-2h3.9c.7 0 1.3.3 1.7.9l.8 1.2c.4.6 1 .9 1.7.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9.5', 'M11.378 13.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z')),
+	plus: stroked('0 0 14 14', 0.875, paths('M7 2.5v9M2.5 7h9')),
+	notes: stroked('0 0 24 24', 1.5, `${paths('M8 2v4', 'M12 2v4', 'M16 2v4')}<rect x="4" y="4" width="16" height="18" rx="2"/>${paths('M8 10h6', 'M8 14h8', 'M8 18h5')}`),
+	mic: filled('0 0 72 72', 'M52.251 34.646 57.501 34.727C57.339 45.515 49.239 54.134 38.625 55.352V65.354H33.375V55.331C22.128 53.927 14.499 43.826 14.499 34.688H19.749C19.749 42.05 26.439 50.252 36.045 50.252 45 50.252 52.119 43.397 52.251 34.646ZM35.999 6.646C41.699 6.646 46.337 11.284 46.337 16.981L46.307 34.654C46.307 40.351 41.684 44.989 35.999 44.989 30.302 44.989 25.664 40.351 25.664 34.654V16.981C25.664 11.284 30.302 6.646 35.999 6.646Z'),
+	wave: stroked('0 0 24 24', 1.8, paths('M2 10v3', 'M6 6v11', 'M10 3v18', 'M14 8v7', 'M18 5v13', 'M22 10v3')),
+	chevronDown: filled('0 0 16 16', 'M3.14598 5.85423L7.64598 10.3542C7.84098 10.5492 8.15798 10.5492 8.35298 10.3542L12.853 5.85423C13.048 5.65923 13.048 5.34223 12.853 5.14723C12.658 4.95223 12.341 4.95223 12.146 5.14723L7.99998 9.29323L3.85398 5.14723C3.65898 4.95223 3.34198 4.95223 3.14698 5.14723C2.95198 5.34223 2.95098 5.65923 3.14598 5.85423Z'),
+	remote: filled('0 0 16 16', 'M3.14573 5.14704C3.34064 4.95221 3.65776 4.95237 3.85277 5.14704L7.85277 9.14704L7.85374 9.14606C8.04873 9.34105 8.0487 9.65809 7.85374 9.8531L3.85374 13.8531C3.7558 13.951 3.62815 13.9995 3.50023 13.9996C3.37223 13.9996 3.24373 13.9501 3.14573 13.8531C2.95103 13.6581 2.95083 13.341 3.14573 13.1461L6.79222 9.50056L3.14573 5.85407C2.95104 5.65905 2.95084 5.34194 3.14573 5.14704Z', 'M12.1457 1.14704C12.3406 0.952206 12.6578 0.952371 12.8528 1.14704C13.0477 1.34202 13.0477 1.65907 12.8528 1.85407L9.20726 5.50056L12.8537 9.14704C13.0487 9.34202 13.0487 9.65907 12.8537 9.85407C12.7558 9.95101 12.6282 10.0005 12.5002 10.0006C12.3722 10.0006 12.2437 9.95207 12.1457 9.85407L8.14573 5.85407C7.95104 5.65905 7.95084 5.34194 8.14573 5.14704L12.1457 1.14704Z'),
+	problems: filled('0 0 16 16', 'M8 1C4.14 1 1 4.14 1 8C1 11.86 4.14 15 8 15C11.86 15 15 11.86 15 8C15 4.14 11.86 1 8 1ZM8 14C4.691 14 2 11.309 2 8C2 4.691 4.691 2 8 2C11.309 2 14 4.691 14 8C14 11.309 11.309 14 8 14ZM10.854 5.854L8.708 8L10.854 10.146C11.049 10.341 11.049 10.658 10.854 10.853C10.756 10.951 10.628 10.999 10.5 10.999C10.372 10.999 10.244 10.95 10.146 10.853L8 8.707L5.854 10.853C5.756 10.951 5.628 10.999 5.5 10.999C5.372 10.999 5.244 10.95 5.146 10.853C4.951 10.658 4.951 10.341 5.146 10.146L7.292 8L5.146 5.854C4.951 5.659 4.951 5.342 5.146 5.147C5.341 4.952 5.658 4.952 5.853 5.147L7.999 7.293L10.145 5.147C10.34 4.952 10.657 4.952 10.852 5.147C11.047 5.342 11.047 5.659 10.852 5.854H10.854Z'),
+	warning: filled('0 0 16 16', 'M14.831 11.965L9.206 1.714C8.965 1.274 8.503 1 8 1C7.497 1 7.035 1.274 6.794 1.714L1.169 11.965C1.059 12.167 1 12.395 1 12.625C1 13.383 1.617 14 2.375 14H13.625C14.383 14 15 13.383 15 12.625C15 12.395 14.941 12.167 14.831 11.965ZM13.625 13H2.375C2.168 13 2 12.832 2 12.625C2 12.561 2.016 12.5 2.046 12.445L7.671 2.195C7.736 2.075 7.863 2 8 2C8.137 2 8.264 2.075 8.329 2.195L13.954 12.445C13.984 12.501 14 12.561 14 12.625C14 12.832 13.832 13 13.625 13ZM8.75 11.25C8.75 11.664 8.414 12 8 12C7.586 12 7.25 11.664 7.25 11.25C7.25 10.836 7.586 10.5 8 10.5C8.414 10.5 8.75 10.836 8.75 11.25ZM7.5 9V5.5C7.5 5.224 7.724 5 8 5C8.276 5 8.5 5.224 8.5 5.5V9C8.5 9.276 8.276 9.5 8 9.5C7.724 9.5 7.5 9.276 7.5 9Z'),
+	bell: filled('0 0 16 16', 'M13.964 12.315L13 9.90201V6.00101C13 3.24401 10.757 1.00101 8 1.00101C5.243 1.00101 3 3.24301 3 6.00001V9.90101L2.036 12.314C1.974 12.468 1.993 12.642 2.086 12.78C2.179 12.917 2.334 13 2.5 13H5.99999C5.99999 14.108 6.892 15 8 15C9.108 15 10 14.108 10 13H13.5C13.666 13 13.821 12.918 13.914 12.78C14.007 12.643 14.026 12.469 13.964 12.315ZM8 14C7.444 14 7 13.556 7 13H9C9 13.556 8.55599 14 8 14ZM3.238 12L3.964 10.183C3.988 10.124 4 10.061 4 9.99701V5.99901C4 3.79301 5.794 1.99901 8 1.99901C10.206 1.99901 12 3.79301 12 5.99901V9.99701C12 10.061 12.012 10.124 12.036 10.183L12.762 12H3.238Z'),
+	/** The chat's watermark: the outline and its folds (agentChatBackground.css `.volt-agent-chat-volt`). */
+	watermark: '<svg viewBox="326 233 374 558" preserveAspectRatio="xMidYMin meet" fill="none" aria-hidden="true"><path class="outline" d="M561.9 243.1 336.4 525.2A13 13 0 0 0 345 546.2L476 561.9A8 8 0 0 1 482.9 571.6L439.2 770A13 13 0 0 0 462.1 780.9L687.6 498.8A13 13 0 0 0 679 477.8L548 462.1A8 8 0 0 1 541.1 452.4L584.8 254A13 13 0 0 0 561.9 243.1Z" stroke="currentColor" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><path class="folds" d="M338.5 536.9 539.2 461 500.6 563 484.8 563M539.2 461 462.9 662.4 686.5 492.5" stroke="currentColor" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>',
+} as const;
+
+function wbIcon(name: keyof typeof WB_ICONS, className = ''): HTMLElement {
+	const span = h('span', { class: className ? `wi ${className}` : 'wi' });
+	span.innerHTML = WB_ICONS[name];
+	return span;
+}
+
 const ICONS = {
 	bolt: '<svg viewBox="332 236 360 552" aria-hidden="true"><path fill="currentColor" d="M561.9,243.1 L336.4,525.2 A13,13 0 0 0 345.0,546.2 L476.0,561.9 A8,8 0 0 1 482.9,571.6 L439.2,770.0 A13,13 0 0 0 462.1,780.9 L687.6,498.8 A13,13 0 0 0 679.0,477.8 L548.0,462.1 A8,8 0 0 1 541.1,452.4 L584.8,254.0 A13,13 0 0 0 561.9,243.1 Z"/></svg>',
-	chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>',
-	branch: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M6 8.5v7a2.5 2.5 0 0 0 2.5 2.5h7M18 15.5V6"/></svg>',
-	clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
-	chart: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 16v-4M12 16V8M16 16v-6"/></svg>',
-	gear: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
-	search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
 	laptop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
 	qr: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4" rx=".5"/><rect x="13" y="13" width="4" height="4" rx=".5"/><path d="M13 7h4v4M7 13v4h4"/></svg>',
 	check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
 	circle: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>',
 	loading: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a7.5 7.5 0 1 1-7.5 7.5"/></svg>',
 	error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m9 9 6 6M15 9l-6 6"/></svg>',
-	inbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M5.5 5h13L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5z"/></svg>',
-	library: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9.5 4v16M14 4.5l5 15"/></svg>',
-	extensions: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="6" height="6" rx="1"/><rect x="10" y="16" width="6" height="4" rx="1"/><rect x="4" y="16" width="6" height="4" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/></svg>',
-	refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4"/></svg>',
 	arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
 	download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
 	google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3a7.2 7.2 0 0 1-10.8-3.8h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1A7.2 7.2 0 0 1 12 4.8z"/></svg>',
@@ -153,47 +191,60 @@ interface IFrame {
 }
 
 /**
- * Volt's agent window, drawn in CSS: rail, sidebar with a draft, the empty chat with its composer,
- * the status bar. It stands where the computer's workbench will be, in its colors, until it loads.
+ * Volt's agent window, drawn in CSS: the header with the sidebar toggle, the rail, the sidebar with a
+ * draft, the empty chat with its watermark and composer, the status bar. It copies the workbench's own
+ * icons and sizes and stands where the computer's workbench will be until it loads.
  */
 function frame(): IFrame {
 	const card = h('section', { class: 'connect-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'connect-title' });
 	const sidebarStatus = h('div', { class: 'sb-empty' });
 	const avatar = h('button', { class: 'rail-avatar', type: 'button', 'aria-label': 'Account', 'aria-haspopup': 'menu' });
+	const head = h('div', { class: 'sb-head', 'aria-hidden': 'true' },
+		wbIcon('toggle', 'sb-toggle'), icon('bolt', 'sb-bolt'), h('span', { class: 'sb-name' }, 'VOLT'),
+		h('span', { class: 'sb-nav' }, wbIcon('back'), wbIcon('forward')));
 	const rail = h('nav', { class: 'rail', 'aria-hidden': 'true' },
 		h('div', { class: 'rail-top' }, railIcon('fleet'), railIcon('tasks', true), railIcon('pullRequests'), railIcon('automations'), railIcon('library'), railIcon('usage'), railIcon('extensions')),
 		h('div', { class: 'rail-bottom' }, railIcon('settings')));
 	const sidebar = h('aside', { class: 'sb', 'aria-hidden': 'true' },
-		h('div', { class: 'sb-head' }, icon('bolt', 'sb-bolt'), h('span', null, 'VOLT'), h('span', { class: 'sb-nav' }, '←  →')),
-		h('div', { class: 'sb-search' }, icon('search', 'ico'), h('span', null, 'Search'), h('span', { class: 'sb-tools' }, h('i'), h('i'), h('i'), h('i'))),
-		h('div', { class: 'sb-section' }, h('span', { class: 'sb-chev' }, '⌄'), 'Draft'),
-		h('div', { class: 'sb-row' }, icon('chat', 'ico'), h('span', null, 'New Agent'), h('span', { class: 'sb-chip' }, 'Draft')),
+		h('div', { class: 'sb-search' }, wbIcon('search'), h('span', { class: 'sb-search-label' }, 'Search'),
+			h('span', { class: 'sb-tools' }, wbIcon('filter'), wbIcon('collapse'), wbIcon('openWorkspace'), wbIcon('newChat'))),
+		h('div', { class: 'sb-section' }, wbIcon('chevronDown', 'sb-chev'), wbIcon('draft', 'sb-draft'), h('span', null, 'Draft')),
+		h('div', { class: 'sb-row' }, h('span', { class: 'sb-guide' }), wbIcon('chat', 'sb-row-ico'), h('span', { class: 'sb-row-name' }, 'New Agent'),
+			h('span', { class: 'sb-chip' }, wbIcon('edit'), 'Draft')),
 		sidebarStatus);
-	const chips = ['Select project', 'No branch', 'This machine', 'Full access'].map(text => h('span', { class: 'sk-chip' }, text, h('span', { class: 'sk-caret' }, '⌄')));
+	const chip = (text: string, before?: keyof typeof WB_ICONS, after?: keyof typeof WB_ICONS) =>
+		h('span', { class: 'sk-chip' }, before ? wbIcon(before, 'sk-chip-ico') : null, text, after ? wbIcon(after, 'sk-chip-ico') : null, wbIcon('chevronDown', 'sk-caret'));
 	const composer = h('div', { class: 'sk-composer' },
 		h('div', { class: 'sk-placeholder' }, 'Plan, Build, / for skills, @ for context'),
 		h('div', { class: 'sk-composer-row' },
-			h('span', { class: 'sk-round' }, '+'),
+			h('span', { class: 'sk-round' }, wbIcon('plus')),
+			h('span', { class: 'sk-model-ico sk' }),
 			h('span', { class: 'sk-model sk' }),
 			h('span', { class: 'sk-grow' }),
-			h('span', { class: 'sk-dot' }), h('span', { class: 'sk-dot' }),
-			h('span', { class: 'sk-send' })));
+			wbIcon('notes', 'sk-tool'), wbIcon('mic', 'sk-tool sk-mic'),
+			h('span', { class: 'sk-send' }, wbIcon('wave'))));
 	const main = h('main', { class: 'wb-main', 'aria-hidden': 'true' },
-		h('div', { class: 'wb-title' }, h('span', null, 'New Agent'), h('span', { class: 'wb-title-tools' }, h('i'), h('i'), h('i'), h('i'))),
-		h('div', { class: 'wb-watermark' }, icon('bolt', 'wb-bolt')),
+		h('div', { class: 'wb-watermark' }, wbIcon('watermark', 'wb-bolt')),
+		h('div', { class: 'wb-title' },
+			h('span', { class: 'wb-title-name' }, 'New Agent'), wbIcon('laptopTitle', 'wb-title-ico'),
+			h('span', { class: 'wb-title-tools' },
+				h('span', { class: 'wb-ide' }, 'IDE', wbIcon('ide')), wbIcon('sideToolbar'), wbIcon('panelBottom'), wbIcon('explorer'), wbIcon('panelRight'))),
 		h('div', { class: 'sk-center' },
-			h('div', { class: 'sk-chips' }, ...chips),
+			h('div', { class: 'sk-chips' }, chip('Select project'), chip('No branch'), chip('This machine', 'machine'), chip('Full access', 'lock', 'folderKey')),
 			composer,
-			h('div', { class: 'sk-pills' }, h('span', { class: 'sk-pill' }, 'Plan New Idea'), h('span', { class: 'sk-pill' }, 'Multitask')),
-			h('div', { class: 'sk-recent' }, h('span', { class: 'sk-label' }, 'Recent projects'), h('span', { class: 'sk-line sk' }), h('span', { class: 'sk-line short sk' }))),
-		h('div', { class: 'wb-status' }, h('span', { class: 'sk-line tiny sk' }), h('span', { class: 'sk-grow' }), h('span', { class: 'sk-line tiny sk' })));
+			h('div', { class: 'sk-pills' }, h('span', { class: 'sk-pill' }, 'Plan New Idea', h('span', { class: 'sk-kb' }, '⇧Tab')), h('span', { class: 'sk-pill' }, 'Multitask'))));
+	const status = h('footer', { class: 'wb-status', 'aria-hidden': 'true' },
+		h('span', { class: 'st-item st-icon' }, wbIcon('remote')),
+		h('span', { class: 'st-item' }, wbIcon('problems'), '0', wbIcon('warning', 'st-gap'), '0'),
+		h('span', { class: 'st-item st-end' }, 'Ln 1, Col 1'), h('span', { class: 'st-item' }, 'Spaces: 4'), h('span', { class: 'st-item' }, 'LF'),
+		h('span', { class: 'st-item st-icon' }, wbIcon('bell')));
 	// A phone's Volt has its places along the bottom (the workbench's own bar stands here once it is up).
 	const tabs = h('nav', { class: 'wb-tabs', 'aria-hidden': 'true' }, railIcon('fleet'), railIcon('tasks', true), railIcon('pullRequests'), railIcon('automations'), railIcon('settings'));
 	const boot = h('div', { class: 'boot', role: 'status', hidden: true });
 	const toast = h('div', { class: 'toast', role: 'status', hidden: true });
 	const stage = h('div', { class: 'stage' });
 	const root = h('div', { class: 'site' },
-		h('div', { class: 'wb' }, h('div', { class: 'rail-col' }, rail, avatar), sidebar, main, tabs),
+		h('div', { class: 'wb' }, head, h('div', { class: 'rail-col' }, rail, avatar), sidebar, main, status, tabs),
 		h('div', { class: 'boot-bar', 'aria-hidden': 'true' }),
 		boot,
 		h('div', { class: 'scrim' }, card),
