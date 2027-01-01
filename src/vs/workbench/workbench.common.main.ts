@@ -227,6 +227,9 @@ import './contrib/voltAgent/browser/chrome/voltScrollbars.contribution.js';
 // Volt's tooltip in place of every native `title` tooltip (desktop and web)
 import './contrib/voltAgent/browser/chrome/agentTooltip.contribution.js';
 
+// The text editor's status entries (Ln/Col, spaces, encoding, language) only while a file is the active editor
+import './contrib/voltAgent/browser/chrome/voltEditorStatus.contribution.js';
+
 // New Agent editor
 import './contrib/voltAgent/browser/editor/agentEditor.contribution.js';
 import './contrib/voltAgent/browser/history/agentHistory.contribution.js';

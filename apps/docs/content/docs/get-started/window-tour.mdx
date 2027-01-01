@@ -288,6 +288,11 @@ to use it, and right-click the bar to choose which items show.
 For example, an agent finished a change and you want to know if it left errors. The bar shows `⊗ 2 ⚠ 0`. Click it and
 **Problems** opens under the chat with the two errors and their files.
 
+The text editor's items show only while a file is the active editor: the cursor position (`Ln 42, Col 18`), indentation
+(`Spaces: 2`), encoding, end of line, language and keyboard layout. They hide while the chat has focus, and on pages with
+no text editor, such as Home or the browser. Click into a file and they come back. Items you hid yourself from the bar's
+right-click menu stay hidden.
+
 To hide the bar, open the chat side toolbar's tune menu and clear **Show bottom status bar**, or set
 `volt.agent.statusBar.visible` to `false`. `workbench.statusBar.visible` set to `false` hides it in both layouts.
 

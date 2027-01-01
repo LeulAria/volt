@@ -1,0 +1,22 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The text editor's status entries show only while a file is the active editor
+ * (voltEditorStatus.contribution.ts sets `volt-no-file-editor` on the workbench otherwise): no
+ * "Ln 1, Col 1 · Spaces: 4 · UTF-8 · LF · Layout: U.S." while the chat's composer has focus.
+ * Each entry's element carries its id (statusbarPart.ts `doCreateStatusItem`). VS Code still owns
+ * the entries, and the user's own hidden list (the status bar's context menu) is left alone.
+ */
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.editor.selection'],
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.editor.indentation'],
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.editor.encoding'],
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.editor.eol'],
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.editor.mode'],
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.editor.inputMode'],
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.editor.columnSelectionMode'],
+.monaco-workbench.volt-no-file-editor .part.statusbar .statusbar-item[id='status.workbench.keyboardLayout'] {
+	display: none;
+}

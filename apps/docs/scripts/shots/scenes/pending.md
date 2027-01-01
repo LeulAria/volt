@@ -616,3 +616,31 @@ No scene. Both need a Volt signed in to a getvolt.dev demo account with its brid
 | `<Screenshot src="/docs/shots/remote/remote-devices-2.webp" alt="Add a device with Volt Connect picked first under Connect over, marked Recommended and Ready: the getvolt.dev QR code with New code in and Copy link on the left, and the steps Signed in to Volt, This computer is on getvolt.dev and Scan the code with your phone on the right" caption="Volt Connect in Add Device." />` | `remote/remote-devices.mdx`, Volt Connect |
 | `<Screenshot src="/docs/shots/remote/remote-devices-3.webp" alt="The Steer from your phone card above a chat's text area showing the Volt Connect QR code, its hint and countdown, with Copy Link and More Ways" caption="Get Started shows the code in the card." />` | `remote/remote-devices.mdx`, Steer a chat from your phone |
 | `<Screenshot src="/docs/shots/remote/volt-account-2.webp" alt="The account menu: Demo User with a flat initial on a solid circle, Connect a device, the Devices list with Chrome on Mac connected directly, Open getvolt.dev and Sign out" caption="A browser connected directly to this computer." />` | `remote/volt-account.mdx`, The account menu (replaces the current capture: the initial is now regular weight on a flat circle) |
+
+## workspace/terminals-and-run: the waiting chip
+
+No scene. It needs a chat whose agent ended its turn with a live `watch_job` (a check that prints a count, such as `3/16 jobs`) and a timer, so the chip shows a title, its progress and `+1`.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/workspace/terminals-and-run-2.webp" alt="The chip row above the composer: a waiting chip with a dot loader, Wait for CI on main, 3/16 jobs and +1" caption="What an idle chat still waits on." />` | `workspace/terminals-and-run.mdx`, The waiting chip |
+
+## workspace/terminals-and-run: how a job row ends
+
+No scene. It needs three ended job waits in one chat: one finished, one failed with a reason, and one whose check did not work.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/workspace/terminals-and-run-3.webp" alt="Three job rows under the agent's reply: a check mark and finished, an error mark and failed with its reason, and a muted row that stopped watching because its check did not work" caption="A job row says how it ended." />` | `workspace/terminals-and-run.mdx`, How a job row ends |
+
+## reference/host-tools: a batch's calls
+
+No scene. It needs a chat with a `tool_batch` row where one call failed, and the row's dialog open.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/reference/host-tools.webp" alt="The dialog of a Ran 3 tools together row: 2 of 3 worked, then Workspace status and Instant grep with check marks and Find files with an error mark and its reason" caption="Each call of a batch, with how it ended." />` | `reference/host-tools.mdx`, Tools about tools |
+
+## get-started/window-tour-2: editor items only with a file
+
+The `get-started/window-tour-2` shot above must be taken with the chat in focus: the bar shows the branch and the errors and warnings, and no `Ln, Col`, `Spaces`, encoding, language or keyboard layout item.
