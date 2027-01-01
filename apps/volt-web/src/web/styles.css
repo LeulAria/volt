@@ -159,7 +159,7 @@ html.site-doc { color-scheme: dark; }
 html.site-doc, html.site-doc body { overscroll-behavior: none; overflow: hidden; }
 html.site-doc body { background: #141414; }
 .site {
-	--s-bg: #141414; --s-rail: #111111; --s-side: #111111; --s-line: #222222; --s-text: #cccccc; --s-strong: #e7e7e7; --s-muted: #8f8f8f; --s-faint: #5f5f5f;
+	--s-bg: #141414; --s-rail: #101010; --s-side: #101010; --s-line: #222222; --s-text: #cccccc; --s-strong: #e7e7e7; --s-muted: #8f8f8f; --s-faint: #5f5f5f;
 	--s-widget: #1c1c1c; --s-widget-line: #2e2e2e; --s-hover: #232323; --s-input: #181818; --s-ok: #89d185; --s-bad: #f48771; --s-focus: #d4d4d4;
 	position: fixed; inset: 0; color: var(--s-text); background: var(--s-bg);
 	font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
@@ -172,34 +172,55 @@ html.site-doc body { background: #141414; }
 /* Installed on a phone the page runs under the status bar and the home indicator
    (viewport-fit=cover): Volt's frame and the workbench stay inside the safe area. The insets are
    zero in a browser tab. */
-.site .wb { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); display: grid; grid-template-columns: 48px 280px 1fr; transition: opacity .3s ease; }
-.site .rail-col { display: flex; flex-direction: column; align-items: center; background: var(--s-rail); padding: 39px 0 8px; }
-.site .rail { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 100%; }
+/* The agent window's geometry: a 35px header over a 48px rail and a 300px sidebar, the chat beside them,
+   the status bar along the bottom. Sizes and lines are the workbench's own. */
+.site .wb {
+	position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+	display: grid; grid-template-columns: 48px 300px 1fr; grid-template-rows: 35px 1fr 22px;
+	grid-template-areas: "head head main" "rail side main" "status status status"; transition: opacity .3s ease;
+}
+.site .rail-col { grid-area: rail; display: flex; flex-direction: column; align-items: center; background: var(--s-rail); padding: 0 0 8px; border-right: 1px solid #1f1f1f; min-height: 0; }
+/* The first tile sits 4px under the header; Settings 15px above the status bar. */
+.site .rail { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 100%; margin-top: 4px; }
 .site .rail-top, .site .rail-bottom { display: flex; flex-direction: column; gap: 2px; align-items: center; }
-.site .rail-bottom { margin-bottom: 6px; }
-.site .rail-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--s-text); }
+.site .rail-bottom { margin-bottom: 7px; }
+.site .rail-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: #f0f0f0; }
 .site .rail-ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
 .site .rail-ico svg path { stroke-width: 1px; vector-effect: non-scaling-stroke; }
-.site .rail-ico.active { color: var(--s-strong); background: rgba(204, 204, 204, .07); }
+.site .rail-ico.active { color: #f0f0f0; background: rgba(240, 240, 240, .12); }
 .site .rail-avatar { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 0; background: #2a2a2a; color: var(--s-strong); font-size: 11px; font-weight: 600; overflow: hidden; display: grid; place-items: center; }
 .site .rail-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .site .rail-avatar:focus-visible { outline: 1px solid var(--s-focus); outline-offset: 2px; }
-.site .sb { background: var(--s-side); border-right: 1px solid var(--s-line); padding: 0 8px; display: flex; flex-direction: column; min-width: 0; }
-.site .sb-head { height: 35px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; color: var(--s-strong); }
-.site .sb-bolt { display: inline-block; width: 8px; height: 13px; }
+/* The workbench's icons keep their own view box and stroke; the frame only sizes and colors them. */
+.site .wi { display: inline-grid; place-items: center; width: 15px; height: 15px; flex: none; }
+.site .wi svg { display: block; width: 100%; height: 100%; }
+.site .sb { grid-area: side; background: var(--s-side); border-right: 1px solid #1f1f1f; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.site .sb-head { grid-area: head; height: 35px; display: flex; align-items: center; padding: 0 10px 0 16px; background: var(--s-rail); border-right: 1px solid #1f1f1f; color: rgba(255, 255, 255, .88); min-width: 0; }
+.site .sb-bolt { display: inline-block; width: 9px; height: 14px; margin-left: 7px; color: #ffffff; flex: none; }
 .site .sb-bolt svg { width: 100%; height: 100%; }
-.site .sb-search { display: flex; align-items: center; gap: 8px; height: 26px; margin: 6px 0 8px; padding: 0 8px; border-radius: 4px; color: var(--s-faint); }
-.site .sb-section { height: 22px; display: flex; align-items: center; padding: 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--s-muted); }
-.site .sb-empty { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 8px 0 14px; color: var(--s-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site .sb-name { margin-left: 4px; font-size: 10px; font-weight: 600; letter-spacing: .2px; color: #ffffff; }
+/* Back and Forward, with nowhere to go yet: dimmed. */
+.site .sb-nav { margin-left: auto; display: flex; gap: 7px; opacity: .35; }
+.site .sb-search { display: flex; align-items: center; gap: 8px; height: 28px; margin-top: 2px; padding: 0 12px 0 16px; color: rgba(255, 255, 255, .88); }
+.site .sb-search-label { color: rgba(240, 240, 240, .74); }
+/* Its lines are shadows, as in the workbench: the 22px row keeps its full height. */
+.site .sb-section { display: flex; align-items: center; height: 22px; margin-top: 4px; padding-left: 4px; background: #171717; box-shadow: 0 -1px 0 #1f1f1f, inset 0 -1px 0 #262626; font-size: 11px; font-weight: 700; text-transform: uppercase; color: rgba(240, 240, 240, .78); }
+.site .sb-section .wi { color: #c5c5c5; }
+.site .sb-chev { width: 16px; height: 16px; }
+.site .sb-draft { width: 14px; height: 14px; margin: 0 8px; }
+.site .sb-empty { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 11px 0 32px; color: var(--s-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .site .sb-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--s-faint); flex: none; }
-.site .wb-main { position: relative; min-width: 0; }
-.site .wb-title { height: 35px; display: flex; align-items: center; padding: 0 14px; color: var(--s-muted); }
-.site .wb-watermark { position: absolute; inset: 35px 0 0; display: grid; place-items: center; pointer-events: none; }
-.site .wb-bolt { display: block; width: 150px; height: 230px; color: #191919; }
-.site .wb-bolt svg { width: 100%; height: 100%; }
+.site .wb-main { grid-area: main; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.site .wb-title { position: relative; height: 35px; flex: none; display: flex; align-items: center; padding: 0 11px 0 13px; color: rgba(240, 240, 240, .52); }
+.site .wb-title-ico { width: 14px; height: 14px; margin-left: 9px; color: rgba(255, 255, 255, .94); }
+.site .wb-watermark { position: absolute; inset: 0; pointer-events: none; }
+/* agentChatBackground.css .volt-agent-chat-volt: the outline, fading out toward the bottom. */
+.site .wb-bolt { position: absolute; top: 7%; left: 50%; width: auto; height: 86%; max-width: 92%; aspect-ratio: 374 / 558; transform: translateX(-50%); color: rgb(255 255 255 / .18); -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 96%); mask-image: linear-gradient(to bottom, #000 30%, transparent 96%); }
+.site .wb-bolt svg { overflow: visible; }
+.site .wb-bolt .folds { opacity: .55; }
 
 /* The dialog */
-.site .scrim { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .04); transition: opacity .3s ease; overflow-y: auto; }
+.site .scrim { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .1); -webkit-backdrop-filter: blur(1px); backdrop-filter: blur(1px); transition: opacity .3s ease; overflow-y: auto; }
 .site .connect-card {
 	position: relative; width: 100%; max-width: 460px; padding: 16px 18px 18px; border-radius: 8px; background: var(--s-widget);
 	border: 1px solid var(--s-widget-line); box-shadow: 0 8px 28px rgba(0, 0, 0, .55); overflow: hidden;
@@ -304,8 +325,9 @@ html.site-doc body { background: #141414; }
 .site .stage .workbench { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 
 @media (max-width: 760px) {
-	.site .wb { grid-template-columns: 48px 1fr; }
-	.site .sb { display: none; }
+	/* No room for the sidebar: the rail and the chat, the header keeping only its toggle. */
+	.site .wb { grid-template-columns: 48px 1fr; grid-template-areas: "head main" "rail main" "status status"; }
+	.site .sb, .site .sb-bolt, .site .sb-name, .site .sb-nav { display: none; }
 }
 @media (max-width: 480px) {
 	.site .wb { grid-template-columns: 1fr; }
@@ -328,41 +350,45 @@ html.site-doc body { background: #141414; }
 .site .rail-avatar[hidden] { display: none; }
 
 /* ---- Volt's agent window in CSS, until the computer's loads (siteApp.ts frame()) ---- */
-.site .sb-head { justify-content: flex-start; }
-.site .sb-nav { margin-left: auto; color: var(--s-faint); font-weight: 400; letter-spacing: 0; }
-.site .sb-search { justify-content: flex-start; }
-.site .sb-tools { margin-left: auto; display: flex; gap: 10px; }
-.site .sb-tools i, .site .wb-title-tools i { display: block; width: 14px; height: 14px; border-radius: 3px; border: 1.5px solid #3a3a3a; }
-.site .sb-section { gap: 6px; }
-.site .sb-chev { color: var(--s-faint); font-size: 10px; }
-.site .sb-row { display: flex; align-items: center; gap: 8px; height: 30px; margin: 2px 0; padding: 0 8px 0 22px; border-radius: 5px; background: #1a1a1a; color: var(--s-strong); }
-.site .sb-row .ico { width: 14px; height: 14px; color: var(--s-muted); }
-.site .sb-chip { margin-left: auto; color: var(--s-faint); font-size: 12px; }
-.site .wb-main { display: flex; flex-direction: column; }
-.site .wb-title { justify-content: space-between; color: var(--s-muted); }
-.site .wb-title-tools { display: flex; gap: 14px; }
-.site .wb-bolt { width: 240px; height: 368px; color: transparent; }
-.site .wb-bolt svg path { fill: none; stroke: #202020; stroke-width: 2; vector-effect: non-scaling-stroke; }
-.site .sk-center { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; width: min(620px, calc(100% - 48px)); margin: 0 auto; gap: 12px; padding-bottom: 6vh; }
-.site .sk-chips { display: flex; gap: 6px; flex-wrap: wrap; padding-left: 4px; }
-.site .sk-chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; color: var(--s-text); font-size: 13px; }
-.site .sk-caret { color: var(--s-faint); font-size: 10px; }
-.site .sk-composer { border: 1px solid #2a2a2a; border-radius: 14px; background: #181818; padding: 12px 12px 10px; }
-.site .sk-placeholder { color: var(--s-faint); padding: 0 2px 22px; }
-.site .sk-composer-row { display: flex; align-items: center; gap: 8px; }
-.site .sk-round { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #242424; color: var(--s-muted); }
-.site .sk-model { width: 140px; height: 12px; }
+.site .sb-tools { margin-left: auto; display: flex; gap: 11px; }
+/* The open draft: a selected row, its indent guide, and Draft at the end. */
+.site .sb-row { position: relative; display: flex; align-items: center; height: 28px; margin-top: 4px; padding: 0 11px 0 28px; background: #202020; color: #f0f0f0; }
+.site .sb-guide { position: absolute; left: 12px; top: 0; bottom: 0; width: 1px; background: #464646; }
+.site .sb-row-ico { width: 14px; height: 14px; color: #c5c5c5; }
+.site .sb-row-name { margin-left: 6px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site .sb-chip { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; color: rgba(240, 240, 240, .55); font-size: 11px; }
+.site .sb-chip .wi { width: 14px; height: 14px; }
+.site .wb-title-tools { margin-left: auto; display: flex; align-items: center; gap: 11px; color: rgba(255, 255, 255, .94); }
+.site .wb-ide { display: inline-flex; align-items: center; gap: 2px; margin-right: 5px; font-size: 12px; }
+.site .wb-ide .wi { width: 12px; height: 12px; }
+/* The landing composer: chips, a 560px box and the suggestions, centered under the title. */
+.site .sk-center { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: center; width: min(560px, calc(100% - 40px)); margin: 0 auto; }
+.site .sk-chips { display: flex; gap: 2px; height: 22px; padding-left: 4px; overflow: hidden; }
+.site .sk-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: 6px; color: rgba(255, 255, 255, .92); font-size: 12px; white-space: nowrap; }
+.site .sk-chip-ico { width: 13px; height: 13px; }
+.site .sk-caret { width: 16px; height: 16px; margin-left: -2px; }
+.site .sk-composer { position: relative; height: 110px; margin-top: 10px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 20px; background: rgba(35, 35, 35, .45); }
+.site .sk-placeholder { padding: 13px 0 0 13px; line-height: 18px; color: rgba(240, 240, 240, .42); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.site .sk-composer-row { position: absolute; left: 9.5px; right: 10.5px; bottom: 8px; height: 26px; display: flex; align-items: center; }
+.site .sk-round { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .14); color: #d4d4d4; }
+.site .sk-round .wi { width: 14px; height: 14px; }
+.site .sk-model-ico { width: 13px; height: 13px; margin-left: 9.5px; border-radius: 50%; }
+.site .sk-model { width: 118px; height: 10px; margin-left: 4px; }
 .site .sk-grow { flex: 1; }
-.site .sk-dot { width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid #333; }
-.site .sk-send { width: 28px; height: 28px; border-radius: 50%; background: #e7e7e7; opacity: .85; }
-.site .sk-pills { display: flex; gap: 8px; }
-.site .sk-pill { height: 26px; padding: 0 12px; display: inline-flex; align-items: center; border: 1px solid #2c2c2c; border-radius: 999px; color: var(--s-text); font-size: 13px; }
-.site .sk-recent { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; padding-left: 14px; }
-.site .sk-label { color: var(--s-muted); font-size: 12.5px; }
-.site .sk-line { display: block; width: 260px; height: 10px; }
-.site .sk-line.short { width: 170px; }
-.site .sk-line.tiny { width: 90px; height: 8px; }
-.site .wb-status { height: 22px; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--s-line); }
+.site .sk-tool { width: 16px; height: 16px; margin-right: 8px; color: rgba(240, 240, 240, .38); }
+.site .sk-mic { width: 17px; height: 17px; margin-right: 9.5px; }
+.site .sk-send { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #f4f4f5; color: #111111; }
+.site .sk-send .wi { width: 15px; height: 15px; }
+.site .sk-pills { display: flex; gap: 8px; margin-top: 12px; padding: 0 2px; }
+.site .sk-pill { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 12px; border: 1px solid rgb(255 255 255 / .14); border-radius: 999px; background: rgb(0 0 0 / .3); color: #c4c4c4; font-size: 13px; line-height: 1; white-space: nowrap; }
+.site .sk-kb { padding: 0 4px; font-size: 11px; line-height: 16px; color: #8a8a8a; }
+/* The status bar: the window's width, under the rail too. */
+.site .wb-status { grid-area: status; height: 22px; display: flex; align-items: center; background: var(--s-rail); box-shadow: inset 0 1px 0 #303030; color: rgba(240, 240, 240, .7); font-size: 12px; overflow: hidden; white-space: nowrap; }
+.site .st-item { display: inline-flex; align-items: center; gap: 2px; height: 100%; padding: 0 8px; }
+.site .st-item.st-icon { padding: 0 9px; }
+.site .st-item .wi { width: 16px; height: 16px; }
+.site .st-item .st-gap { margin-left: 3px; }
+.site .st-end { margin-left: auto; }
 /* The shimmer: an HTML background moving, never an SVG */
 .site .sk { border-radius: 4px; background: linear-gradient(90deg, #1d1d1d 0%, #262626 40%, #1d1d1d 80%); background-size: 300% 100%; animation: sk-shimmer 1.8s ease-in-out infinite; }
 @keyframes sk-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -392,7 +418,7 @@ html.site-doc body { background: #141414; }
 .site.live .toast { z-index: 8; }
 
 @media (max-width: 760px) {
-	.site .sk-recent, .site .wb-title-tools { display: none; }
+	.site .wb-title-tools { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.site .sk, .site .boot-bar::before, .site .boot-spin, .site .btn.loading::after { animation: none; }
@@ -438,19 +464,17 @@ html.site-doc body { background: #141414; }
 }
 
 @media (max-width: 600px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-	.site .wb { grid-template-columns: 1fr; grid-template-rows: 1fr auto; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
-	.site .sb, .site .rail { display: none; }
+	.site .wb { grid-template-columns: 1fr; grid-template-rows: 1fr auto; grid-template-areas: "main" "tabs"; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+	.site .sb, .site .rail, .site .sb-head { display: none; }
 	/* No rail: the picture sits at the end of the title bar. */
 	.site .rail-col { display: contents; }
 	.site .rail-avatar { position: absolute; top: 6px; right: var(--gutter); }
 	.site .wb-title { height: 44px; padding: 0 var(--gutter); font-size: 15px; color: var(--s-strong); }
 	.site .wb-title-tools, .site .wb-status { display: none; }
-	.site .sk-center { width: calc(100% - 2 * var(--gutter)); justify-content: flex-end; padding-bottom: 12px; }
-	.site .sk-chips { flex-wrap: nowrap; overflow: hidden; padding-left: 0; }
-	.site .sk-chip { white-space: nowrap; }
-	.site .sk-pills { order: -1; }
-	.site .wb-bolt { width: min(44vw, 24vh); height: auto; aspect-ratio: 360 / 552; }
-	.site .wb-tabs { display: grid; grid-template-columns: repeat(5, 1fr); place-items: center; height: 48px; padding-bottom: var(--s-bottom); box-sizing: content-box; border-top: 1px solid var(--s-line); }
+	/* As on the phone workbench: the composer centered, its chips running off the edge. */
+	.site .sk-center { width: calc(100% - 2 * var(--gutter)); }
+	.site .sk-chips { padding-left: 0; }
+	.site .wb-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr); place-items: center; height: 48px; padding-bottom: var(--s-bottom); box-sizing: content-box; border-top: 1px solid var(--s-line); }
 	.site .wb-tabs .rail-ico { width: clamp(40px, 12vw, 52px); height: 36px; border-radius: 9px; color: #7a7a7a; }
 .site .wb-tabs .rail-ico svg { width: 22px; height: 22px; }
 .site .wb-tabs .rail-ico svg path { stroke-width: 1.5px; }
