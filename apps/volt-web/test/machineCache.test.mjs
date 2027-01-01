@@ -8,7 +8,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildIdOf, cacheableRequest, cacheName, rootTarget } from '../src/client/machine.mjs';
+import { buildIdOf, cacheableRequest, cacheMachine, cacheName, isWorkbenchPage, pageSignature, refusedByComputer, rootTarget, staticSegment } from '../src/client/machine.mjs';
 
 test('root paths of the workbench go to the computer: its own routes only', () => {
 	const workbench = '/machine/w1a2b3c/code/';
@@ -40,12 +40,57 @@ const page = settings => `<!doctype html><html><head><meta id="vscode-workbench-
 
 test('a release is known by its commit, and its files never change', () => {
 	const build = buildIdOf(page({ productConfiguration: { version: '0.0.8', commit: 'ccac2c9b28e1234567890', quality: 'stable' } }));
-	assert.deepEqual(build, { id: '0.0.8-ccac2c9b28e1', immutable: true });
+	assert.deepEqual(build, { id: '0.0.8-ccac2c9b28e1', immutable: true, segment: 'stable-ccac2c9b28e1234567890' });
 });
 
 test('a dev build has no commit: kept, but checked again', () => {
-	assert.deepEqual(buildIdOf(page({ productConfiguration: { version: '0.0.8' } })), { id: 'dev-0.0.8', immutable: false });
-	assert.deepEqual(buildIdOf('<html><body>no configuration</body></html>'), { id: 'dev-0', immutable: false });
+	assert.deepEqual(buildIdOf(page({ productConfiguration: { version: '0.0.8' } })), { id: 'dev-0.0.8', immutable: false, segment: 'oss-dev' });
+});
+
+test('a page that is not the workbench names no build', () => {
+	// The extension host's frame, a webview, a previewed app: pages under a computer's path that
+	// carry no configuration. Taking one for "the build" threw the whole cache away on every launch.
+	assert.equal(buildIdOf('<html><body>no configuration</body></html>'), undefined);
+	assert.equal(buildIdOf('<html><head><meta id="vscode-workbench-web-configuration" data-settings="not json"></head></html>'), undefined);
+	// Another page's JSON that happens to say "version" is not the product's.
+	assert.equal(buildIdOf('<html><body><script type="application/json">{"version":"9.9.9","commit":"abc"}</script></body></html>'), undefined);
+});
+
+test('the static folder is the one the page itself names', () => {
+	const html = page({ productConfiguration: { version: '0.0.8', commit: 'abc123', quality: 'insider' } }).replace('</head>', '<script src="/machine/w1a2b3c/code/custom-folder/static/out/vs/workbench.js"></script></head>');
+	assert.equal(buildIdOf(html).segment, 'custom-folder');
+	assert.equal(staticSegment('/code/custom-folder/static/out/vs/workbench.js?v=1'), 'custom-folder');
+	assert.equal(staticSegment('/code/api/workbench/session'), undefined);
+});
+
+test('the workbench\'s page is `/code/`, whatever is asked after it', () => {
+	assert.equal(isWorkbenchPage('/code/'), true);
+	assert.equal(isWorkbenchPage('/code'), true);
+	assert.equal(isWorkbenchPage('/code/?voltSettings=devices'), true);
+	assert.equal(isWorkbenchPage('/code/oss-dev/static/out/vs/workbench/services/extensions/worker/webWorkerExtensionHostIframe.html'), false);
+	assert.equal(isWorkbenchPage('/proxy/5173/'), false);
+	assert.equal(isWorkbenchPage('/'), false);
+});
+
+test('two loads of one page are the same page, though each has its own nonce', async () => {
+	const load = nonce => `<html><head><script nonce="${nonce}">a()</script><meta id="vscode-workbench-web-configuration" data-settings="{}"><script nonce="${nonce}" src="x.js"></script></head></html>`;
+	assert.equal(await pageSignature(load('Pf1')), await pageSignature(load('Qz9')));
+	assert.notEqual(await pageSignature(load('Pf1')), await pageSignature(load('Pf1').replace('x.js', 'y.js')));
+});
+
+test('a generation cache names its computer; other caches name none', () => {
+	assert.equal(cacheMachine('volt-wb-w1a2b3c-dev-0.0.8'), 'w1a2b3c');
+	assert.equal(cacheMachine('volt-wb-meta'), undefined);
+	assert.equal(cacheMachine('volt-connect-abcdef012345'), undefined);
+});
+
+test('the computer\'s own "no" to a page is told from the connection not answering', () => {
+	for (const status of [302, 401, 403, 404]) {
+		assert.equal(refusedByComputer(status), true);
+	}
+	for (const status of [200, 500, 502, 503]) {
+		assert.equal(refusedByComputer(status), false);
+	}
 });
 
 test('a build id is safe as a cache name', () => {

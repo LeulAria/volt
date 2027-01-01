@@ -19,12 +19,70 @@ import { ago, h, replace } from './dom';
 import { API_BASE, APP_PATH } from './env';
 import { RemoteSession, signaling, stopSignaling } from './session';
 import { clearSessionData, deviceIdentity, forgetComputer, type IDeviceIdentity, type IKnownComputer, knownComputers, resetIdentity, saveComputer, setStorageScope } from './storage';
-import { mountWorkbench, type IWorkbenchView } from './workbench';
+import { forgetKept, mark, mountWorkbench, type IWorkbenchView } from './workbench';
 
 const TICKET_KEY = 'volt-web.ticket';
 const RETURN_KEY = 'volt-web.return';
 const LAST_KEY = 'volt-web.last-computer';
+/** Who was signed in here last (name, picture, id): a launch starts as them, and the site confirms it behind the launch. */
+const ACCOUNT_KEY = 'volt-web.account';
+/** The device key the site already has on the account: it is not registered again before every launch. */
+const REGISTERED_KEY = 'volt-web.registered';
 const PAIR_HASH = '#pair';
+
+//#region What this browser remembers and may use
+
+function rememberedAccount(): IUser | undefined {
+	try {
+		const saved = JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as IUser | null;
+		return saved && typeof saved.id === 'string' && saved.id ? saved : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function rememberAccount(user: IUser | undefined): void {
+	try {
+		if (user) {
+			localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ id: user.id, email: user.email, name: user.name, image: user.image ?? null }));
+		} else {
+			localStorage.removeItem(ACCOUNT_KEY);
+			localStorage.removeItem(REGISTERED_KEY);
+		}
+	} catch {
+		// no storage here (a private window may refuse it): every launch asks the site first
+	}
+}
+
+/** This page shown as an installed app (its own window, no browser bars). */
+const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+
+/**
+ * Asks the browser not to clear Volt's files on its own, without ever showing a prompt: only when
+ * it already says yes (Chrome and Safari decide by themselves from how the site is used), or the
+ * page is an installed app. Firefox asks the person, so there it is theirs to start (the account menu).
+ * A browser without the Storage API keeps files as long as it sees fit.
+ */
+async function keepStorageQuietly(): Promise<void> {
+	try {
+		const storage = navigator.storage;
+		if (typeof storage?.persist !== 'function' || typeof storage.persisted !== 'function' || await storage.persisted()) {
+			return;
+		}
+		const state = await navigator.permissions?.query({ name: 'persistent-storage' as PermissionName }).then(status => status.state, () => undefined);
+		if (state === 'granted' || (standalone() && state !== 'prompt')) {
+			await storage.persist();
+		}
+	} catch {
+		// the browser's to decide
+	}
+}
+
+function megabytes(bytes: number): string {
+	return bytes >= 1024 * 1024 * 1024 ? `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
+}
+
+//#endregion
 
 //#region Icons
 
@@ -123,6 +181,7 @@ function frame(): IFrame {
 //#endregion
 
 export async function startSite(root: HTMLElement): Promise<void> {
+	mark('start');
 	document.documentElement.classList.add('site-doc');
 	const ui = frame();
 	replace(root, ui.root);
@@ -133,6 +192,30 @@ export async function startSite(root: HTMLElement): Promise<void> {
 	let view: IWorkbenchView | undefined;
 	let offPresence: (() => void) | undefined;
 	let turn = 0;
+	/** The computer this browser opened last is opened at once, when the page starts and no other is asked for. */
+	let openedLast = false;
+
+	// Other tabs of this page: signing out in one signs all of them out, and an update one of them
+	// applied is every tab's (a tab left on the old page would talk to the new worker).
+	const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('volt-web') : undefined;
+	tabs?.addEventListener('message', event => {
+		if (event.data?.type === 'signed-out') {
+			user = undefined;
+			leave();
+			stopSignaling();
+			void render();
+		} else if (event.data?.type === 'reload') {
+			location.reload();
+		}
+	});
+
+	// Where the browser offers to install a site as an app, it says so once: kept for the account menu.
+	let installPrompt: { prompt(): Promise<unknown> } | undefined;
+	addEventListener('beforeinstallprompt', event => {
+		event.preventDefault();
+		installPrompt = event as unknown as { prompt(): Promise<unknown> };
+	});
+	addEventListener('appinstalled', () => { installPrompt = undefined; });
 
 	//#region Card
 
@@ -170,16 +253,47 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			return;
 		}
 		const item = (label: string, run: () => void) => h('button', { class: 'acct-item', type: 'button', role: 'menuitem', onclick: () => { closeMenu(); run(); } }, label);
+		// What this browser keeps of Volt, where it can say.
+		const kept = h('div', { class: 'acct-kept', hidden: true });
+		const storage = navigator.storage;
+		if (typeof storage?.estimate === 'function') {
+			void Promise.all([storage.estimate(), typeof storage.persisted === 'function' ? storage.persisted().catch(() => false) : false]).then(([estimate, persisted]) => {
+				if (!estimate.usage) {
+					return;
+				}
+				replace(kept,
+					h('span', null, `Kept in this browser: ${megabytes(estimate.usage)}`),
+					h('span', { class: 'acct-kept-note' }, persisted ? 'The browser clears it only when you do.' : 'The browser may clear it when it needs room.'));
+				kept.hidden = false;
+			}, () => undefined);
+		}
 		menu = h('div', { class: 'acct-menu', role: 'menu' },
 			h('div', { class: 'acct-who' }, h('strong', null, user?.name ?? ''), h('span', null, user?.email ?? '')),
 			session ? item('Switch computer', () => { history.replaceState(null, '', APP_PATH); void home(true); }) : null,
 			item('Manage devices', () => location.assign('/account')),
+			installPrompt && !standalone() ? item('Install Volt', () => { void installPrompt?.prompt().catch(() => undefined); installPrompt = undefined; }) : null,
+			kept,
+			typeof storage?.persist === 'function' && !standalone() ? item('Keep Volt\'s files in this browser', () => void keepStorage()) : null,
+			item('Clear kept files', () => void clearKept()),
 			item('Sign out', () => void signOut()));
 		menu.style.left = `${Math.round(anchor.right + 8)}px`;
 		menu.style.bottom = `${Math.max(8, Math.round(innerHeight - anchor.bottom))}px`;
 		ui.root.append(menu);
 		(menu.querySelector('.acct-item') as HTMLElement | null)?.focus();
 	};
+
+	/** The person asked: the browser may ask them in turn (Firefox does), or decide by itself. */
+	async function keepStorage(): Promise<void> {
+		const granted = typeof navigator.storage?.persist === 'function' && await navigator.storage.persist().catch(() => false);
+		notify(granted
+			? 'This browser now clears Volt\'s files only when you clear them.'
+			: 'This browser decides by itself when to clear Volt\'s files. Installing Volt as an app makes it keep them longer.');
+	}
+
+	async function clearKept(): Promise<void> {
+		const cleared = await forgetKept('all');
+		notify(cleared ? 'Kept files cleared. Volt loads them from your computer again next time.' : 'Nothing was kept for Volt in this browser.');
+	}
 	ui.avatar.addEventListener('click', event => {
 		event.stopPropagation();
 		openAccountMenu(ui.avatar.getBoundingClientRect());
@@ -201,11 +315,39 @@ export async function startSite(root: HTMLElement): Promise<void> {
 
 	//#region Updates
 
-	/** "A new version is ready": one alert, whichever worker has the update. */
-	const offerUpdate = (apply: () => void) => {
+	/** A line at the bottom that goes by itself. */
+	const notify = (text: string) => {
+		replace(ui.toast, h('span', null, text), h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Dismiss', onclick: () => { ui.toast.hidden = true; } }, '×'));
+		ui.toast.hidden = false;
+		const shown = ui.toast.firstChild;
+		setTimeout(() => { if (ui.toast.firstChild === shown) { ui.toast.hidden = true; } }, 8_000);
+	};
+
+	/**
+	 * "A new version is ready": one alert, whichever part has the update. Nothing is reloaded under
+	 * a person at work: the update waits until they press Reload (or open Volt the next time).
+	 * `everyTab`: the page's own files or a worker changed, so the other tabs load again too.
+	 */
+	const offerUpdate = (apply: () => void, text = 'A new version of Volt is ready.', everyTab = true) => {
+		const run = () => {
+			if (everyTab) {
+				tabs?.postMessage({ type: 'reload' });
+			}
+			apply();
+		};
 		replace(ui.toast,
-			h('span', null, 'A new version of Volt is ready.'),
-			h('button', { class: 'btn white small', type: 'button', onclick: (event: Event) => { busy(event.currentTarget as HTMLButtonElement); apply(); } }, 'Reload'),
+			h('span', null, text),
+			h('button', {
+				class: 'btn white small', type: 'button', onclick: (event: Event) => {
+					busy(event.currentTarget as HTMLButtonElement);
+					// One tab applies an update at a time, where the browser can hold a lock for it.
+					if (typeof navigator.locks?.request === 'function') {
+						void navigator.locks.request('volt-web-update', async () => run());
+					} else {
+						run();
+					}
+				},
+			}, 'Reload'),
 			h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Later', onclick: () => { ui.toast.hidden = true; } }, '×'));
 		ui.toast.hidden = false;
 	};
@@ -225,8 +367,16 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				const next = registration.installing;
 				next?.addEventListener('statechange', () => { if (next.state === 'installed') { offer(next); } });
 			});
-			// A tab left open still hears about deploys.
-			setInterval(() => void registration.update().catch(() => undefined), 30 * 60_000);
+			// A tab left open, or an installed app brought to the front again, still hears about deploys.
+			const check = () => void registration.update().catch(() => undefined);
+			setInterval(check, 30 * 60_000);
+			let checkedAt = Date.now();
+			document.addEventListener('visibilitychange', () => {
+				if (document.visibilityState === 'visible' && Date.now() - checkedAt > 5 * 60_000) {
+					checkedAt = Date.now();
+					check();
+				}
+			});
 		}, () => undefined);
 	}
 
@@ -235,8 +385,12 @@ export async function startSite(root: HTMLElement): Promise<void> {
 	async function signOut(): Promise<void> {
 		leave();
 		stopSignaling();
-		await clearSessionData().catch(() => undefined);
+		rememberAccount(undefined);
+		// The computers' kept pages go with the tokens (they carry a computer's settings and its
+		// connection token); Volt's program files stay, so signing in again downloads nothing.
+		await Promise.all([clearSessionData().catch(() => undefined), forgetKept('pages').catch(() => undefined)]);
 		await api.logout().catch(() => undefined);
+		tabs?.postMessage({ type: 'signed-out' });
 		location.assign('/');
 	}
 
@@ -244,6 +398,84 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		const nonce = await api.challenge();
 		const sig = b64u(await sign(id.privateKey, controlPlaneProof('register', id.id, nonce)));
 		await api.register({ id: id.id, publicKey: id.publicKeyText, name: id.name, kind: id.kind, platform: navigator.platform || 'web', nonce, sig });
+	}
+
+	/** Registers this browser's key on the account; a key the account removed is replaced by a new one (every computer pairs it again). */
+	async function registerOrReplace(): Promise<void> {
+		await registerDevice(identity!).catch(async err => {
+			if (err instanceof ApiError && err.code === 'device_revoked') {
+				await resetIdentity();
+				identity = await deviceIdentity();
+				await registerDevice(identity);
+			} else {
+				throw err;
+			}
+		});
+		try {
+			localStorage.setItem(REGISTERED_KEY, `${user?.id}:${identity!.id}`);
+		} catch {
+			// registered again next time
+		}
+	}
+
+	/**
+	 * A key the site already has is not registered again before the launch (two trips to the
+	 * site that every launch would wait for): it is refreshed behind it, and a key the account
+	 * removed meanwhile starts the page over as a new device.
+	 */
+	async function ensureRegistered(id: IDeviceIdentity): Promise<void> {
+		let known: string | null = null;
+		try {
+			known = localStorage.getItem(REGISTERED_KEY);
+		} catch {
+			// asked every time
+		}
+		if (known !== `${user?.id}:${id.id}`) {
+			await registerOrReplace();
+			return;
+		}
+		const as = user?.id;
+		setTimeout(() => {
+			if (user?.id !== as) {
+				return;
+			}
+			const before = identity?.id;
+			void registerOrReplace().then(() => {
+				if (identity?.id !== before) {
+					void render();
+				}
+			}, () => undefined);
+		}, 4_000);
+	}
+
+	/** The site's word on who is signed in, behind a launch that began as the remembered account. */
+	async function confirmAccount(remembered: IUser): Promise<void> {
+		try {
+			const fresh = (await api.session()).user;
+			if (fresh.id !== remembered.id) {
+				// Someone else signed in since: this page is theirs, from the start.
+				rememberAccount(fresh);
+				location.reload();
+				return;
+			}
+			rememberAccount(fresh);
+			if (user?.id === fresh.id) {
+				user = fresh;
+				drawAvatar();
+			}
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 401) {
+				// Signed out (here or elsewhere): what the launch began is dropped, with what was kept for it.
+				rememberAccount(undefined);
+				user = undefined;
+				leave();
+				stopSignaling();
+				await forgetKept('pages').catch(() => undefined);
+				void render();
+			}
+			// No answer (offline, the site is down): the launch goes on as the remembered account. It
+			// reaches the computer only if the site's session still stands, which signaling checks.
+		}
 	}
 
 	//#endregion
@@ -315,6 +547,24 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			replace(ui.boot, h('span', { class: 'boot-spin' }), h('span', null, text));
 		}
 	};
+	/**
+	 * What a launch is waiting for, said plainly: the network when the browser has none, the site
+	 * when it does not answer, else the computer. Nothing here pretends Volt works without it: the
+	 * agents, terminals and files are on the computer.
+	 */
+	const waitingFor = (computer: IKnownComputer, link: RemoteSession['link']) => {
+		if (navigator.onLine === false) {
+			return 'You\'re offline. Volt connects when the network is back.';
+		}
+		if (link.state === 'waiting' && link.error?.code === 'signal_offline') {
+			return 'Can\'t reach getvolt.dev. Trying again…';
+		}
+		return link.state === 'ready' ? 'Opening Volt…' : `Connecting to ${computer.name}…`;
+	};
+	/** Says again what the launch in progress waits for (the network came or went, the link moved on). */
+	let restatus: () => void = () => undefined;
+	addEventListener('online', () => restatus());
+	addEventListener('offline', () => restatus());
 
 	/**
 	 * Connects to a computer this browser trusts (or is pairing with) and shows its workbench.
@@ -374,17 +624,49 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			sidebar(`${computer.name}: not connected`);
 		};
 		let saved = false;
+		/** The workbench drew itself in its frame; it takes the window once the connection is up too. */
+		let drawn = false;
+		const reveal = () => {
+			// Only a connected workbench is shown: a connection proves the account and this browser to
+			// the computer, and a workbench without one has nothing of the computer's to show.
+			if (mine !== turn || !drawn || active.link.state !== 'ready' || ui.root.classList.contains('live')) {
+				return;
+			}
+			steps.forEach(step => { step.dataset.state = 'done'; });
+			ui.card.classList.remove('busy');
+			document.title = `${computer.name} · Volt`;
+			const frameElement = view?.element.querySelector('iframe');
+			if (frameElement) {
+				addWorkbenchAvatar(frameElement, () => mine === turn);
+			}
+			// Let the workbench paint its first frame, then hand it the window.
+			setTimeout(() => {
+				if (mine === turn) {
+					ui.root.classList.add('live');
+					ui.root.classList.remove('quiet');
+					bootStatus(undefined);
+					mark('live');
+					// Volt is in use here: where the browser keeps a site's files by its own judgment, ask it to.
+					void keepStorageQuietly();
+				}
+			}, 150);
+		};
+		restatus = () => {
+			if (mine === turn && quiet && !failed && !ui.root.classList.contains('live')) {
+				bootStatus(waitingFor(computer, active.link));
+			}
+		};
+		restatus();
 		active.link.onState(state => {
 			if (mine !== turn) {
 				return;
 			}
+			restatus();
 			if (state === 'handshake') {
 				stepTo(1);
 			} else if (state === 'ready') {
 				stepTo(2);
-				if (quiet) {
-					bootStatus('Opening Volt…');
-				}
+				reveal();
 				if (pairing && !saved) {
 					saved = true;
 					sessionStorage.removeItem(TICKET_KEY);
@@ -397,6 +679,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 					void forgetComputer(computer.id);
 				}
 				if (code === 'unauthorized') {
+					rememberAccount(undefined);
 					user = undefined;
 					void render();
 					return;
@@ -411,27 +694,15 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		view = mountWorkbench(active, () => { history.replaceState(null, '', APP_PATH); void home(); }, {
 			embedded: true,
 			onLoaded: () => {
-				if (mine !== turn) {
-					return;
-				}
-				steps.forEach(step => { step.dataset.state = 'done'; });
-				ui.card.classList.remove('busy');
-				document.title = `${computer.name} · Volt`;
-				const frameElement = view?.element.querySelector('iframe');
-				if (frameElement) {
-					addWorkbenchAvatar(frameElement, () => mine === turn);
-				}
-				// Let the workbench paint its first frame, then hand it the window.
-				setTimeout(() => {
-					if (mine === turn) {
-						ui.root.classList.add('live');
-						ui.root.classList.remove('quiet');
-						bootStatus(undefined);
-					}
-				}, 300);
+				drawn = true;
+				reveal();
 			},
 			onError: message => fail(message, !/ServiceWorker|service worker/i.test(message), STEPS.length - 1),
-			onUpdateReady: offerUpdate,
+			onUpdateReady: apply => offerUpdate(apply),
+			// The computer's Volt changed under a workbench in use: its own frame loads again, on request.
+			onMachineUpdate: (reason, apply) => offerUpdate(() => { ui.toast.hidden = true; apply(); },
+				reason === 'build' ? `Volt on ${computer.name} was updated.` : `Volt on ${computer.name} changed.`, false),
+			onStorageFull: () => notify('This browser has no room to keep more of Volt. It still works, and loads the rest from your computer each time.'),
 		});
 		replace(ui.stage, view.element);
 		active.start();
@@ -642,28 +913,31 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		const params = new URLSearchParams(location.search);
 		const authError = params.get('auth_error');
 		if (!user) {
-			try {
-				user = (await api.session()).user;
+			const remembered = authError ? undefined : rememberedAccount();
+			if (remembered) {
+				// Who was signed in here last: the launch starts as them at once, and the site says
+				// whether that still holds behind it. Nothing of the computer's is shown before a
+				// connection is up, and a connection needs the site's session too.
+				user = remembered;
 				setStorageScope(user.id);
-			} catch (err) {
-				leave();
-				drawAvatar();
-				signInCard(authError ? 'Google sign-in did not finish. Try again.' : err instanceof ApiError && err.status !== 401 ? err.message : undefined);
-				return;
+				void confirmAccount(remembered);
+			} else {
+				try {
+					user = (await api.session()).user;
+					setStorageScope(user.id);
+					rememberAccount(user);
+				} catch (err) {
+					leave();
+					drawAvatar();
+					signInCard(authError ? 'Google sign-in did not finish. Try again.' : err instanceof ApiError && err.status !== 401 ? err.message : undefined);
+					return;
+				}
 			}
 		}
 		drawAvatar();
 		try {
 			identity = await deviceIdentity();
-			await registerDevice(identity).catch(async err => {
-				if (err instanceof ApiError && err.code === 'device_revoked') {
-					await resetIdentity();
-					identity = await deviceIdentity();
-					await registerDevice(identity);
-				} else {
-					throw err;
-				}
-			});
+			await ensureRegistered(identity);
 			if (location.hash === PAIR_HASH) {
 				await pair();
 				return;
@@ -677,9 +951,22 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				}
 				history.replaceState(null, '', APP_PATH);
 			}
+			// No computer asked for (an installed app starts here): the one this browser opened last,
+			// at once. Whether it is on shows as the connection comes up, or does not.
+			if (!openedLast && !location.hash) {
+				openedLast = true;
+				const last = localStorage.getItem(LAST_KEY);
+				const computer = last ? (await knownComputers()).find(known => known.id === last) : undefined;
+				if (computer?.environment?.token) {
+					connect(computer, undefined, true);
+					return;
+				}
+			}
+			openedLast = true;
 			await home();
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 401) {
+				rememberAccount(undefined);
 				user = undefined;
 				return render();
 			}

@@ -66,10 +66,17 @@ The site's page shows the computer's real workbench (the agent server's `/code/`
 shim (`src/web/machine/ws-shim.mjs`) carries the frame's sockets the same way. Shared rules: `src/client/machine.mjs`.
 The files under `apps/docs/public/connect` and `apps/docs/public/machine` are generated: rebuild, do not edit.
 
+Both workers keep files in the browser, so a launch after the first takes Volt from there and starts before the
+connection is up: the workbench's page and static files per computer and build (`src/web/machine/sw.mjs`), and the page
+itself (`src/web/connect-sw.mjs`, whose update copies files that did not change and checks the rest against their hash).
+The design, what each browser supports and the measurements are in `docs/volt/volt-web-instant.md`. What the browser
+keeps it may also clear: nothing here depends on a kept file being there.
+
 ## Tests
 
 ```bash
-npm test                 # 84 tests: the control plane and Google sign-in, HTTP signaling, the workbench's headers, volt-peer's CLI, and real peer connections on loopback
+npm test                 # the control plane and Google sign-in, HTTP signaling, the workbench's headers, volt-peer's CLI, real peer connections on loopback,
+                         # and the two service workers run in a small browser (test/workerSupport.mjs): launches, updates, a dropped connection, a full browser
 node e2e/run.mjs         # the end-to-end rig (needs Docker and a compiled Volt checkout)
 node e2e/public.mjs      # the same with the control plane behind a public Cloudflare quick tunnel
 ```
@@ -84,6 +91,9 @@ endpoints with an RSA key of its own, so every check the server makes on an ID t
 of an earlier run with this checkout mounted in, for when Docker cannot reach its registry.
 
 ## Not done yet
+
+- The kept-files launch has run in Chromium only (Volt's in-app browser). Safari, Firefox, iOS, Android and an
+  installed app are not tested: see "What is not verified" in `docs/volt/volt-web-instant.md`.
 
 - On a Volt Web server the remote page covers chats, managed terminals, files and projects, not the full workbench (the
   getvolt.dev build shows the workbench).

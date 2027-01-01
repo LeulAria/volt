@@ -61,17 +61,43 @@ function installFetch(): void {
 let signalClient: SignalClient | undefined;
 let iceCache: { servers: RTCIceServer[]; until: number } | undefined;
 
+/** How the control plane signals (`/api/config`), remembered so a launch does not ask before it can start. */
+const TRANSPORT_KEY = 'volt-web.signal';
+/** The relay's addresses, for this tab, until they run out: a reload does not ask again. */
+const ICE_KEY = 'volt-web.ice';
+
+function rememberedTransport(): 'ws' | 'http' | undefined {
+	try {
+		const saved = localStorage.getItem(TRANSPORT_KEY);
+		return saved === 'ws' || saved === 'http' ? saved : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 /** The page's one signaling socket, shared by every connection it makes. */
 export function signaling(identity: IDeviceIdentity): SignalClient {
 	if (!signalClient) {
+		const remembered = rememberedTransport();
 		signalClient = new SignalClient({
 			// The control plane says which transport (`/api/config`): getvolt.dev signals over HTTP.
+			// What it said last time is used at once; it is asked again behind the launch.
 			base: API_BASE,
+			...(remembered ? { transport: remembered } : {}),
 			url: `${location.origin.replace(/^http/, 'ws')}${API_BASE}/api/signal`,
 			identity,
 			checkSession: () => api.session().then(() => true, err => (err as { status?: number }).status !== 401),
 		});
 		signalClient.start();
+		void api.config().then(config => {
+			const transport = config.signal === 'http' ? 'http' : 'ws';
+			try {
+				localStorage.setItem(TRANSPORT_KEY, transport);
+			} catch {
+				// no storage here: asked each time
+			}
+			// It changed since it was remembered: this page signals the old way until it is loaded again.
+		}, () => undefined);
 		// The network came back, or the tab is looked at again: do not sit out a long wait.
 		addEventListener('online', () => signalClient?.nudge());
 		document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && signalClient?.nudge());
@@ -83,15 +109,35 @@ export function stopSignaling(): void {
 	signalClient?.stop();
 	signalClient = undefined;
 	iceCache = undefined;
+	try {
+		sessionStorage.removeItem(ICE_KEY);
+	} catch {
+		// nothing kept
+	}
 }
 
 async function iceServers(): Promise<RTCIceServer[]> {
+	if (!iceCache) {
+		try {
+			const saved = JSON.parse(sessionStorage.getItem(ICE_KEY) ?? 'null') as { servers: RTCIceServer[]; until: number } | null;
+			if (saved && Array.isArray(saved.servers) && typeof saved.until === 'number') {
+				iceCache = saved;
+			}
+		} catch {
+			// nothing usable kept
+		}
+	}
 	if (iceCache && iceCache.until > Date.now()) {
 		return iceCache.servers;
 	}
 	try {
 		const { iceServers: servers, ttl } = await api.ice();
 		iceCache = { servers, until: Date.now() + Math.max(30, ttl / 2) * 1000 };
+		try {
+			sessionStorage.setItem(ICE_KEY, JSON.stringify(iceCache));
+		} catch {
+			// kept for this page only
+		}
 		return servers;
 	} catch {
 		return [];

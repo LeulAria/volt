@@ -155,6 +155,8 @@ button.row:hover, .row.active { background: var(--raised); }
  * icon, a thin progress bar on the top edge, codicon-style status rows, 26px controls. */
 
 html.site-doc { color-scheme: dark; }
+/* An app's window, not a page: it does not scroll or bounce as a whole, and a pull does not reload it. */
+html.site-doc, html.site-doc body { overscroll-behavior: none; overflow: hidden; }
 html.site-doc body { background: #141414; }
 .site {
 	--s-bg: #141414; --s-rail: #111111; --s-side: #111111; --s-line: #222222; --s-text: #cccccc; --s-strong: #e7e7e7; --s-muted: #8f8f8f; --s-faint: #5f5f5f;
@@ -167,7 +169,10 @@ html.site-doc body { background: #141414; }
 .site .ico.g svg { stroke: none; }
 
 /* The frame: Volt's agent window, empty */
-.site .wb { position: absolute; inset: 0; display: grid; grid-template-columns: 48px 280px 1fr; transition: opacity .3s ease; }
+/* Installed on a phone the page runs under the status bar and the home indicator
+   (viewport-fit=cover): Volt's frame and the workbench stay inside the safe area. The insets are
+   zero in a browser tab. */
+.site .wb { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); display: grid; grid-template-columns: 48px 280px 1fr; transition: opacity .3s ease; }
 .site .rail-col { display: flex; flex-direction: column; align-items: center; background: var(--s-rail); padding: 44px 0 10px; }
 .site .rail { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 100%; }
 .site .rail-top, .site .rail-bottom { display: flex; flex-direction: column; gap: 4px; align-items: center; }
@@ -277,6 +282,9 @@ html.site-doc body { background: #141414; }
 .site .acct-who span { color: var(--s-muted); font-size: 12px; }
 .site .acct-item { display: flex; align-items: center; width: 100%; height: 24px; padding: 0 8px; border-radius: 4px; border: 0; background: none; color: var(--s-text); text-decoration: none; font-size: 13px; text-align: left; }
 .site .acct-item:hover { background: #04395e; color: #ffffff; }
+.site .acct-kept { display: flex; flex-direction: column; margin: 4px 0; padding: 6px 8px; border-top: 1px solid #2e2e2e; line-height: 17px; color: var(--s-text); max-width: 260px; }
+.site .acct-kept[hidden] { display: none; }
+.site .acct-kept-note { color: var(--s-muted); font-size: 12px; }
 
 /* The camera */
 .site .scan-sheet { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: rgba(0, 0, 0, .9); }
@@ -287,7 +295,7 @@ html.site-doc body { background: #141414; }
 .site .stage:empty { display: none; }
 .site.live .stage { opacity: 1; pointer-events: auto; }
 .site.live .wb, .site.live .scrim { opacity: 0; pointer-events: none; }
-.site .stage .workbench { position: absolute; inset: 0; }
+.site .stage .workbench { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 
 @media (max-width: 760px) {
 	.site .wb { grid-template-columns: 48px 1fr; }
@@ -371,7 +379,7 @@ html.site-doc body { background: #141414; }
 .site .cc-input:disabled { opacity: .6; }
 
 /* ---- "A new version is ready" ---- */
-.site .toast { position: absolute; right: 16px; bottom: 16px; z-index: 7; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 8px; background: #1f1f1f; border: 1px solid #333; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); color: var(--s-strong); }
+.site .toast { position: absolute; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px); z-index: 7; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 8px; background: #1f1f1f; border: 1px solid #333; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); color: var(--s-strong); }
 .site .toast[hidden] { display: none; }
 .site .toast-x { width: 22px; height: 22px; border: 0; border-radius: 4px; background: none; color: var(--s-muted); font-size: 16px; line-height: 1; }
 .site .toast-x:hover { background: var(--s-hover); color: var(--s-strong); }

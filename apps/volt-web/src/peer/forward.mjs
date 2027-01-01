@@ -19,7 +19,7 @@ const MAX_WS_MESSAGE_BYTES = 32 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 120_000;
 
 /** Request headers a device may set. Everything else (Host, Origin, Cookie, forwarding headers) is the bridge's to decide. */
-const REQUEST_HEADERS = new Set(['accept', 'accept-language', 'authorization', 'cache-control', 'content-type', 'content-length', 'if-match', 'if-modified-since', 'if-none-match', 'range']);
+const REQUEST_HEADERS = new Set(['accept', 'accept-encoding', 'accept-language', 'authorization', 'cache-control', 'content-type', 'content-length', 'if-match', 'if-modified-since', 'if-none-match', 'range']);
 /** Response headers that describe the hop to the agent server, or would set state in the device's browser for the control plane's origin. */
 const DROPPED_RESPONSE_HEADERS = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'set-cookie', 'strict-transport-security', 'alt-svc']);
 
