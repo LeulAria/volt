@@ -24,6 +24,8 @@ export const WORKBENCH_PATH = '/code/';
 
 /** Request headers the page's own requests keep (the desktop allows no others, but these, through). */
 const PASSED_REQUEST_HEADERS = new Set(['accept', 'accept-language', 'cache-control', 'content-type', 'if-match', 'if-modified-since', 'if-none-match', 'range']);
+/** The one body encoding the host page can undo itself (`DecompressionStream`), where the browser has it. */
+export const LINK_ENCODING = 'gzip';
 /** Answer headers that make no sense once the answer is rebuilt in the browser. */
 const DROPPED_ANSWER_HEADERS = new Set(['set-cookie', 'x-volt-session', 'content-encoding', 'transfer-encoding', 'connection', 'keep-alive']);
 
@@ -154,25 +156,84 @@ export function rootTarget(pagePath, path) {
 	return /^\/(?:code|api|proxy|ws)(?:[/?#]|$)/.test(path) ? `/machine/${page[1]}` : undefined;
 }
 
-//#region The workbench's files, kept in the browser
+//#region The workbench, kept in the browser
+//
+// One generation per computer and Volt build: the workbench's page and its static files, in a
+// Cache Storage cache of their own (`volt-wb-<machine>-<build>`). A computer's files are never
+// another computer's: each paired computer is trusted by itself, so what one serves is not given
+// to a page of another, even for the same build. Which generation a computer is on is written
+// down beside them (`volt-wb-meta`), so a worker the browser stopped and started again knows at once.
 
 /** Cache Storage names: `volt-wb-<machine>-<build>`, one per computer and Volt build. */
 export const CACHE_PREFIX = 'volt-wb-';
+/** Where each computer's current generation is written down. Not a generation itself. */
+export const META_CACHE = 'volt-wb-meta';
+
+/** @typedef {{ id: string, immutable: boolean, segment: string }} IBuild */
+
+/** The workbench's own page under a machine (`/code/`, whatever its query), and no other page. @param {string} path the path under the machine */
+export function isWorkbenchPage(path) {
+	const bare = path.split(/[?#]/)[0];
+	return bare === WORKBENCH_PATH || bare === WORKBENCH_PATH.slice(0, -1);
+}
+
+const ENTITIES = { quot: '"', amp: '&', lt: '<', gt: '>', apos: '\'' };
+function unescapeAttribute(/** @type {string} */ text) {
+	return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(quot|amp|lt|gt|apos));/gi, (_all, dec, hex, name) =>
+		dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ENTITIES[name.toLowerCase()]);
+}
 
 /**
- * Which build of Volt a workbench page is, from the product configuration it carries
- * (serverWorkbench.ts productForWeb). A release names its commit: its files never change, so
- * they are kept for good. A dev build has none: its files are kept, and checked again later.
+ * Which build of Volt a workbench page is, from the configuration it carries
+ * (`<meta id="vscode-workbench-web-configuration">`, serverWorkbench.ts productForWeb). A release
+ * names its commit: its files never change, so they are kept and never asked for again. A dev
+ * build has none: its files are kept, and the computer is asked which of them changed.
+ *
+ * Undefined for a page that is not the workbench: other pages load under a computer's path too
+ * (the extension host's frame, a webview, a previewed app), and none of them says which build
+ * this is.
  * @param {string} html
- * @returns {{ id: string, immutable: boolean }}
+ * @returns {IBuild | undefined}
  */
 export function buildIdOf(html) {
-	const text = String(html).replace(/&quot;|&#34;/g, '"');
-	const pick = (/** @type {string} */ key) => new RegExp(`"${key}"\\s*:\\s*"([^"]{1,80})"`).exec(text)?.[1];
-	const version = pick('version') ?? '0';
-	const commit = pick('commit');
+	const meta = /<meta\s[^>]*\bid="vscode-workbench-web-configuration"[^>]*>/i.exec(String(html))?.[0];
+	const raw = meta && /\bdata-settings="([^"]*)"/i.exec(meta)?.[1];
+	if (!raw) {
+		return undefined;
+	}
+	let product;
+	try {
+		product = JSON.parse(unescapeAttribute(raw))?.productConfiguration;
+	} catch {
+		return undefined;
+	}
+	const version = typeof product?.version === 'string' ? product.version : '0';
+	const commit = typeof product?.commit === 'string' && product.commit ? product.commit : undefined;
+	const quality = typeof product?.quality === 'string' && product.quality ? product.quality : 'oss';
 	const id = commit ? `${version}-${commit.slice(0, 12)}` : `dev-${version}`;
-	return { id: id.replace(/[^A-Za-z0-9._-]/g, '_'), immutable: !!commit };
+	// The folder the build's static files are under (`/code/<segment>/static/…`), as the page itself
+	// names it; else as VS Code's server makes it up (`<quality>-<commit>`, `oss-dev` without either).
+	const named = /\/code\/([A-Za-z0-9._-]{1,120})\/static[/"'&]/.exec(String(html))?.[1];
+	return {
+		id: id.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80),
+		immutable: !!commit,
+		segment: named ?? `${quality}-${commit ?? 'dev'}`,
+	};
+}
+
+/**
+ * A workbench page without what changes on every load (the script nonces of its
+ * Content-Security-Policy): two loads of one page give the same text.
+ * @param {string} html
+ */
+export function pageText(html) {
+	return String(html).replace(/\bnonce="[^"]*"/g, 'nonce=""');
+}
+
+/** What tells two pages apart: SHA-256 of {@link pageText}, in hex. @param {string} html */
+export async function pageSignature(html) {
+	const digest = await sha256(utf8(pageText(html)));
+	return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** The cache of one computer's build. @param {string} machine @param {string} buildId */
@@ -180,8 +241,13 @@ export function cacheName(machine, buildId) {
 	return `${CACHE_PREFIX}${machine}-${buildId}`;
 }
 
+/** The computer a generation cache belongs to, or undefined for any other cache. @param {string} name */
+export function cacheMachine(name) {
+	return new RegExp(`^${CACHE_PREFIX}(w[0-9a-f]{6})-`).exec(name)?.[1];
+}
+
 /** The workbench's own static files: code, styles, fonts, images, translations, wasm. */
-const STATIC_FILE = /\/static\/.+\.(?:m?js|css|woff2?|ttf|svg|png|jpe?g|gif|webp|ico|json|wasm|map|html|txt)$/i;
+const STATIC_FILE = /^\/code\/([^/]+)\/static\/.+\.(?:m?js|css|woff2?|ttf|svg|png|jpe?g|gif|webp|ico|json|wasm|map|html|txt)$/i;
 
 /**
  * Whether the answer to a request under a machine's path may be kept in the browser: a plain GET
@@ -189,10 +255,29 @@ const STATIC_FILE = /\/static\/.+\.(?:m?js|css|woff2?|ttf|svg|png|jpe?g|gif|webp
  * @param {string} method @param {string} path the path under the machine (`/code/...`) @param {Headers | Map<string, string> | undefined} [headers]
  */
 export function cacheableRequest(method, path, headers) {
-	if (method !== 'GET' || !path.startsWith(WORKBENCH_PATH) || !STATIC_FILE.test(path.split('?')[0])) {
+	if (method !== 'GET' || !STATIC_FILE.test(path.split('?')[0])) {
 		return false;
 	}
 	return !headers?.get?.('range');
 }
+
+/** The build folder a static file's path names (`/code/<segment>/static/…`), or undefined. @param {string} path */
+export function staticSegment(path) {
+	return STATIC_FILE.exec(path.split('?')[0])?.[1];
+}
+
+/**
+ * Whether an answer through the link is the computer's own "no" to a page (it is signed out, the
+ * page is gone), as opposed to the link not answering (which says nothing about the page).
+ * @param {number} status
+ */
+export function refusedByComputer(status) {
+	return [301, 302, 303, 307, 308, 401, 403, 404, 410].includes(status);
+}
+
+/** Where the computer says which of a dev build's kept files changed (serverWorkbench.ts): one request for all of them. */
+export const STATIC_CHECK_PATH = '/code/static-check';
+/** Files per check request. */
+export const STATIC_CHECK_BATCH = 4000;
 
 //#endregion

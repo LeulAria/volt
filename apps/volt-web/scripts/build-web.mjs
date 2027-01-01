@@ -61,7 +61,9 @@ writeFileSync(join(out, 'index.html'), html);
 for (const file of readdirSync(join(root, 'src', 'web', 'public'))) {
 	if (file === 'manifest.webmanifest') {
 		const manifest = JSON.parse(readFileSync(join(root, 'src', 'web', 'public', file), 'utf8'));
+		// The installed app opens the page; its identity stays the same wherever the manifest is served from.
 		manifest.start_url = appPath || '/';
+		manifest.id = appPath || '/';
 		manifest.icons = manifest.icons.map(icon => ({ ...icon, src: `${appPath}${icon.src}` }));
 		writeFileSync(join(out, file), `${JSON.stringify(manifest, undefined, '\t')}\n`);
 	} else {
@@ -91,14 +93,17 @@ if (site) {
 	console.log(`[volt-web] built apps/docs/public/machine: ${sizes(machine.metafile.outputs)}`);
 
 	// /connect's own service worker, at the site's root so its scope can be `/connect`: it keeps the
-	// page and these files. Its version is their names' hash, so each deploy is a new worker.
+	// page and the files the page loads (not the install icons: the system fetches those itself).
+	// Each is named with the hash of its content, so an update copies what did not change instead of
+	// downloading it, and checks what it downloads. The version is the hash of them all.
+	const sha256 = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 	const precache = [
-		appPath,
-		`${appPath}/assets/${script}`,
-		`${appPath}/assets/${styles}`,
-		...readdirSync(out).filter(file => /\.(svg|png|webmanifest)$/.test(file)).map(file => `${appPath}/${file}`),
+		{ url: appPath, revision: sha256(join(out, 'index.html')) },
+		{ url: `${appPath}/assets/${script}`, revision: sha256(join(out, 'assets', script)) },
+		{ url: `${appPath}/assets/${styles}`, revision: sha256(join(out, 'assets', styles)) },
+		...['favicon.svg', 'manifest.webmanifest'].map(file => ({ url: `${appPath}/${file}`, revision: sha256(join(out, file)) })),
 	];
-	const version = createHash('sha256').update(precache.join('\n')).digest('hex').slice(0, 12);
+	const version = createHash('sha256').update(JSON.stringify(precache)).digest('hex').slice(0, 12);
 	const shell = await build({
 		entryPoints: { 'connect-sw': join(root, 'src', 'web', 'connect-sw.mjs') },
 		bundle: true,

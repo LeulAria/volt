@@ -124,10 +124,10 @@ export class PeerLink {
 
 	/**
 	 * A socket to the computer's agent server; it opens when the connection is ready.
-	 * @param {string} path @param {string[]} [protocols] @param {Record<string, string>} [headers]
+	 * @param {string} path @param {string[]} [protocols] @param {Record<string, string>} [headers] @param {number} [timeoutMs] how long it waits for the connection
 	 */
-	socket(path, protocols, headers) {
-		return new TunnelSocket(this.whenReady(15_000), path, protocols, headers);
+	socket(path, protocols, headers, timeoutMs = 15_000) {
+		return new TunnelSocket(this.whenReady(timeoutMs), path, protocols, headers);
 	}
 
 	/** Asks the computer for a fresh Volt device token (the old one ran out or was refused). */
@@ -184,12 +184,18 @@ export class PeerLink {
 		};
 		attempt.timer = setTimeout(() => failAttempt(new PeerError('timeout', 'Your computer did not answer in time.')), CONNECT_TIMEOUT_MS);
 		try {
+			// The relay's addresses are asked for while signaling comes up, not after it.
+			const iceServers = Promise.resolve().then(() => options.iceServers()).catch(() => []);
 			await options.signal.whenOnline();
 			if (attempt.done) {
 				return;
 			}
 			const Ctor = options.RTCPeerConnection ?? globalThis.RTCPeerConnection;
-			const pc = attempt.pc = new Ctor({ iceServers: await options.iceServers(), ...(options.relayOnly ? { iceTransportPolicy: 'relay' } : {}) });
+			const pc = attempt.pc = new Ctor({ iceServers: await iceServers, ...(options.relayOnly ? { iceTransportPolicy: 'relay' } : {}) });
+			if (attempt.done) {
+				pc.close();
+				return;
+			}
 			const channel = attempt.channel = pc.createDataChannel(PEER_CHANNEL_LABEL, { ordered: true });
 			channel.binaryType = 'arraybuffer';
 			options.signal.handlers.set(sid, data => void this.onSignal(attempt, data).catch(err => failAttempt(err instanceof PeerError ? err : new PeerError('signaling', err.message))));
