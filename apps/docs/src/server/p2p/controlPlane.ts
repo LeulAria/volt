@@ -76,6 +76,12 @@ export interface AuthBridge {
     errorCallbackURL: string,
   ): Promise<Response>;
   signOut(request: Request): Promise<Response>;
+  /**
+   * Local development only: whether this request may sign in as the local dev user, and doing it
+   * (the answer carries the session cookie). Never available on a deployed site.
+   */
+  devSignInAvailable?(request: Request): boolean;
+  devSignIn?(request: Request): Promise<Response>;
 }
 
 export interface P2pOptions {
@@ -1409,11 +1415,26 @@ export function createP2pHandler(options: P2pOptions) {
         publicUrl: `${origin}/p2p`,
         pairUrl: `${origin}/connect`,
         signIn: auth.googleConfigured() ? ["google"] : [],
+        ...(auth.devSignInAvailable?.(request) ? { devSignIn: true } : {}),
         signup: "open",
         protocol: PEER_PROTOCOL_VERSION,
         pairingTtlMs: PAIRING_TTL_MS,
         signal: "http",
       });
+    }
+    if (is("/api/auth/dev", "POST")) {
+      // Local development only; anywhere else this path does not exist.
+      if (!auth.devSignIn || !auth.devSignInAvailable?.(request)) {
+        throw new HttpError(404, "not_found", "Not found.");
+      }
+      if (!sameOrigin(request)) {
+        throw new HttpError(
+          403,
+          "bad_origin",
+          "This request did not come from this site.",
+        );
+      }
+      return auth.devSignIn(request);
     }
     if (is("/api/auth/google/start", "GET"))
       return startGoogleSignIn(request, url, address);

@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { DevSignIn } from "@/components/account/devSignIn";
 import { Inline } from "@/components/inlineMarkdown";
 import { Avatar, GoogleMark } from "@/components/landing/accountBits";
 import { SiteFooter } from "@/components/landing/closing";
@@ -185,6 +186,11 @@ function GoogleSignIn() {
         {error ||
           "Keeps a list of your Volt addresses, so any browser is one click from your agents. Your code and chats stay on your own Volt."}
       </p>
+      <DevSignIn
+        onSignedIn={() => {
+          window.location.assign("/connect");
+        }}
+      />
     </div>
   );
 }
