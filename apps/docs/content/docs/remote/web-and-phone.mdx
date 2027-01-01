@@ -136,7 +136,7 @@ reloads.
 
 | Screen | What you get |
 | --- | --- |
-| Phone | One thing at a time, a bottom bar, menus as bottom sheets, finger-sized rows. |
+| Phone | One thing at a time, a floating bottom bar, menus as bottom sheets, finger-sized rows, and a pill, banners and a rail for the chats that are not on screen. |
 | Tablet, or a laptop with a touch screen | The desktop layout, with larger touch targets and menus that open where you press. |
 | Foldable, bent | The chat list on one half and the chat on the other. Open the tools and the chat and the tools take a half each. |
 | Mouse and keyboard | The desktop layout, unchanged. |
@@ -153,14 +153,26 @@ reloads.
 | **Automations** | Your automations. |
 | **Settings** | **Install Volt** until it is installed, your account, the tools and every settings page. |
 
+The bar is a pill that floats over the bottom edge, clear of the home indicator. Each tab is an icon; the tab you
+are on opens into a lighter pill with its name beside the icon. The page ends above the bar, so nothing is hidden
+under it. It steps away while the keyboard is up.
+
 The status bar is hidden on a phone. Hold a row for its menu.
 
 ### Inbox and Chats
 
-On a phone the Inbox and the list of chats are pages of their own: a large title, tabs with counts, and one row per
-chat. A row shows the project and branch, the status in its colour (**Input**, **Working**, **Done**, **Failed**) or
-the chat's age, the title, the latest line, and a dot while the chat is unread. Tap a row to open the chat. Hold it
-for the chat's menu: **Pin**, **Move to Settled**, **Snooze…**, **Archive** and the rest.
+On a phone the Inbox and the list of chats are pages of their own: a large title with round buttons beside it, the
+tabs in one pill with counts, and one row per chat. A row has:
+
+| Part | Shows |
+| --- | --- |
+| Avatar | The project's initial on a circle in the project's own colour. A dot on it says what the chat is doing: blue while it works, orange when it needs you, red when it failed, green when it finished and you have not read it. |
+| Title and time | The chat's title, and at the end of the row its age or its status in colour (**Input**, **Working**, **Done**, **Failed**). |
+| Two lines | The project, the branch and what the chat carries (a draft, queued prompts, subagents), then the latest reply or why the run failed. |
+| Count | How many things in the chat wait on you: a reply you have not read, and an approval or a question. |
+
+Tap a row to open the chat. Hold it for the chat's menu: **Pin**, **Move to Settled**, **Snooze…**, **Archive** and
+the rest.
 
 The **Inbox** tabs:
 
@@ -174,13 +186,50 @@ The **Inbox** tabs:
 
 **Mark All as Read**, at the top right, shows while a chat is unread.
 
-**Chats** has a search field and these tabs: **All**, **Needs you**, **Working**, **Unread**, **Pinned**, **Projects**,
-**Settled** and **Archived**. **All** lists pinned chats first, then the rest, newest first, with your model
-comparisons above them when you have any. **Projects** lists each folder with its number of chats; tap one for its
-chats, and **Projects** to go back. The search field narrows the tab you are on. The keyboard opens only when you tap
-the field. **New Chat** is at the top right.
+**Chats** has these tabs: **All**, **Needs you**, **Working**, **Unread**, **Pinned**, **Projects**, **Settled** and
+**Archived**. **All** lists pinned chats first, then the rest, newest first, with your model comparisons above them
+when you have any. **Projects** lists each folder with its number of chats; tap one for its chats, and **Projects**
+to go back.
+
+Two round buttons sit beside the title. **Search** opens a search field under the title and puts the keyboard up;
+the field narrows the tab you are on. The cross empties the field, and on an empty field it closes the search.
+**New Chat** is the plus.
 
 A tablet and a desktop browser keep the desktop's list.
+
+### What your agents are doing
+
+A phone shows one thing at a time, so Volt keeps you posted on the chats that are not on screen.
+
+| Where | What you see | What it does |
+| --- | --- | --- |
+| Over the bottom bar, when no chat is open | A pill such as **Claude is working · shopfront**, with a spinner. With several chats at work it reads **3 agents working**. | Tap it to open that chat. With several, it opens **Agents working**, a sheet that lists them; tap one to open it. |
+| At the top, when a chat that is not on screen asks something, finishes or fails | A banner with the chat's avatar, its title, **Needs you**, **Finished** or **Failed**, and one line: the question or the latest reply. | Tap it to open the chat. Pull it down to read more and to reply. Push it up to dismiss it. It leaves by itself after 6 seconds. |
+| On the right edge of an open chat | The other chats that are working or need you, as a column of avatars. | Tap an avatar to see the chat's name and status. Tap it again to switch to that chat. |
+
+One banner shows at a time. The others wait their turn, and a chat that needs you goes ahead of one that only
+finished. Opening a chat drops its banner.
+
+The reply field under a pulled-down banner takes the keyboard only when you tap it. **Send** opens the chat and
+sends your reply the way the composer does: it is queued if the agent is still working. A banner with a reply typed
+in it does not leave by itself. If the reply cannot be sent, the banner stays with your text and says **Not sent**.
+
+The rail steps off the screen while you scroll the chat or type, and comes back when you stop. It shows five chats
+at most, then a count of the rest.
+
+### Automations
+
+On a phone **Automations** lists your automations as cards, two to a row, in place of the desktop's table.
+
+| Part of a card | Shows |
+| --- | --- |
+| Round icon | What starts the automation: a clock for a schedule, the tool's logo for an event, a bolt for one you run by hand. |
+| Switch | On or off. Tap it to turn the automation on or off; the rest of the card is not affected. |
+| Name | Up to two lines. |
+| Last line | When it runs next (**in 12 min**, a time), **On event**, **Manual**, **Off**, or **Running now**. |
+
+Tap a card to open the automation. Hold it for the automation's menu. **List**, **Day**, **Week** and **Month**
+above the cards still switch to the calendar.
 
 ### File icons
 
@@ -313,6 +362,16 @@ An agent on your Mac stopped to ask a question while you were out.
 3. Tap the chat. Read the question and answer it.
 4. To check something first, tap **Settings**, then **Terminal**. The shell runs on your Mac. The terminal has a
    close button; **Chats** takes you back to the chat.
+
+## Example: answer an agent without leaving what you are reading
+
+You are reading a pull request on your phone. An agent in another chat stops to ask which branch to use.
+
+1. A banner slides down from the top: the chat's title, **Needs you**, and the question's first line.
+2. Pull the banner down. The rest of the question shows, with a **Reply** field under it.
+3. Tap the field, type `Use release/2.4`, and tap **Send**.
+4. Volt opens that chat and sends your reply. The agent carries on.
+5. Tap **Pull Requests** to go back to what you were reading.
 
 ## On a slow connection
 

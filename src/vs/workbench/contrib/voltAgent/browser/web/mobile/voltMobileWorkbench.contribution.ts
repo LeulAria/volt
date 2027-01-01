@@ -12,8 +12,10 @@
 // - presentation: menus and context menus rise as bottom sheets (voltMenu.ts, voltMobileContextMenu.ts),
 //   pickers as a sheet (quickInputController.ts), the side bar's views as full-screen pages
 //   (layout.ts), the rest of the workbench behind Settings' tools (voltMobileProfile.ts, voltMobileMore.ts);
-// - navigation: a bottom bar of destinations (voltMobileNavigation.ts), and the system Back closing
-//   whatever is on top (voltSurfaces.ts);
+// - navigation: a floating bottom bar of destinations (voltMobileNavigation.ts), and the system Back
+//   closing whatever is on top (voltSurfaces.ts);
+// - the chats that are not on screen: a status pill over the bar, a banner from the top, and a rail
+//   of other active chats in an open chat (voltMobilePresence.ts);
 // - code: the keys a phone keyboard lacks on a bar above it (voltMobileKeyBar.ts), and editor
 //   defaults for a narrow touch screen (voltMobileEditor.ts);
 // - touch: a press state and a ripple on every control, long press for context menus on iOS, no
@@ -24,6 +26,7 @@
 
 import './media/voltMobileWorkbench.css';
 import './voltMobileHome.js';
+import './voltMobilePresence.js';
 import { $, addDisposableListener, getWindow, isHTMLElement } from '../../../../../../base/browser/dom.js';
 import { VoltDragScroll } from '../../../../../../base/browser/ui/voltMobile/voltDragScroll.js';
 import { installVoltFocusGuard } from '../../../../../../base/browser/ui/voltMobile/voltFocusGuard.js';

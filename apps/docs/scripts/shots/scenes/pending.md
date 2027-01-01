@@ -655,7 +655,7 @@ The `get-started/window-tour-2` shot above must be taken with the chat in focus:
 
 ## Phone chat list and browser file icons
 
-No scene. `remote/web-and-phone-2.webp` still shows the desktop's list as the phone's chat list: retake it with the new Chats page in its second panel. A capture of the browser's Explorer with the desktop's file icons (Material Icon Theme) would go under **File icons** on the same page.
+No scene. `remote/web-and-phone-2.webp` still shows the desktop's list as the phone's chat list, and the bottom bar as a full-width strip: retake it with the floating pill bar (the tab on screen open with its name) and the new Chats page (avatars, the tabs in one pill) in its second panel. A capture of the browser's Explorer with the desktop's file icons (Material Icon Theme) would go under **File icons** on the same page.
 
 | Tag | Page and heading |
 | --- | --- |
@@ -683,4 +683,19 @@ second is the page's own card over the workbench, three seconds after it loads: 
 ```mdx
 <Screenshot src="/docs/shots/remote/web-and-phone-5.webp" alt="Settings on a phone: the Install Volt row with its Install button above the account row and the grid of tools" caption="Install Volt is the first row in Settings until Volt is installed." />
 <Screenshot src="/docs/shots/remote/web-and-phone-6.webp" alt="The Install Volt sheet over Volt on a phone: the Volt icon, what installing gives you, an Install button and Not now" caption="The page offers the install once Volt has loaded." />
+
+## remote/web-and-phone-5: the status pill, a banner and the rail
+
+`remote/web-and-phone.mdx`, under **What your agents are doing**. No scene. It needs a phone-sized browser window (390 wide) on a seeded profile with three chats: two with a turn running and one that stops on a question while another page is on screen. Three panels: Chats with the **2 agents working** pill over the bar; Pull Requests with the banner pulled down and its **Reply** field showing; an open chat with the rail on its right edge and one avatar's name showing.
+
+```mdx
+<Screenshot src="/docs/shots/remote/web-and-phone-5.webp" alt="Volt on a phone: a pill over the bottom bar that reads 2 agents working, a banner at the top with a chat's question and a Reply field, and an open chat with a column of avatars on its right edge and one chat's name beside it" caption="The pill, a banner and the rail keep you posted on the chats that are not on screen." />
+```
+
+## remote/web-and-phone-6: automations as cards
+
+`remote/web-and-phone.mdx`, under **Automations**. No scene. It needs a phone-sized browser window (390 wide) with four automations: two on a schedule, one on a GitHub event, one turned off.
+
+```mdx
+<Screenshot src="/docs/shots/remote/web-and-phone-6.webp" alt="Automations on a phone: four cards, two to a row, each with a round icon, an on/off switch, the automation's name and when it runs next, under the List, Day, Week and Month tabs" caption="Automations as cards on a phone." />
 ```

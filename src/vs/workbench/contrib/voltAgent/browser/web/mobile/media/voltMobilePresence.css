@@ -1,0 +1,527 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * What a phone shows of the chats that are not on its screen (voltMobilePresence.ts): a chat's round
+ * avatar, the status pill over the bottom bar, the banner that slides down from the top, and the
+ * rail of other active chats in an open chat. Everything that floats has an opaque fill, moves by
+ * translate and opacity only, for 160 to 200ms, and is simply there with reduced motion.
+ */
+
+/* ---- A chat's avatar (voltMobileAvatar.ts) -------------------------------------------------- */
+
+.volt-mobile-avatar {
+	position: relative;
+	flex: none;
+	display: block;
+	width: 48px;
+	height: 48px;
+}
+
+/* The tint and the letter's colour are the name's own hue, set by the avatar. */
+.volt-mobile-avatar > .face {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
+	border-radius: 50%;
+	font-size: 19px;
+	line-height: 1;
+	font-weight: 600;
+}
+
+.monaco-workbench .volt-mobile-avatar > .face .codicon[class*='codicon-'] {
+	font-size: 20px;
+	color: inherit;
+}
+
+/* What the chat is doing, on the avatar's shoulder. */
+.volt-mobile-avatar > .dot {
+	position: absolute;
+	right: -1px;
+	bottom: -1px;
+	width: 14px;
+	height: 14px;
+	box-sizing: border-box;
+	border: 2px solid var(--vscode-sideBar-background, var(--vscode-editor-background));
+	border-radius: 50%;
+	background: var(--vscode-charts-blue, #3794ff);
+}
+
+.volt-mobile-avatar > .dot[hidden] {
+	display: none;
+}
+
+.volt-mobile-avatar > .dot.input {
+	background: var(--vscode-charts-orange, #d18616);
+}
+
+.volt-mobile-avatar > .dot.done {
+	background: var(--vscode-charts-green, #3fb950);
+}
+
+.volt-mobile-avatar > .dot.failed {
+	background: var(--vscode-errorForeground, #f85149);
+}
+
+.volt-mobile-avatar > .dot.working {
+	animation: volt-mobile-avatar-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes volt-mobile-avatar-pulse {
+	50% { opacity: 0.4; }
+}
+
+.volt-mobile-avatar.small {
+	width: 36px;
+	height: 36px;
+}
+
+.volt-mobile-avatar.small > .face {
+	font-size: 15px;
+}
+
+.volt-mobile-avatar.small > .dot {
+	width: 12px;
+	height: 12px;
+}
+
+/* ---- The status pill over the bottom bar (voltMobileStatusPill.ts) -------------------------- */
+
+.volt-mobile-status-pill {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-status-pill {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	position: absolute;
+	left: 50%;
+	bottom: calc(var(--volt-bottom-bar, 0px) + 6px);
+	z-index: 79;
+	max-width: calc(100% - 32px);
+	height: 38px;
+	padding: 0 14px 0 12px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 19px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 500;
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+	cursor: pointer;
+	translate: -50% 12px;
+	opacity: 0;
+	pointer-events: none;
+	transition: translate var(--volt-motion, 200ms) cubic-bezier(0.2, 0.8, 0.2, 1), opacity var(--volt-motion-short, 160ms) ease-out, scale var(--volt-motion-short, 160ms) ease-out;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-status-pill.shown {
+	translate: -50% 0;
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-status-pill.shown:is(.volt-pressed, :active) {
+	scale: 0.96;
+}
+
+.volt-mobile-status-pill > .spinner {
+	flex: none;
+	display: flex;
+	color: var(--vscode-charts-blue, #3794ff);
+}
+
+.volt-mobile-status-pill > .text {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-status-pill > .more {
+	flex: none;
+	display: flex;
+	color: color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+}
+
+.volt-mobile-status-pill > .more[hidden] {
+	display: none;
+}
+
+.monaco-workbench .volt-mobile-status-pill .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+/* The chats at work, in the pill's sheet: VS Code's list, rows edge to edge. */
+.volt-mobile-active-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-mobile-active-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 100%;
+	padding: 0 16px;
+	box-sizing: border-box;
+}
+
+.volt-mobile-active-row > .texts {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-mobile-active-row .title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 600;
+}
+
+.volt-mobile-active-row .line {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 13px;
+	line-height: 18px;
+	color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+}
+
+/* ---- The banner from the top (voltMobileBanner.ts) ------------------------------------------ */
+
+.volt-mobile-banner {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-banner {
+	display: block;
+	position: absolute;
+	top: calc(var(--volt-safe-top, 0px) + 8px);
+	left: calc(var(--volt-safe-left, 0px) + 10px);
+	right: calc(var(--volt-safe-right, 0px) + 10px);
+	z-index: 2500;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	border-radius: 20px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	color: var(--vscode-foreground);
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+	/* Off the top edge until it is shown. */
+	translate: 0 calc(-100% - var(--volt-safe-top, 0px) - 24px);
+	opacity: 0;
+	pointer-events: none;
+	transition: translate var(--volt-motion, 200ms) cubic-bezier(0.2, 0.8, 0.2, 1), opacity var(--volt-motion-short, 160ms) ease-out;
+	/* The banner follows the finger itself: the page under it must not scroll. */
+	touch-action: none;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-banner.shown {
+	translate: 0 0;
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-banner.dragging {
+	transition: none;
+}
+
+.volt-mobile-banner > .main {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px 8px;
+	cursor: pointer;
+}
+
+.volt-mobile-banner .texts {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-mobile-banner .head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.volt-mobile-banner .title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 600;
+}
+
+.volt-mobile-banner .kind {
+	flex: none;
+	font-size: 12px;
+	line-height: 20px;
+	font-weight: 600;
+	color: var(--vscode-charts-green, #3fb950);
+}
+
+.volt-mobile-banner.kind-needs .kind {
+	color: var(--vscode-charts-orange, #d18616);
+}
+
+.volt-mobile-banner.kind-failed .kind {
+	color: var(--vscode-errorForeground, #f85149);
+}
+
+.volt-mobile-banner .line {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: 14px;
+	line-height: 19px;
+	color: color-mix(in srgb, var(--vscode-foreground) 68%, transparent);
+}
+
+/* Pulled down, the whole question shows and the reply field is under it. */
+.volt-mobile-banner.expanded .line {
+	-webkit-line-clamp: 4;
+}
+
+.volt-mobile-banner > .reply {
+	display: none;
+	align-items: center;
+	gap: 8px;
+	padding: 2px 12px 8px;
+}
+
+.volt-mobile-banner.expanded > .reply {
+	display: flex;
+	animation: volt-mobile-banner-reply var(--volt-motion-short, 160ms) ease-out;
+}
+
+@keyframes volt-mobile-banner-reply {
+	from { opacity: 0; translate: 0 -6px; }
+}
+
+/* 16px: smaller, and iOS zooms the page when the field takes the keyboard. */
+.volt-mobile-banner > .reply > input {
+	flex: 1;
+	min-width: 0;
+	height: 40px;
+	padding: 0 14px;
+	box-sizing: border-box;
+	border: 0;
+	border-radius: 20px;
+	outline: 0;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	color: var(--vscode-foreground);
+	font: inherit;
+	font-size: 16px;
+	user-select: text;
+	-webkit-user-select: text;
+	touch-action: manipulation;
+}
+
+.volt-mobile-banner > .reply > input:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-mobile-banner > .reply > input::placeholder {
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
+}
+
+.volt-mobile-banner > .reply > .send {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 20px;
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	cursor: pointer;
+}
+
+.volt-mobile-banner > .reply > .send:disabled {
+	opacity: 0.45;
+	cursor: default;
+}
+
+.monaco-workbench .volt-mobile-banner .reply .codicon[class*='codicon-'] {
+	font-size: 18px;
+	color: inherit;
+}
+
+.volt-mobile-banner > .error {
+	padding: 0 16px 6px;
+	font-size: 12px;
+	line-height: 17px;
+	color: var(--vscode-errorForeground, #f85149);
+}
+
+.volt-mobile-banner > .error[hidden] {
+	display: none;
+}
+
+/* Pull it down for the reply, push it up to be rid of it. */
+.volt-mobile-banner > .grip {
+	width: 36px;
+	height: 4px;
+	margin: 0 auto 7px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--vscode-foreground) 24%, transparent);
+}
+
+/* ---- The rail of other active chats (voltMobileAgentRail.ts) -------------------------------- */
+
+.volt-mobile-rail {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-rail {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	position: absolute;
+	top: 32%;
+	right: calc(var(--volt-safe-right, 0px) + 4px);
+	z-index: 45;
+	padding: 4px;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 23px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+	/* Past the right edge until there is someone to show, and while the chat is read or typed in. */
+	translate: calc(100% + 12px) 0;
+	opacity: 0;
+	pointer-events: none;
+	transition: translate var(--volt-motion, 200ms) cubic-bezier(0.2, 0.8, 0.2, 1), opacity var(--volt-motion-short, 160ms) ease-out;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone > .volt-mobile-rail.shown:not(.away) {
+	translate: 0 0;
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.volt-mobile-rail-item {
+	position: relative;
+	display: block;
+	width: 36px;
+	height: 36px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	transition: scale var(--volt-motion-short, 160ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.volt-mobile-rail-item:is(.volt-pressed, :active) {
+	scale: 0.9;
+}
+
+/* The one whose name shows: a ring, so the second tap knows where to land. */
+.volt-mobile-rail-item.peeked {
+	outline: 2px solid color-mix(in srgb, var(--vscode-foreground) 55%, transparent);
+	outline-offset: 1px;
+}
+
+.volt-mobile-rail-item:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
+.volt-mobile-rail > .more {
+	padding: 0 0 3px;
+	font-size: 11px;
+	line-height: 14px;
+	font-weight: 600;
+	color: color-mix(in srgb, var(--vscode-foreground) 60%, transparent);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-mobile-rail > .more[hidden] {
+	display: none;
+}
+
+/* Who it is and what it is doing, beside its avatar. */
+.volt-mobile-rail-peek {
+	position: absolute;
+	right: calc(100% + 8px);
+	top: 0;
+	display: flex;
+	flex-direction: column;
+	max-width: min(62vw, 260px);
+	padding: 7px 12px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: 14px;
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+	white-space: nowrap;
+	pointer-events: none;
+	animation: volt-mobile-rail-peek var(--volt-motion-short, 160ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes volt-mobile-rail-peek {
+	from { opacity: 0; translate: 8px 0; }
+}
+
+.volt-mobile-rail-peek[hidden] {
+	display: none;
+}
+
+.volt-mobile-rail-peek > .name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 14px;
+	line-height: 19px;
+	font-weight: 600;
+}
+
+.volt-mobile-rail-peek > .status {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 12px;
+	line-height: 16px;
+	color: color-mix(in srgb, var(--vscode-foreground) 62%, transparent);
+}
+
+/* ---- Reduced motion ------------------------------------------------------------------------- */
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-avatar > .dot.working,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-banner.expanded > .reply,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-rail-peek {
+	animation: none;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion > .volt-mobile-status-pill,
+.monaco-workbench.volt-mobile-reduced-motion > .volt-mobile-banner,
+.monaco-workbench.volt-mobile-reduced-motion > .volt-mobile-rail,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-rail-item {
+	transition: none;
+	scale: none;
+}

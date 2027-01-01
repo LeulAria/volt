@@ -3,8 +3,8 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// The phone's bottom navigation: a row of destinations (Inbox, Chats, Pull Requests, Automations, Settings)
-// under the workbench, above the home indicator. Features add destinations through
+// The phone's bottom navigation: a floating pill of destinations (Inbox, Chats, Pull Requests,
+// Automations, Settings) under the workbench, above the home indicator. Features add destinations through
 // `VoltMobileDestinations.register`; each says how to open itself and when it is the one on screen,
 // so the bar never needs to know about a feature to show it.
 
@@ -19,6 +19,7 @@ import { localize } from '../../../../../../nls.js';
 import { ContextKeyExpression, IContextKeyService } from '../../../../../../platform/contextkey/common/contextkey.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
+import { mobileNavMetrics, mobileNavState } from './voltMobileNavigationModel.js';
 
 /** Shows the chat's editor on a phone: its open tabs, or the Explorer when it has none (the title bar's Editor button). */
 export const SHOW_MOBILE_EDITOR_COMMAND_ID = 'volt.mobile.showEditor';
@@ -82,21 +83,29 @@ class VoltMobileDestinationRegistry {
 
 export const VoltMobileDestinations = new VoltMobileDestinationRegistry();
 
-/** The bar's height, safe area excluded: icons only, a little lower on a phone on its side. */
-const BAR_HEIGHT = 48;
-const BAR_HEIGHT_LANDSCAPE = 44;
+/** A label the bar could not measure yet (it was not on screen) opens this wide at most. */
+const LABEL_FALLBACK_WIDTH = 120;
 
+/**
+ * The bar: a pill that floats over the bottom edge, clear of the home indicator. Every place is an
+ * icon; the one on screen opens into a lighter pill with its name beside the icon. The workbench
+ * leaves the bar's strip free (voltViewport.ts `setBottomBar`), so no page ends up under it.
+ */
 export class VoltMobileNavigationBar extends Disposable {
 
 	private readonly element: HTMLElement;
+	private readonly pill: HTMLElement;
 	private readonly rendered = this._register(new DisposableStore());
 	private readonly buttons = new Map<string, HTMLButtonElement>();
+	private readonly labels = new Map<string, HTMLElement>();
 	private readonly badges = new Map<string, HTMLElement>();
+	private readonly counts = new Map<string, number>();
 	private shown: IVoltMobileDestination[] = [];
 	private active: string | undefined;
 	/** A tap shows its destination as active at once; reads wait until its open has run. */
 	private pending: string | undefined;
 	private frame: number | undefined;
+	private visible = false;
 
 	constructor(
 		private readonly root: HTMLElement,
@@ -108,6 +117,7 @@ export class VoltMobileNavigationBar extends Disposable {
 		super();
 		this.element = append(root, $('nav.volt-mobile-nav'));
 		this.element.setAttribute('aria-label', localize('voltMobile.nav', "Primary Navigation"));
+		this.pill = append(this.element, $('.volt-mobile-nav-pill'));
 		this._register(toDisposable(() => this.element.remove()));
 
 		this._register(VoltMobileDestinations.onDidChange(() => this.render()));
@@ -151,29 +161,33 @@ export class VoltMobileNavigationBar extends Disposable {
 	private render(): void {
 		this.rendered.clear();
 		this.buttons.clear();
+		this.labels.clear();
 		this.badges.clear();
-		this.element.replaceChildren();
+		this.pill.replaceChildren();
 		this.shown = VoltMobileDestinations.getAll().filter(d => !d.when || this.contextKeyService.contextMatchesRules(d.when));
 		for (const destination of this.shown) {
-			const button = append(this.element, $('button.volt-mobile-nav-item')) as HTMLButtonElement;
+			const button = append(this.pill, $('button.volt-mobile-nav-item')) as HTMLButtonElement;
 			button.type = 'button';
 			button.dataset.destination = destination.id;
 			button.classList.toggle('primary', !!destination.primary);
 			button.setAttribute('aria-label', destination.label);
-			// The ripple swells from the icon, round and wider than it (YouTube's bottom bar).
+			// The ripple swells from the icon, round and wider than it.
 			const indicator = append(button, $('span.volt-mobile-nav-indicator.volt-ripple-host.volt-ripple-round'));
-			indicator.dataset.rippleSize = destination.primary ? '48' : '56';
+			indicator.dataset.rippleSize = '48';
 			indicator.appendChild(destination.strokeIcon ? renderStrokeIcon(button.ownerDocument, destination.strokeIcon) : renderIcon(destination.icon));
 			if (destination.badge) {
 				const badge = append(indicator, $('span.volt-mobile-nav-badge'));
 				badge.hidden = true;
 				this.badges.set(destination.id, badge);
 			}
-			// Icons only: the tab on screen is the bright one; the name is the button's label for screen readers.
+			// The name shows only on the tab on screen; the button's label reads it out everywhere.
+			const label = append(button, $('span.volt-mobile-nav-label'));
+			label.textContent = destination.label;
+			label.setAttribute('aria-hidden', 'true');
+			this.labels.set(destination.id, label);
 			this.rendered.add(addDisposableListener(button, 'click', () => this.open(destination)));
 			this.buttons.set(destination.id, button);
 		}
-		this.element.style.setProperty('--volt-mobile-nav-count', String(this.shown.length));
 		this.updateActive();
 	}
 
@@ -182,7 +196,7 @@ export class VoltMobileNavigationBar extends Disposable {
 		// An action (New Chat) lights nothing: the place it opens lights its own tab once it is up.
 		if (!destination.primary) {
 			this.pending = destination.id;
-			this.setActive(destination.id);
+			this.draw();
 		}
 		try {
 			await this.instantiationService.invokeFunction(accessor => destination.open(accessor));
@@ -197,49 +211,57 @@ export class VoltMobileNavigationBar extends Disposable {
 	}
 
 	private updateActive(): void {
-		this.updateBadges();
-		if (this.pending) {
-			return;
+		for (const destination of this.shown) {
+			if (destination.badge) {
+				this.counts.set(destination.id, this.instantiationService.invokeFunction(accessor => destination.badge!(accessor)));
+			}
 		}
-		const active = this.instantiationService.invokeFunction(accessor => this.shown.find(d => {
-			if (d.primary) {
-				return false;
-			}
-			try {
-				return d.isActive(accessor);
-			} catch {
-				return false;
-			}
-		}));
-		this.setActive(active?.id);
+		if (!this.pending) {
+			this.active = this.instantiationService.invokeFunction(accessor => this.shown.find(d => {
+				if (d.primary) {
+					return false;
+				}
+				try {
+					return d.isActive(accessor);
+				} catch {
+					return false;
+				}
+			}))?.id;
+		}
+		this.draw();
 	}
 
-	private updateBadges(): void {
-		for (const destination of this.shown) {
-			const badge = this.badges.get(destination.id);
-			if (!badge || !destination.badge) {
+	/** Puts the bar's state (voltMobileNavigationModel.ts `mobileNavState`) on its buttons. */
+	private draw(): void {
+		const states = mobileNavState(this.shown.map(d => ({ id: d.id, label: d.label, primary: d.primary, badge: this.counts.get(d.id) })), this.active, this.pending);
+		for (const state of states) {
+			const button = this.buttons.get(state.id);
+			if (!button) {
 				continue;
 			}
-			const count = this.instantiationService.invokeFunction(accessor => destination.badge!(accessor));
-			badge.hidden = count <= 0;
-			badge.textContent = count > 99 ? '99+' : String(count);
-			this.buttons.get(destination.id)?.setAttribute('aria-label', count > 0 ? localize('voltMobile.nav.withCount', "{0}, {1} waiting on you", destination.label, count) : destination.label);
+			button.setAttribute('aria-label', state.ariaLabel);
+			if (button.classList.contains('active') !== state.active) {
+				button.classList.toggle('active', state.active);
+				if (state.active) {
+					button.setAttribute('aria-current', 'page');
+				} else {
+					button.removeAttribute('aria-current');
+				}
+				this.sizeLabel(state.id, state.active);
+			}
+			const badge = this.badges.get(state.id);
+			if (badge) {
+				badge.hidden = !state.badge;
+				badge.textContent = state.badge ?? '';
+			}
 		}
 	}
 
-	private setActive(id: string | undefined): void {
-		if (id === this.active) {
-			return;
-		}
-		this.active = id;
-		for (const [key, button] of this.buttons) {
-			const on = key === id;
-			button.classList.toggle('active', on);
-			if (on) {
-				button.setAttribute('aria-current', 'page');
-			} else {
-				button.removeAttribute('aria-current');
-			}
+	/** The open tab's name is as wide as its text, so the pill opens and closes to the pixel. */
+	private sizeLabel(id: string, open: boolean): void {
+		const label = this.labels.get(id);
+		if (label) {
+			label.style.maxWidth = open ? `${label.scrollWidth || LABEL_FALLBACK_WIDTH}px` : '';
 		}
 	}
 
@@ -247,9 +269,20 @@ export class VoltMobileNavigationBar extends Disposable {
 		const s = this.viewport.state;
 		const visible = s.formFactor === VoltFormFactor.Phone && !s.keyboardOpen && this.shown.length > 0;
 		this.element.classList.toggle('hidden', !visible);
-		const bar = s.landscape ? BAR_HEIGHT_LANDSCAPE : BAR_HEIGHT;
-		this.root.style.setProperty('--volt-mobile-nav-height', `${bar}px`);
-		this.viewport.setBottomBar(visible ? bar + s.safe.bottom : 0);
+		const metrics = mobileNavMetrics(s.landscape, s.safe.bottom);
+		this.root.style.setProperty('--volt-mobile-nav-height', `${metrics.pill}px`);
+		this.element.style.height = `${metrics.total}px`;
+		this.pill.style.marginBottom = `${metrics.lift}px`;
+		this.viewport.setBottomBar(visible ? metrics.total : 0);
+		if (visible && !this.visible) {
+			// Out of sight the name had no width to measure.
+			for (const [id, button] of this.buttons) {
+				if (button.classList.contains('active')) {
+					this.sizeLabel(id, true);
+				}
+			}
+		}
+		this.visible = visible;
 	}
 }
 
