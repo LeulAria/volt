@@ -49,6 +49,29 @@ suite('Volt watched jobs', () => {
 		assert.strictEqual(judgeJobCheck(watch, run('', null, { timedOut: true })).state, 'broken');
 	});
 
+	test('a check whose own tools say it is written wrong is broken, not still running', () => {
+		const watch = spec({ title: 'CI', check: 'gh pr checks 12 | grep -cE "(|fail)"' });
+		// ugrep names the bad pattern over several lines; the last one alone says nothing of the tool.
+		const ugrep = 'ugrep: error: error at position 2\n(|fail)\n  \\___empty (sub)expression';
+		const broken = judgeJobCheck(watch, run(ugrep, 2));
+		assert.strictEqual(broken.state, 'broken');
+		assert.ok(broken.reason?.includes('ugrep: error'), broken.reason);
+		// Even with exit 0 (the pipe ended in `wc -l`), and even where "error" is the fail_pattern.
+		assert.strictEqual(judgeJobCheck(watch, run('grep: Unmatched ( or \\(\n0', 0)).state, 'broken');
+		assert.strictEqual(judgeJobCheck(spec({ title: 'CI', check: 'x', fail_pattern: 'error' }), run(ugrep, 2)).state, 'broken');
+		assert.strictEqual(judgeJobCheck(watch, run('sed: -e expression #1, char 3: unterminated `s\' command', 1)).state, 'broken');
+		assert.strictEqual(judgeJobCheck(watch, run('jq: error: syntax error, unexpected INVALID_CHARACTER (Unix shell quoting issues?) at <top-level>, line 1:\njq: 1 compile error', 3)).state, 'broken');
+		assert.strictEqual(judgeJobCheck(watch, run('zsh:1: parse error near `)\'', 1)).state, 'broken');
+		assert.strictEqual(judgeJobCheck(watch, run('bash: -c: line 1: syntax error near unexpected token `)\'', 2)).state, 'broken');
+		// The job's own output is not the check's: errors it prints leave the job running.
+		assert.strictEqual(judgeJobCheck(watch, run('src/app.ts(3,1): error TS2322: Type mismatch', 1)).state, 'running');
+		assert.strictEqual(judgeJobCheck(watch, run('error: build failed, retrying', 1)).state, 'running');
+		assert.strictEqual(judgeJobCheck(watch, run('jq: error (at <stdin>:1): Cannot iterate over null', 5)).state, 'running');
+		assert.strictEqual(judgeJobCheck(watch, run('3/8 jobs', 1)).state, 'running');
+		// A pid watch has no check of Volt's to be wrong.
+		assert.strictEqual(judgeJobCheck(spec({ title: 'Bench', pid: 42 }), run('grep: Unmatched ( or \\(', 0, { alive: true })).state, 'running');
+	});
+
 	test('done_pattern and fail_pattern read the output, not the exit code', () => {
 		const watch = spec({ title: 'CI', check: 'gh run view 1 --json status -q .status', done_pattern: '^completed', fail_pattern: 'failure' });
 		assert.strictEqual(judgeJobCheck(watch, run('in_progress')).state, 'running');

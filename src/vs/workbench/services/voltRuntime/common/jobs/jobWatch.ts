@@ -267,6 +267,25 @@ function matches(pattern: string | undefined, output: string): boolean {
 	}
 }
 
+/**
+ * A check's own tools saying the check is written wrong: a pattern grep cannot compile, a script
+ * sed, awk or jq cannot parse, a shell syntax error. Such a check fails the same way every time
+ * and says nothing about the job, so it must not count as "still running" until the watch times
+ * out (a row that animated for an hour over `ugrep: error: … empty (sub)expression`). Only what
+ * these tools print about themselves: a job's own "error:" lines never match.
+ */
+const CHECK_TOOL_ERRORS: readonly RegExp[] = [
+	/^(?:[uefp]?grep|rg): .*(?:\berror\b|unmatched|unbalanced|invalid|unrecognized option|trailing backslash|empty \(sub\)expression|regex parse)/i,
+	/^(?:g?sed|g?awk|mawk): .*(?:syntax error|unterminated|unknown (?:command|option)|invalid (?:command|option)|illegal option|extra characters|parse error)/i,
+	/^jq: error: .*(?:syntax error|compile)|^jq: \d+ compile errors?\b/i,
+	/^(?:(?:ba|z|da|k)?sh|\/bin\/(?:ba|z|da)?sh)(?::| -c:).*(?:syntax error|parse error|unexpected (?:token|EOF|end of file)|unmatched)/i,
+];
+
+/** The line in which one of the check's own tools says the check cannot work as written, if any. */
+export function checkToolError(lines: readonly string[]): string | undefined {
+	return lines.find(line => CHECK_TOOL_ERRORS.some(pattern => pattern.test(line)));
+}
+
 /** What one check says about the job. */
 export function judgeJobCheck(spec: Pick<IJobWatchSpec, 'pid' | 'donePattern' | 'failPattern' | 'check'>, run: IJobCheckRun): IJobCheckOutcome {
 	const lines = cleanOutputLines(run.output);
@@ -281,6 +300,11 @@ export function judgeJobCheck(spec: Pick<IJobWatchSpec, 'pid' | 'donePattern' | 
 	}
 	if (spec.check && (run.exitCode === 126 || run.exitCode === 127)) {
 		return { ...base, state: 'broken', reason: `the check could not run (exit ${run.exitCode})${last ? `: ${clip(last, LINE_CHARS)}` : ''}` };
+	}
+	// Before the patterns: "ugrep: error" would match a fail_pattern of "error" and call the job failed.
+	const toolError = spec.check ? checkToolError(lines) : undefined;
+	if (toolError) {
+		return { ...base, state: 'broken', reason: `the check printed an error of its own: ${clip(toolError, LINE_CHARS)}` };
 	}
 	const output = lines.join('\n');
 	if (matches(spec.failPattern, output) || json?.failed) {
