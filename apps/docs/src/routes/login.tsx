@@ -246,7 +246,7 @@ function AddressForm() {
           aria-describedby={hintId}
           className={cn(
             // 16px on phones, so iOS doesn't zoom into the field
-            "h-11 w-full min-w-0 shrink-0 rounded-[6px] border bg-transparent px-3.5 font-mono text-[16px] text-white outline-none transition-colors placeholder:text-white/35 focus:border-white/45 sm:flex-1 sm:shrink sm:text-[13px]",
+            "h-11 w-full min-w-0 shrink-0 rounded-[6px] border bg-transparent px-3.5 text-[16px] text-white outline-none transition-colors placeholder:text-white/35 focus:border-white/45 sm:flex-1 sm:shrink sm:text-[13px]",
             invalid ? "border-red-400/70" : "border-white/15",
           )}
         />
