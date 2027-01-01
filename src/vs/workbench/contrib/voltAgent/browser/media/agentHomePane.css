@@ -3276,7 +3276,11 @@ html.volt-layout-agent-window body {
 	overflow: hidden;
 }
 
-.volt-agent-activity-item {
+/*
+ * Scoped to the bar: agentEditor.css styles chat activity lines with the same class (baseline aligned,
+ * padded), and whichever file loads last would otherwise decide where the rail's icons sit.
+ */
+.volt-agent-activity-bar .volt-agent-activity-item {
 	position: relative;
 	display: flex;
 	align-items: center;
