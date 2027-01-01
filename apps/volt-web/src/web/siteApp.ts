@@ -39,6 +39,13 @@ const ICONS = {
 	laptop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19h20"/></svg>',
 	qr: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4" rx=".5"/><rect x="13" y="13" width="4" height="4" rx=".5"/><path d="M13 7h4v4M7 13v4h4"/></svg>',
 	check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+	circle: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/></svg>',
+	loading: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.5a7.5 7.5 0 1 1-7.5 7.5"/></svg>',
+	error: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="m9 9 6 6M15 9l-6 6"/></svg>',
+	inbox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13h5l1.5 2.5h5L16 13h5"/><path d="M5.5 5h13L21 13v5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18v-5z"/></svg>',
+	library: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M9.5 4v16M14 4.5l5 15"/></svg>',
+	extensions: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="6" height="6" rx="1"/><rect x="10" y="16" width="6" height="4" rx="1"/><rect x="4" y="16" width="6" height="4" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/></svg>',
+	refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4v4h-4"/></svg>',
 	arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
 	download: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
 	google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3a7.2 7.2 0 0 1-10.8-3.8h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8l4-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1A7.2 7.2 0 0 1 12 4.8z"/></svg>',
@@ -68,11 +75,12 @@ function frame(): IFrame {
 	const sidebarStatus = h('div', { class: 'sb-empty' });
 	const avatar = h('button', { class: 'rail-avatar', type: 'button', 'aria-label': 'Account' });
 	const rail = h('nav', { class: 'rail', 'aria-hidden': 'true' },
-		h('div', { class: 'rail-top' }, icon('chat', 'rail-ico active'), icon('branch', 'rail-ico'), icon('clock', 'rail-ico'), icon('chart', 'rail-ico')),
-		h('div', { class: 'rail-bottom' }, icon('gear', 'rail-ico')));
+		h('div', { class: 'rail-top' }, icon('inbox', 'rail-ico'), icon('chat', 'rail-ico active'), icon('branch', 'rail-ico'), icon('clock', 'rail-ico'), icon('library', 'rail-ico'), icon('chart', 'rail-ico'), icon('extensions', 'rail-ico')),
+		h('div', { class: 'rail-bottom' }, icon('refresh', 'rail-ico'), icon('gear', 'rail-ico')));
 	const sidebar = h('aside', { class: 'sb' },
 		h('div', { class: 'sb-head' }, icon('bolt', 'sb-bolt'), h('span', null, 'VOLT')),
 		h('div', { class: 'sb-search' }, icon('search', 'ico'), h('span', null, 'Search')),
+		h('div', { class: 'sb-section' }, 'Agents'),
 		sidebarStatus);
 	const stage = h('div', { class: 'stage' });
 	const main = h('main', { class: 'wb-main' },
@@ -104,13 +112,13 @@ export async function startSite(root: HTMLElement): Promise<void> {
 	const setCard = (...children: (Node | null)[]) => {
 		replace(ui.card, ...children);
 		ui.root.classList.remove('live');
-		ui.card.classList.remove('enter');
+		ui.card.classList.remove('enter', 'busy');
 		void ui.card.offsetWidth;
 		ui.card.classList.add('enter');
 	};
 	const title = (text: string, lede?: string | Node) => [
-		h('div', { class: 'cc-mark' }, icon('bolt', 'cc-bolt')),
-		h('h1', { id: 'connect-title', class: 'cc-title' }, text),
+		h('div', { class: 'cc-progress', 'aria-hidden': 'true' }),
+		h('div', { class: 'cc-head' }, icon('bolt', 'cc-bolt'), h('h1', { id: 'connect-title', class: 'cc-title' }, text)),
 		lede ? h('p', { class: 'cc-lede' }, lede) : null,
 	];
 	const sidebar = (text: string) => replace(ui.sidebarStatus, h('span', { class: 'sb-dot' }), text);
@@ -170,10 +178,31 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				location.assign(`${API_BASE}/api/auth/google/start?${new URLSearchParams({ return: APP_PATH })}`);
 			},
 		}, icon('google', 'ico g'), 'Continue with Google');
+		const dev = h('div', { class: 'cc-dev', hidden: true });
 		setCard(...title('Sign in to Volt', 'Use the Google account you signed in with in Volt on your computer.'),
 			notice ? h('p', { class: 'cc-error', role: 'alert' }, notice) : null,
-			h('div', { class: 'cc-actions' }, button));
+			h('div', { class: 'cc-actions' }, button),
+			dev);
 		button.focus();
+		// A local dev server (the site says so; never a deployed one): sign in without Google.
+		void api.config().then(config => {
+			if (!config.devSignIn) {
+				return;
+			}
+			const devButton = h('button', {
+				class: 'btn ghost wide', type: 'button', onclick: async () => {
+					devButton.disabled = true;
+					const answer = await fetch(`${API_BASE}/api/auth/dev`, { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
+					if (!answer?.ok) {
+						devButton.disabled = false;
+						return;
+					}
+					void render();
+				},
+			}, 'Continue with dev');
+			replace(dev, h('span', { class: 'cc-dev-label' }, 'Local development'), devButton);
+			dev.hidden = false;
+		}, () => undefined);
 	}
 
 	//#endregion
@@ -191,6 +220,11 @@ export async function startSite(root: HTMLElement): Promise<void> {
 
 	const STEPS = ['Reaching your computer', 'Securing the connection', 'Loading Volt'] as const;
 
+	/** What a browser's own error means for the person holding it. */
+	const friendly = (message: string) => /ServiceWorker|service worker/i.test(message)
+		? 'This browser does not let getvolt.dev run Volt (service workers are off, as in some private windows and in-app browsers). Open getvolt.dev in Safari, Chrome or Edge.'
+		: message;
+
 	/** Connects to a computer this browser trusts (or is pairing with) and shows its workbench. */
 	function connect(computer: IKnownComputer, pairing?: { pairId: string; secret: string }): void {
 		const mine = ++turn;
@@ -200,23 +234,37 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			history.replaceState(null, '', `${APP_PATH}#d=${computer.id}`);
 		}
 		sidebar(`Connecting to ${computer.name}`);
-		const steps = STEPS.map(label => h('li', { class: 'step' }, h('span', { class: 'step-mark' }, h('span', { class: 'spinner' }), icon('check', 'step-check')), h('span', null, label)));
+		const steps = STEPS.map(label => h('li', { class: 'step' },
+			h('span', { class: 'step-mark' }, icon('circle', 'si si-todo'), icon('loading', 'si si-active'), icon('check', 'si si-done'), icon('error', 'si si-failed')),
+			h('span', null, label)));
 		const error = h('p', { class: 'cc-error', role: 'alert', hidden: true });
 		const actions = h('div', { class: 'cc-actions', hidden: true });
 		setCard(...title(pairing ? `Pairing with ${computer.name}` : `Connecting to ${computer.name}`, pairing ? 'This browser is added to your computer, then Volt opens here.' : 'A direct, encrypted connection to your computer.'),
 			h('ol', { class: 'steps' }, ...steps), error, actions);
-		const stepTo = (index: number) => steps.forEach((step, i) => { step.dataset.state = i < index ? 'done' : i === index ? 'active' : 'todo'; });
+		let failed = false;
+		// Once something failed, the rows stay as they were when it did (a link coming up later changes nothing).
+		const stepTo = (index: number) => !failed && steps.forEach((step, i) => { step.dataset.state = i < index ? 'done' : i === index ? 'active' : 'todo'; });
 		stepTo(0);
+		ui.card.classList.add('busy');
 
 		const identityNow = identity!;
 		const active = session = new RemoteSession({ identity: identityNow, computer, pairing, client: false });
-		const fail = (message: string, retry = true) => {
+		/** `at`: the row that failed, when it is not the one in progress (the browser refusing to load Volt is the last). */
+		const fail = (message: string, retry = true, at?: number) => {
 			if (mine !== turn) {
 				return;
 			}
-			steps.forEach(step => { if (step.dataset.state === 'active') { step.dataset.state = 'failed'; } });
+			failed = true;
+			ui.card.classList.remove('busy');
+			steps.forEach((step, i) => {
+				if (at === undefined ? step.dataset.state === 'active' : i === at) {
+					step.dataset.state = 'failed';
+				} else if (at !== undefined && step.dataset.state === 'active') {
+					step.dataset.state = 'todo';
+				}
+			});
 			error.hidden = false;
-			error.textContent = message;
+			error.textContent = friendly(message);
 			actions.hidden = false;
 			replace(actions,
 				retry ? h('button', { class: 'btn white', type: 'button', onclick: () => connect(computer) }, 'Try again') : null,
@@ -262,11 +310,12 @@ export async function startSite(root: HTMLElement): Promise<void> {
 					return;
 				}
 				steps.forEach(step => { step.dataset.state = 'done'; });
+				ui.card.classList.remove('busy');
 				document.title = `${computer.name} · Volt`;
 				// Let the workbench paint its first frame, then hand it the window.
 				setTimeout(() => { if (mine === turn) { ui.root.classList.add('live'); } }, 450);
 			},
-			onError: message => fail(message),
+			onError: message => fail(message, !/ServiceWorker|service worker/i.test(message), STEPS.length - 1),
 		});
 		replace(ui.stage, view.element);
 		active.start();
@@ -277,7 +326,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 	//#region Your computers
 
 	function pairSteps(): HTMLElement {
-		const input = h('input', { class: 'cc-input', placeholder: 'Or paste the link from Copy link', 'aria-label': 'Pairing link', spellcheck: 'false', autocomplete: 'off' });
+		const input = h('input', { class: 'cc-input', placeholder: 'Paste the pairing link', 'aria-label': 'Pairing link', spellcheck: 'false', autocomplete: 'off' });
 		const linkError = h('p', { class: 'cc-error', role: 'alert', hidden: true });
 		const open = () => {
 			const value = input.value.trim();
