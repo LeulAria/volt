@@ -1,0 +1,58 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The waiting chip, first in the composer's row (agentWaitingChip.ts). It is the terminals chip in
+ * shape (agentTerminals.css, `.terminal-runs`): the row's loader, the wait's title, its progress or
+ * clock in the muted detail, "+2" when the chat waits on more, and a × that stops a single wait.
+ */
+
+/* Compact beside the row's other chips, like the usage-limit chip. */
+.volt-agent-composer-chip.volt-agent-wait-chip > .volt-agent-terminal-runs-main {
+	gap: 6px;
+	padding: 0 8px 0 10px;
+	font-size: 12px;
+}
+
+/* The loader and a timer's clock take the chip's own text colour: a wait is no alarm. */
+.volt-agent-wait-chip-mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	color: inherit;
+}
+
+.monaco-workbench .volt-agent-composer-chip.volt-agent-wait-chip .volt-agent-wait-chip-mark .codicon[class*='codicon-'] {
+	font-size: 12px;
+	color: inherit;
+}
+
+/* The title gives way first; the progress and the clock are what the user came to read. */
+.volt-agent-composer-chip.volt-agent-wait-chip .volt-agent-terminal-runs-label {
+	max-width: 260px;
+}
+
+.volt-agent-composer-chip.volt-agent-wait-chip .volt-agent-terminal-runs-detail {
+	flex: none;
+	max-width: 180px;
+}
+
+/* A watched pull request with no checks running has nothing to count. */
+.volt-agent-composer-chip.volt-agent-wait-chip .volt-agent-terminal-runs-detail:empty {
+	display: none;
+}
+
+/* "+2": the other waits, a click on the chip away. */
+.volt-agent-wait-chip-more {
+	flex: none;
+	padding: 0 6px;
+	height: 16px;
+	line-height: 16px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	color: color-mix(in srgb, var(--vscode-foreground) 75%, transparent);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
