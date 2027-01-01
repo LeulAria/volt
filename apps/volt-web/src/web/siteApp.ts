@@ -11,7 +11,7 @@
 //   /connect#v=1&d=…     a QR code's link: pair, then open it (kept in this tab, then `#pair`)
 //   /connect#d=<id>      one computer (the account page's Launch)
 
-import { IHostAction, installHost } from './hostPage';
+import { hostLinkOf, IHostAction, installHost } from './hostPage';
 import { b64u } from '../shared/bytes.mjs';
 import { parsePairingFragment } from '../shared/handshake.mjs';
 import { controlPlaneProof, sign } from '../shared/identity.mjs';
@@ -636,6 +636,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		session = undefined;
 		replace(ui.stage);
 		host.reset();
+		host.linkChanged('online');
 		host.accountChanged();
 		ui.root.classList.remove('live');
 	}
@@ -774,6 +775,10 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				return;
 			}
 			restatus();
+			// The workbench in the frame is told (`__voltHost.link`), so it can leave the saying to this page.
+			if (ui.root.classList.contains('live')) {
+				host.linkChanged(hostLinkOf(state, navigator.onLine !== false));
+			}
 			if (state === 'handshake') {
 				stepTo(1);
 			} else if (state === 'ready') {

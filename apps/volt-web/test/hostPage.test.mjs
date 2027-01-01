@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { keyboardHeight } from '../src/web/hostPage.ts';
+import { hostLinkOf, keyboardHeight } from '../src/web/hostPage.ts';
 
 describe('the keyboard over the page', () => {
 	test('an overlaid keyboard (iOS) is what the visual viewport lost at the bottom', () => {
@@ -25,5 +25,19 @@ describe('the keyboard over the page', () => {
 
 	test('a page that shrank for the keyboard (Android) has nothing left covered', () => {
 		assert.equal(keyboardHeight(508, { height: 508, offsetTop: 0, scale: 1 }), 0);
+	});
+});
+
+describe('the connection, as the page tells the workbench in its frame', () => {
+	test('up only when the link is ready', () => {
+		assert.equal(hostLinkOf('ready', true), 'online');
+		for (const state of ['connecting', 'handshake', 'waiting', 'failed']) {
+			assert.equal(hostLinkOf(state, true), 'reconnecting', state);
+		}
+	});
+
+	test('without a network it is waiting for one, not trying', () => {
+		assert.equal(hostLinkOf('waiting', false), 'offline');
+		assert.equal(hostLinkOf('ready', false), 'online', 'a link that still answers is up, whatever the browser thinks of the network');
 	});
 });

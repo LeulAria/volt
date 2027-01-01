@@ -25,6 +25,14 @@ export interface IHostAccount {
 	readonly computer?: string;
 }
 
+/** The page's connection to the computer: up, being made again, or waiting for a network. */
+export type HostLink = 'online' | 'reconnecting' | 'offline';
+
+/** What the page's connection is, for the workbench in its frame. */
+export function hostLinkOf(linkState: string, online: boolean): HostLink {
+	return linkState === 'ready' ? 'online' : online ? 'reconnecting' : 'offline';
+}
+
 interface IRect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 
 /** The viewport shrinking by less than this is a browser's toolbar, not a keyboard. */
@@ -94,10 +102,13 @@ export function installHost(root: HTMLElement, account: () => IHostAccount | und
 		}
 	}
 
+	let link: HostLink = 'online';
 	const host = {
 		version: 1 as const,
 		get viewport() { return viewport; },
 		get account() { return account(); },
+		/** The connection to the computer, as the page sees it: the page shows its own quiet status while it is not `online`. */
+		get link() { return link; },
 		get actions() { return actions().map(({ id, label, icon, danger }) => ({ id, label, icon, danger })); },
 		events,
 		edgeToEdge: () => root.classList.add('edge'),
@@ -109,5 +120,12 @@ export function installHost(root: HTMLElement, account: () => IHostAccount | und
 		accountChanged: () => events.dispatchEvent(new Event('account')),
 		/** The workbench left the frame: the next one says again whether it lays out edge to edge. */
 		reset: () => root.classList.remove('edge'),
+		/** The connection under the workbench dropped, is being made again, or is back. */
+		linkChanged: (next: HostLink) => {
+			if (next !== link) {
+				link = next;
+				events.dispatchEvent(new Event('link'));
+			}
+		},
 	};
 }

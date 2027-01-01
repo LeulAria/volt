@@ -16,8 +16,10 @@
 
 import { tunnelFetch } from '../client/tunnel.mjs';
 import { injectShim, isHtml, isWorkbenchPage, LINK_ENCODING, machineIdOf, machineRequest, SERVICE_WORKER_SCOPE, SERVICE_WORKER_URL, workbenchAnswerHeaders, workbenchRequestHeaders, workbenchUrl } from '../client/machine.mjs';
+import { linkStatus, STATUS_STEPS_MS } from '../client/reconnect.mjs';
 import { utf8 } from '../shared/bytes.mjs';
 import { h } from './dom';
+import { SITE } from './env';
 import type { RemoteSession } from './session';
 
 interface IFetchMessage {
@@ -50,8 +52,8 @@ interface IMachineBridge {
 	openSocket(url: string, protocols: string[]): unknown;
 }
 
-/** How long the link may be down before the frame is covered with a notice. */
-const OVERLAY_AFTER_MS = 2_500;
+/** How often a request that changes nothing on the computer is asked again when the connection went under it. */
+const LINK_RETRIES = 2;
 /** How long a request waits for the connection: one of a running workbench, one of a workbench started from kept files before the connection was ever up, and the worker's own. */
 const LINK_WAIT_MS = 30_000;
 const FIRST_LINK_WAIT_MS = 90_000;
@@ -162,7 +164,13 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 	const message = h('p', { class: 'workbench-message', role: 'status' });
 	const actions = h('div', { class: 'workbench-actions' });
 	const overlay = h('div', { class: 'workbench-overlay', hidden: true }, h('div', { class: 'card workbench-card' }, h('h1', null, session.computer.name), message, actions));
-	const element = h('div', { class: 'workbench', 'data-state': 'starting' }, frame, overlay);
+	// The connection's quiet status over a workbench in use: a thin bar along the top, then a small
+	// line with it. The workbench under it stays as it is, and stays usable.
+	const statusBar = h('div', { class: 'link-bar', 'aria-hidden': 'true', hidden: true });
+	const statusText = h('span', { class: 'link-text' });
+	const statusTry = h('button', { class: 'link-try', type: 'button', hidden: true, onclick: () => session.link.nudge('user') }, 'Try now');
+	const statusPill = h('div', { class: 'link-pill', role: 'status', hidden: true }, h('span', { class: 'link-spin', 'aria-hidden': 'true' }), statusText, statusTry);
+	const element = h('div', { class: 'workbench', 'data-state': 'starting' }, frame, statusBar, statusPill, overlay);
 	let disposed = false;
 	let machine = '';
 	let hostPort: MessagePort | undefined;
@@ -213,7 +221,11 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 			});
 		});
 	};
-	let overlayTimer: ReturnType<typeof setTimeout> | undefined;
+	/** What the card over the frame is up for: the link having given up, or the workbench not starting. */
+	let cardFor: 'link' | 'start' | undefined;
+	/** Since when the link is not ready; undefined while it is. */
+	let downSince: number | undefined = session.link.state === 'ready' ? undefined : Date.now();
+	let statusTimer: ReturnType<typeof setTimeout> | undefined;
 	const inflight = new Set<AbortController>();
 	// A dev workbench asks for hundreds of modules at once, more than the link's open streams
 	// allow (the mux refuses past 256): requests wait for a slot, held until their body is read.
@@ -241,8 +253,7 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 		overlay.hidden = false;
 	};
 	const hide = () => {
-		clearTimeout(overlayTimer);
-		overlayTimer = undefined;
+		cardFor = undefined;
 		overlay.hidden = true;
 	};
 	const back = { label: 'Your computers', run: onLeave };
@@ -323,7 +334,7 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 		}
 		try {
 			const wait = request.patient ? PATIENT_LINK_WAIT_MS : everReady ? LINK_WAIT_MS : FIRST_LINK_WAIT_MS;
-			const send = async () => {
+			const sendOnce = async () => {
 				const headers = headersFor(request.headers);
 				if (CAN_INFLATE && request.method === 'GET' && !headers.range) {
 					headers['accept-encoding'] = LINK_ENCODING;
@@ -334,6 +345,22 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 					body: request.body ? new Uint8Array(request.body) : undefined,
 					signal: abort.signal,
 				}));
+			};
+			// A request waits here for the connection, however it comes back. One that was already on
+			// its way when the connection went is asked again on the next one only if asking twice
+			// changes nothing on the computer (a read). Anything else is answered as failed: the
+			// computer may have done it, and it is never sent a second time behind the person's back.
+			const repeatable = request.method === 'GET' || request.method === 'HEAD';
+			const send = async () => {
+				for (let tries = 0; ; tries++) {
+					try {
+						return await sendOnce();
+					} catch (err) {
+						if (!repeatable || cancelled || tries >= LINK_RETRIES || (err as { code?: string } | undefined)?.code !== 'disconnected') {
+							throw err;
+						}
+					}
+				}
 			};
 			let res = await send();
 			// The computer no longer takes this browser's token (it ran out or was replaced): a browser it
@@ -604,6 +631,7 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 		launched = true;
 		element.dataset.state = 'ready';
 		element.dataset.launch = how;
+		drawStatus();
 		frame.addEventListener('load', onFrameLoad);
 		mark('frame-start', how);
 		frame.src = workbenchUrl(machine);
@@ -706,35 +734,68 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 
 	//#endregion
 
-	const onLink = () => {
+	/**
+	 * The one thing this page says about the connection (`linkStatus`): nothing, the quiet status
+	 * (the bar, then the line with it, then "Try now" on it), or the card when the link gave up.
+	 * Never two of them: the frame stays, and is not covered while the link comes back by itself.
+	 */
+	function drawStatus(): void {
+		clearTimeout(statusTimer);
+		statusTimer = undefined;
+		if (disposed) {
+			return;
+		}
 		const { link } = session;
-		if (link.state === 'ready') {
+		// Embedded: until the workbench is in the frame, the page around it says how it is going.
+		const mine = !(options.embedded && element.dataset.state !== 'ready');
+		const downFor = downSince === undefined ? 0 : Date.now() - downSince;
+		const status = mine ? linkStatus({
+			state: link.state, errorCode: link.error?.code, errorMessage: link.error?.message, online: navigator.onLine !== false,
+			downForMs: downFor, name: session.computer.name, wasReady: everReady, site: SITE ? 'getvolt.dev' : 'Volt Web',
+		}) : { surface: 'none' as const };
+		// Nothing is in the frame yet (a page that shows no progress of its own, before the first
+		// connection): there is no workbench to keep usable, so the same words go on the card, with
+		// the way back. Still one thing.
+		const empty = status.surface === 'status' && element.dataset.state !== 'ready';
+		statusBar.hidden = status.surface !== 'status' || empty;
+		statusPill.hidden = status.surface !== 'status' || empty || !status.pill;
+		if (status.surface === 'status') {
+			statusText.textContent = status.text;
+			statusTry.hidden = !status.tryNow;
+		}
+		element.dataset.link = status.surface === 'status' ? 'reconnecting' : status.surface === 'card' ? 'failed' : 'ok';
+		if (status.surface === 'card') {
+			show(status.text, status.retry ? [{ label: 'Try again', primary: true, run: () => link.restart() }, back] : [back]);
+			cardFor = 'link';
+		} else if (status.surface === 'status' && empty) {
+			show(status.text, status.tryNow ? [{ label: 'Try now', run: () => link.nudge('user') }, back] : [back]);
+			cardFor = 'link';
+		} else if (cardFor === 'link') {
+			hide();
+		}
+		// Drawn again when what it says changes with time alone.
+		const next = mine && downSince !== undefined && link.state !== 'failed' ? STATUS_STEPS_MS.find(step => step > downFor) : undefined;
+		if (next !== undefined) {
+			statusTimer = setTimeout(drawStatus, next - downFor + 1);
+		}
+	}
+	const onNetwork = () => drawStatus();
+	addEventListener('online', onNetwork);
+	addEventListener('offline', onNetwork);
+
+	const onLink = () => {
+		if (session.link.state === 'ready') {
 			if (!everReady) {
 				everReady = true;
 				mark('link-ready');
 			}
-			hide();
+			downSince = undefined;
+			drawStatus();
 			restartIfStale();
 			return;
 		}
-		// Embedded: until the workbench is in the frame, the page around it says how it is going.
-		if (options.embedded && element.dataset.state !== 'ready') {
-			return;
-		}
-		if (link.state === 'failed') {
-			const final = link.error && ['revoked', 'not_paired'].includes(link.error.code);
-			show(link.error?.message ?? 'The connection to your computer was lost.', final ? [back] : [{ label: 'Try again', primary: true, run: () => link.restart() }, back]);
-			return;
-		}
-		// Reconnecting: the frame stays. Say so only when it takes a while.
-		if (overlay.hidden && !overlayTimer) {
-			overlayTimer = setTimeout(() => {
-				overlayTimer = undefined;
-				if (session.link.state !== 'ready') {
-					show(`${element.dataset.state === 'ready' ? 'Reconnecting' : 'Connecting'} to ${session.computer.name}…`, [{ label: 'Try now', run: () => session.link.nudge() }, back]);
-				}
-			}, element.dataset.state === 'ready' ? OVERLAY_AFTER_MS : 0);
-		}
+		downSince ??= Date.now();
+		drawStatus();
 	};
 	const offLink = session.link.onState(onLink);
 	onLink();
@@ -749,6 +810,7 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 			return;
 		}
 		show(message, [{ label: 'Try again', primary: true, run: () => location.reload() }, back]);
+		cardFor = 'start';
 	});
 
 	return {
@@ -760,7 +822,9 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 			offLink();
 			removeEventListener('pagehide', onPageHide);
 			removeEventListener('pageshow', onPageShow);
-			clearTimeout(overlayTimer);
+			removeEventListener('online', onNetwork);
+			removeEventListener('offline', onNetwork);
+			clearTimeout(statusTimer);
 			navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
 			closeHostPorts();
 			for (const abort of inflight) {

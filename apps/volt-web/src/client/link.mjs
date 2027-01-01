@@ -5,22 +5,38 @@
 
 // One device's connection to one computer: a WebRTC data channel negotiated through the control
 // plane, the handshake that proves both ends, and the mux that carries requests and sockets. When
-// the connection drops it is made again, with a growing wait between attempts; what ran on top of
-// it (Volt's client) resumes by itself.
+// the connection drops it is made again at once, then with a growing wait between attempts; what
+// ran on top of it (Volt's client, the workbench's sockets) resumes by itself.
+//
+// A drop is found fast (the browser's own connection states, the channel closing, a heartbeat the
+// computer stops answering) and answered with a new connection and the full handshake, with this
+// device's own key: the computer's WebRTC library does not restart ICE on a connection it has
+// ("ICE restart is not supported", libdatachannel), so there is no shorter way back, and none
+// that proves less.
 
 import { b64u, randomBytes, unb64u } from '../shared/bytes.mjs';
 import { clientSigned, desktopSigned, HANDSHAKE_TIMEOUT_MS, NONCE_BYTES, pairProofInput, PEER_CHANNEL_LABEL, PEER_PROTOCOL_VERSION, sdpFingerprint, transcriptHash } from '../shared/handshake.mjs';
 import { deviceIdOf, hmacSha256, sign, verify } from '../shared/identity.mjs';
 import { CHANNEL_LOW_WATER_BYTES, Mux } from '../shared/mux.mjs';
+import { FINAL_CODES, reconnectDelay } from './reconnect.mjs';
 import { TunnelSocket, tunnelFetch } from './tunnel.mjs';
 
-const CONNECT_TIMEOUT_MS = 30_000;
-const PING_EVERY_MS = 10_000;
-const BACKOFF_MIN_MS = 500;
-const BACKOFF_MAX_MS = 20_000;
-
-/** Errors that trying again cannot fix. */
-const FINAL_CODES = new Set(['revoked', 'not_paired', 'untrusted', 'unauthorized', 'bad_signature']);
+const CONNECT_TIMEOUT_MS = 20_000;
+/** The heartbeat of a ready connection: a computer that stops answering is noticed within these two together. */
+const PING_EVERY_MS = 4_000;
+const PING_TIMEOUT_MS = 3_000;
+/** A connection there is reason to doubt (the browser lost the path, the page woke up) is asked at once, and not waited on for long. */
+const PROBE_TIMEOUT_MS = 1_500;
+/** A connection that stayed up this long was a good one: the waits after its drop start over. */
+const STABLE_AFTER_MS = 5_000;
+/** An attempt older than this when the network changes was begun on a path that is gone: it starts over. */
+const STALLED_ATTEMPT_MS = 3_000;
+/** A heartbeat's timer that ran this much past its time says the page was not running, not that the computer is gone. */
+const LATE_TIMER_MS = 400;
+/** Wake-ups closer together than this count as one. */
+const NUDGE_GAP_MS = 1_000;
+/** The computer said this device failed too often: not asked again before this. */
+const RATE_LIMITED_WAIT_MS = 30_000;
 
 export class PeerError extends Error {
 	/** @param {string} code @param {string} message */
@@ -42,6 +58,7 @@ export class PeerError extends Error {
  * @property {string} name     this device's name in the computer's lists
  * @property {'browser' | 'phone' | 'tablet'} [kind]
  * @property {boolean} [relayOnly]   only through the TURN relay (to test the fallback)
+ * @property {() => boolean} [hidden]   whether the page is in the background (default: the document's visibility)
  * @property {(message: string) => void} [log]
  */
 
@@ -67,9 +84,12 @@ export class PeerLink {
 		this.waiters = [];
 		this.closed = false;
 		this.timings = {};
+		/** When the page last woke up (`performance.now()`): a heartbeat that ran out around then proves nothing. */
+		this.wokeAt = -Infinity;
+		this.nudgedAt = -Infinity;
 		this.onPresence = (deviceId, online) => {
 			// The computer came back: do not sit out the rest of the wait.
-			if (online && deviceId === options.desktop.id && this.state === 'waiting') {
+			if (online && deviceId === options.desktop.id && this.state === 'waiting' && this.error?.code !== 'rate_limited') {
 				clearTimeout(this.retryTimer);
 				void this.connect();
 			}
@@ -135,20 +155,92 @@ export class PeerLink {
 		this.sendControl({ t: 'grant' });
 	}
 
-	/** Tries again now (the network changed, the page became visible). */
-	nudge() {
+	/**
+	 * Something changed that a connection depends on (see `watchWake`), or the person asked (`user`):
+	 * a link that waits tries now, a link that looks up is asked whether it still is, and an attempt
+	 * begun before the change starts over.
+	 * @param {'online' | 'visible' | 'resume' | 'pageshow' | 'network' | 'user'} [reason]
+	 */
+	nudge(reason = 'user') {
+		if (this.closed) {
+			return;
+		}
+		const now = performance.now();
+		if (reason === 'visible' || reason === 'resume' || reason === 'pageshow') {
+			this.wokeAt = now;
+		}
+		if (reason !== 'user' && now - this.nudgedAt < NUDGE_GAP_MS) {
+			return;
+		}
+		this.nudgedAt = now;
+		if (reason === 'user') {
+			// "Try now" is for signaling too: the page's own watcher only hears the browser's events.
+			this.options.signal.nudge?.();
+		}
+		const attempt = this.current;
 		if (this.state === 'waiting') {
-			clearTimeout(this.retryTimer);
-			void this.connect();
+			// The computer's own "wait a few minutes" is not cut short by a tab coming to the front.
+			if (this.error?.code === 'rate_limited' && reason !== 'user') {
+				return;
+			}
+			this.reconnectNow();
+		} else if (this.state === 'ready' && attempt) {
+			this.probe(attempt, PROBE_TIMEOUT_MS);
+		} else if ((this.state === 'connecting' || this.state === 'handshake') && attempt && now - attempt.startedAt >= STALLED_ATTEMPT_MS) {
+			this.reconnectNow();
 		}
 	}
 
 	/** Drops the current connection and makes a new one (used by tests and by "Reconnect"). */
 	restart() {
-		this.teardown();
 		this.attempt = 0;
+		this.reconnectNow();
+	}
+
+	/** Drops what there is and connects now. The waits go on from their short end, not from none: wake-ups in a row must not become attempts in a row. */
+	reconnectNow() {
+		this.teardown();
 		clearTimeout(this.retryTimer);
+		this.attempt = Math.min(this.attempt, 1);
+		this.setState('waiting');
 		void this.connect();
+	}
+
+	/** Whether the page is in the background, where timers run late and a heartbeat proves nothing. */
+	hidden() {
+		return this.options.hidden ? this.options.hidden() : globalThis.document?.visibilityState === 'hidden';
+	}
+
+	/**
+	 * Asks the computer for a sign of life on a ready connection, and drops the connection when
+	 * none comes in `timeoutMs`. One at a time.
+	 */
+	probe(attempt, timeoutMs) {
+		if (attempt.done || attempt.probing || !attempt.mux) {
+			return;
+		}
+		attempt.probing = true;
+		const hiddenAtStart = this.hidden();
+		const asked = performance.now();
+		attempt.mux.ping(timeoutMs).then(ms => {
+			attempt.probing = false;
+			this.rttMs = ms;
+		}, () => {
+			attempt.probing = false;
+			if (attempt.done) {
+				return;
+			}
+			// A timer that ran late (the page was in the background or just came out of it, or its
+			// thread was busy loading the workbench) ran before the page could read the answer: that is
+			// no proof. Asked once more, now that the page runs.
+			if (performance.now() - asked > timeoutMs + LATE_TIMER_MS || hiddenAtStart || this.hidden() || performance.now() - this.wokeAt < timeoutMs) {
+				if (!this.hidden()) {
+					this.probe(attempt, PROBE_TIMEOUT_MS);
+				}
+				return;
+			}
+			this.dropAttempt(attempt, new PeerError('timeout', 'Your computer stopped answering.'));
+		});
 	}
 
 	close() {
@@ -174,7 +266,7 @@ export class PeerLink {
 		const started = performance.now();
 		this.setState('connecting');
 		const sid = b64u(randomBytes(12));
-		const attempt = this.current = { sid, done: false };
+		const attempt = this.current = { sid, done: false, startedAt: started };
 		const failAttempt = error => {
 			if (attempt.done) {
 				return;
@@ -190,6 +282,11 @@ export class PeerLink {
 			if (attempt.done) {
 				return;
 			}
+			// After a drop, the answer to this offer must not sit behind a long poll begun before it,
+			// on a network that may be gone.
+			if (this.connects || this.error) {
+				options.signal.repoll?.();
+			}
 			const Ctor = options.RTCPeerConnection ?? globalThis.RTCPeerConnection;
 			const pc = attempt.pc = new Ctor({ iceServers: await iceServers, ...(options.relayOnly ? { iceTransportPolicy: 'relay' } : {}) });
 			if (attempt.done) {
@@ -204,9 +301,14 @@ export class PeerLink {
 					options.signal.send(options.desktop.id, sid, { type: 'candidate', candidate: event.candidate.candidate, mid: event.candidate.sdpMid ?? '0' });
 				}
 			};
-			pc.onconnectionstatechange = () => {
-				if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+			pc.onconnectionstatechange = pc.oniceconnectionstatechange = () => {
+				const states = [pc.connectionState, pc.iceConnectionState];
+				if (states.includes('failed') || states.includes('closed')) {
 					failAttempt(new PeerError('disconnected', 'The connection to your computer was lost.'));
+				} else if (states.includes('disconnected')) {
+					// The browser lost the path and may find it again by itself, or take half a minute to
+					// give up: the computer is asked now, and the connection made again if it does not answer.
+					this.probe(attempt, PROBE_TIMEOUT_MS);
 				}
 			};
 			channel.onopen = () => {
@@ -227,9 +329,13 @@ export class PeerLink {
 			};
 			const offer = await pc.createOffer();
 			await pc.setLocalDescription(offer);
+			if (attempt.done) {
+				return;
+			}
 			if (!options.signal.send(options.desktop.id, sid, { type: 'offer', sdp: pc.localDescription.sdp })) {
 				throw new PeerError('signal_offline', 'Can\'t reach Volt Web.');
 			}
+			attempt.offered = true;
 		} catch (err) {
 			failAttempt(err instanceof PeerError ? err : new PeerError(err?.code ?? 'failed', err?.message ?? 'Could not connect.'));
 		}
@@ -244,6 +350,9 @@ export class PeerLink {
 			await pc.setRemoteDescription({ type: 'answer', sdp: data.sdp });
 		} else if (data.type === 'candidate' && typeof data.candidate === 'string') {
 			await pc.addIceCandidate({ candidate: data.candidate, sdpMid: String(data.mid ?? '0') }).catch(() => undefined);
+		} else if (data.type === 'undelivered') {
+			// Signaling could not send what this attempt said: nothing will answer it.
+			throw new PeerError('signal_offline', 'Can\'t reach Volt Web.');
 		} else if (data.type === 'unavailable') {
 			throw new PeerError('offline', 'Your computer is not connected to Volt Web. Start volt-peer serve on it.');
 		} else if (data.type === 'refused') {
@@ -303,11 +412,15 @@ export class PeerLink {
 			});
 			channel.bufferedAmountLowThreshold = CHANNEL_LOW_WATER_BYTES;
 			channel.onbufferedamountlow = () => mux.drained();
+			// In the background the browser runs timers late or not at all: no heartbeat there. The page
+			// coming back asks at once (`nudge`).
 			attempt.pinger = setInterval(() => {
-				mux.ping(8_000).then(ms => { this.rttMs = ms; }, () => this.dropAttempt(attempt, new PeerError('timeout', 'Your computer stopped answering.')));
+				if (!this.hidden()) {
+					this.probe(attempt, PING_TIMEOUT_MS);
+				}
 			}, PING_EVERY_MS);
+			attempt.readyAt = performance.now();
 			this.mux = mux;
-			this.attempt = 0;
 			this.connects++;
 			this.error = undefined;
 			this.timings.readyMs = Math.round(performance.now() - started);
@@ -337,6 +450,7 @@ export class PeerLink {
 	//#endregion
 
 	afterFailure(error) {
+		const readyAt = this.current?.readyAt;
 		this.teardown();
 		this.error = error;
 		this.options.log?.(`[volt-peer] ${error.code}: ${error.message}`);
@@ -348,8 +462,12 @@ export class PeerLink {
 			this.settle(error);
 			return;
 		}
-		const ceiling = Math.min(BACKOFF_MAX_MS, BACKOFF_MIN_MS * 2 ** Math.min(this.attempt++, 10));
-		const delay = Math.round(ceiling / 2 + Math.random() * ceiling / 2);
+		// A connection that held is made again at once. One that never came up, or fell right after
+		// it did, goes on down the waits: a computer that keeps dropping this device is not hammered.
+		if (readyAt !== undefined && performance.now() - readyAt >= STABLE_AFTER_MS) {
+			this.attempt = 0;
+		}
+		const delay = Math.max(error.code === 'rate_limited' ? RATE_LIMITED_WAIT_MS : 0, reconnectDelay(this.attempt++));
 		this.retryAt = Date.now() + delay;
 		this.setState('waiting');
 		this.retryTimer = setTimeout(() => void this.connect(), delay);
@@ -366,13 +484,18 @@ export class PeerLink {
 		clearTimeout(attempt.timer);
 		clearInterval(attempt.pinger);
 		this.options.signal.handlers.delete(attempt.sid);
+		// The computer is told this connection is over, where signaling can still say so: it frees
+		// what it held for it now, not when its own heartbeat runs out.
+		if (attempt.offered) {
+			this.options.signal.send(this.options.desktop.id, attempt.sid, { type: 'bye' });
+		}
 		attempt.mux?.close('The connection to your computer was lost.');
 		if (attempt.channel) {
 			attempt.channel.onopen = attempt.channel.onclose = attempt.channel.onerror = attempt.channel.onmessage = null;
 			try { attempt.channel.close(); } catch { /* already closed */ }
 		}
 		if (attempt.pc) {
-			attempt.pc.onicecandidate = attempt.pc.onconnectionstatechange = null;
+			attempt.pc.onicecandidate = attempt.pc.onconnectionstatechange = attempt.pc.oniceconnectionstatechange = null;
 			try { attempt.pc.close(); } catch { /* already closed */ }
 		}
 	}
