@@ -213,3 +213,142 @@
 .volt-tool-detail-more.hidden {
 	display: none;
 }
+
+/*
+ * A tool_batch result (agentHostToolDetail.ts renderToolBatch): "2 of 3 worked", then a row per
+ * call. The rows are a readout, not a list to pick from: no hover, and their text can be selected.
+ */
+.volt-tool-detail-copy {
+	flex: none;
+}
+
+.volt-tool-batch-summary {
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+/* Rows and the hairlines between them run to the dialog's edges; the text keeps the body's inset. */
+.volt-tool-batch-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0 -16px;
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground, #cccccc) 10%, transparent);
+}
+
+/* Last in the dialog, the final row sits on its bottom edge. */
+.volt-tool-batch-list:last-child {
+	margin-bottom: -16px;
+}
+
+.volt-tool-batch-call {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 9px 16px;
+}
+
+.volt-tool-batch-call + .volt-tool-batch-call {
+	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground, #cccccc) 10%, transparent);
+}
+
+.volt-tool-batch-icon {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 20px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-tool-detail .volt-tool-batch-call .volt-tool-batch-icon .codicon[class*='codicon-'] {
+	font-size: 14px;
+	color: inherit;
+}
+
+.volt-tool-batch-call.ok .volt-tool-batch-icon {
+	color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.volt-tool-batch-call.failed .volt-tool-batch-icon {
+	color: var(--vscode-testing-iconFailed, #f14c4c);
+}
+
+.volt-tool-batch-body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 2px;
+	min-width: 0;
+}
+
+.volt-tool-batch-head {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
+	line-height: 20px;
+}
+
+.volt-tool-batch-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-tool-batch-state {
+	flex: none;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-tool-batch-call.failed .volt-tool-batch-state {
+	color: var(--vscode-errorForeground, #f48771);
+}
+
+.volt-tool-batch-message {
+	max-width: 100%;
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--vscode-descriptionForeground);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
+}
+
+/* A long answer shows its first lines; "Show all" gives the rest. */
+.volt-tool-batch-message.clamped {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 6;
+	line-clamp: 6;
+	overflow: hidden;
+}
+
+.volt-tool-batch-all {
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--vscode-textLink-foreground, #3794ff);
+	font: inherit;
+	font-size: 12px;
+	line-height: 18px;
+	cursor: pointer;
+}
+
+.volt-tool-batch-all:hover {
+	text-decoration: underline;
+}
+
+.volt-tool-batch-all:focus-visible,
+.volt-tool-detail-close:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}

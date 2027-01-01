@@ -108,6 +108,128 @@ export function friendlyToolTitle(raw: string | undefined): string | undefined {
 	return (host ? VOLT_HOST_TOOLS.find(info => info.name === host)?.title : undefined) ?? humanizeToolName(tool);
 }
 
+/**
+ * A tool named inside another call (a tool_batch's calls), always in words: "mcp__volt__find_files"
+ * and "find_files" read "Find files", a Volt tool reads as its own title. Words stay as they are.
+ */
+export function toolNameInWords(raw: string | undefined): string {
+	const value = (raw ?? '').trim();
+	const friendly = friendlyToolTitle(value);
+	if (friendly) {
+		return friendly;
+	}
+	if (!/^[A-Za-z][\w.-]*$/.test(value)) {
+		return value;
+	}
+	const host = voltHostToolName(value);
+	return (host ? VOLT_HOST_TOOLS.find(info => info.name === host)?.title : undefined) ?? humanizeToolName(value);
+}
+
+/** Tool names a row lists at once before it says how many more there are. */
+const BATCH_NAMES_SHOWN = 5;
+
+/** "Workspace status, Find files, Instant grep": each tool once, in the order called; "+2 more" past the first five. */
+function wordedToolList(names: readonly string[]): string | undefined {
+	const unique = [...new Set(names.map(name => toolNameInWords(name)).filter(name => !!name))];
+	if (!unique.length) {
+		return undefined;
+	}
+	const more = unique.length - BATCH_NAMES_SHOWN;
+	return more > 0 ? `${unique.slice(0, BATCH_NAMES_SHOWN).join(', ')}, +${more} more` : unique.join(', ');
+}
+
+/**
+ * The tools of a tool_batch row, in words. Saved chats hold the row's detail as the raw names
+ * ("mcp__volt__workspace_status, mcp__volt__find_files"): the call's own arguments win, else the
+ * saved names are reworded.
+ */
+export function toolBatchDetail(args: Record<string, unknown> | undefined, saved?: string): string | undefined {
+	const calls = Array.isArray(args?.calls) ? args.calls as { readonly tool?: unknown }[] : [];
+	const named = calls.map(call => text(call?.tool, 80)).filter((name): name is string => !!name);
+	if (named.length) {
+		return wordedToolList(named);
+	}
+	if (!saved) {
+		return undefined;
+	}
+	const listed = saved.split(/,\s*/).map(name => name.trim()).filter(name => !!name);
+	// "+2 more" and a name cut short with "…" are not tool names: leave such a list as it was written.
+	return listed.some(name => /^\+\d+ more$/.test(name) || name.endsWith('…')) ? saved : wordedToolList(listed);
+}
+
+/** A Volt tool row's detail as it is drawn: a tool_batch lists its tools in words, every other row keeps its own. */
+export function hostToolRowDetail(tool: string | undefined, args: Record<string, unknown> | undefined, detail: string | undefined): string | undefined {
+	return tool === 'tool_batch' ? toolBatchDetail(args, detail) ?? detail : detail;
+}
+
+/** How one call of a tool_batch ended. */
+export type ToolBatchCallState = 'ok' | 'failed' | 'skipped';
+
+export interface IToolBatchCall {
+	/** The call's id in the batch ("1", "status"). */
+	readonly id: string;
+	/** The tool as the agent named it. */
+	readonly tool: string;
+	/** The tool in words. */
+	readonly name: string;
+	readonly state: ToolBatchCallState;
+	/** What it returned, why it failed, or why it was not run. */
+	readonly message: string;
+}
+
+export interface IToolBatchResult {
+	readonly worked: number;
+	readonly total: number;
+	readonly calls: readonly IToolBatchCall[];
+}
+
+const BATCH_HEAD_RE = /^(\d+) of (\d+) calls? worked\.?$/;
+const BATCH_CALL_RE = /^## ([^\s:]+): (\S+?)(?: \(its picture is shown if it is the first\))?$/;
+
+/**
+ * A tool_batch result as its calls. The tool writes "2 of 3 calls worked." and then, per call,
+ * "## <id>: <tool>" over what it returned, "FAILED: <why>" or "Not run: <why>." (toolEngine.ts).
+ * Undefined when the text is not that shape (a call's own output held a line that reads like a
+ * heading, or the count does not match): the caller shows the text as it is.
+ */
+export function parseToolBatchResult(raw: string | undefined): IToolBatchResult | undefined {
+	const lines = (raw ?? '').replace(/\r\n?/g, '\n').trim().split('\n');
+	const head = BATCH_HEAD_RE.exec(lines[0]?.trim() ?? '');
+	if (!head) {
+		return undefined;
+	}
+	const sections: { readonly id: string; readonly tool: string; readonly body: string[] }[] = [];
+	for (const line of lines.slice(1)) {
+		const call = BATCH_CALL_RE.exec(line);
+		if (call) {
+			sections.push({ id: call[1], tool: call[2], body: [] });
+		} else if (sections.length) {
+			sections[sections.length - 1].body.push(line);
+		} else if (line.trim()) {
+			return undefined;
+		}
+	}
+	const worked = Number(head[1]);
+	const total = Number(head[2]);
+	if (!sections.length || sections.length !== total || new Set(sections.map(section => section.id)).size !== total) {
+		return undefined;
+	}
+	const calls = sections.map((section): IToolBatchCall => {
+		const body = section.body.join('\n').trim();
+		const failed = /^FAILED:\s*/.exec(body);
+		const skipped = failed ? null : /^Not run:\s*/.exec(body);
+		return {
+			id: section.id,
+			tool: section.tool,
+			name: toolNameInWords(section.tool),
+			state: failed ? 'failed' : skipped ? 'skipped' : 'ok',
+			message: failed ? body.slice(failed[0].length) : skipped ? body.slice(skipped[0].length) : body,
+		};
+	});
+	// The header counts the calls that worked: a different count means the sections were misread.
+	return calls.filter(call => call.state === 'ok').length === worked ? { worked, total, calls } : undefined;
+}
+
 /** The managed terminal tools as rows: what started, what was typed, which app opened. */
 export function describeTerminalToolActivity(name: string | undefined, title: string | undefined, input: string | undefined): { label: string; detail?: string } | undefined {
 	const tool = terminalToolName(name) ?? terminalToolName(title);
@@ -289,8 +411,9 @@ export function describeHostToolActivity(name: string | undefined, title: string
 		return { tool, label: 'Looked for a tool', detail: text(args.task, 100) ?? text(args.name, 60) };
 	}
 	if (tool === 'tool_batch') {
-		const calls = Array.isArray(args.calls) ? args.calls as { readonly tool?: unknown }[] : [];
-		return { tool, label: `Ran ${calls.length} tool${calls.length === 1 ? '' : 's'} together`, detail: [...new Set(calls.map(call => text(call?.tool, 40)).filter(name => !!name))].slice(0, 5).join(', ') || undefined };
+		// "Ran 3 tools together · Workspace status, Find files, Instant grep": the tools in words, never `mcp__volt__find_files`.
+		const calls = Array.isArray(args.calls) ? args.calls.length : 0;
+		return { tool, label: `Ran ${calls} tool${calls === 1 ? '' : 's'} together`, detail: toolBatchDetail(args) };
 	}
 	if (tool === 'tool_output') {
 		return { tool, label: 'Read more of a long result', detail: text(args.grep, 80) };

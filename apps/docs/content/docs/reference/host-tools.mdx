@@ -57,6 +57,19 @@ one in full.
 | `tool_output` | Reads more of a result that was too long to return whole | `safe` |
 | `tool_report` | Shows how tools have been used: calls, failures by cause, time and repeats | `safe` |
 
+In the chat a batch is one row: **Ran 3 tools together**, then the tools in words, such as **Workspace status, Find files,
+Instant grep**. Click the row to see each call: a check mark or an error mark, the tool, and under it what the call
+returned or why it failed. The header says how many worked, such as **2 of 3 worked**. **Copy result as text** copies the
+tool's whole answer.
+
+### Example: see which call of a batch failed
+
+The agent's row reads **Ran 3 tools together** and its next step looks wrong.
+
+1. Click the row.
+2. The dialog lists the three calls. **Find files** has an error mark and "failed", with the reason under it: `no query`.
+3. Tell the agent what to pass, or click **Copy result as text** to paste the whole answer into a bug report.
+
 ## Questions, plans and progress
 
 | Tool | What it does | Sandbox |

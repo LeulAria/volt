@@ -17,7 +17,7 @@ import { classifySupervisionNotice, fileChangeSource, partitionAssistantText } f
 import { CANVAS_RENDER_TOOL_NAME, CANVAS_UPDATE_TOOL_NAME, IMAGE_INSPECT_TOOL_NAME, RENDER_CHART_TOOL_NAME, SILENT_VISUAL_TOOL_NAMES, VISUAL_TOOL_NAMES } from '../../../../services/voltRuntime/common/hostTools.js';
 import { peekCanvasInput } from '../visuals/canvas/canvasModel.js';
 import { chartLoaderShape } from '../visuals/agentDotLoader.js';
-import { friendlyToolTitle, hostToolStepKind } from '../blocks/agentHostToolActivity.js';
+import { friendlyToolTitle, hostToolRowDetail, hostToolStepKind } from '../blocks/agentHostToolActivity.js';
 import type { IAgentDisplayMention } from '../composer/agentMentions.js';
 
 /**
@@ -471,7 +471,8 @@ function activityStep(id: string, item: IAgentActivityItem): ITranscriptStep {
 	}
 	if (item.browserTool) {
 		// Commit review, pull request, thread and memory tools are Volt tools too, but no browser actions.
-		return { id, kind: hostToolStepKind(item.browserTool) ?? 'browser', action: item.label, detail: item.detail, item };
+		// A saved batch row holds its tools as raw names: drawn in words ("Workspace status, Find files").
+		return { id, kind: hostToolStepKind(item.browserTool) ?? 'browser', action: item.label, detail: hostToolRowDetail(item.browserTool, item.hostArgs, item.detail), item };
 	}
 	if (item.kind === 'browser') {
 		// Web search and fetch are lookups, counted with searches as Cursor does; only the in-app browser counts as browser actions.
