@@ -160,6 +160,8 @@ import { IVoltTicketService, VOLT_TICKET_CHANNEL_NAME } from '../../platform/vol
 import { VoltTicketMainService } from '../../platform/voltTickets/electron-main/voltTicketMainService.js';
 import { IVoltRelayService, VOLT_RELAY_CHANNEL_NAME } from '../../platform/voltRelay/common/voltRelay.js';
 import { VoltRelayMainService } from '../../platform/voltRelay/electron-main/voltRelayMainService.js';
+import { IVoltSiteAccountMainService, VOLT_SITE_ACCOUNT_CHANNEL_NAME } from '../../platform/voltSiteAccount/common/voltSiteAccount.js';
+import { VoltSiteAccountMainService } from '../../platform/voltSiteAccount/electron-main/voltSiteAccountMainService.js';
 import { IVoltUsageService, VOLT_USAGE_CHANNEL_NAME } from '../../platform/voltUsage/common/voltUsage.js';
 import { IVoltMotionService, VOLT_MOTION_CHANNEL_NAME } from '../../platform/voltMotion/common/voltMotion.js';
 import { VoltMotionMainService } from '../../platform/voltMotion/electron-main/voltMotionMainService.js';
@@ -1421,6 +1423,8 @@ export class CodeApplication extends Disposable {
 		services.set(IVoltAccountsService, new SyncDescriptor(VoltAccountsMainService, undefined, false));
 		services.set(IVoltSkillsDirectoryService, new SyncDescriptor(VoltSkillsDirectoryMainService, undefined, false /* proxied to other processes */));
 		services.set(IVoltRelayService, new SyncDescriptor(VoltRelayMainService, undefined, true));
+		// getvolt.dev account: signs in and keeps the P2P bridge running while signed in (created at startup)
+		services.set(IVoltSiteAccountMainService, new SyncDescriptor(VoltSiteAccountMainService, undefined, false));
 		services.set(IVoltMotionService, new SyncDescriptor(VoltMotionMainService, undefined, true));
 		services.set(IVoltVisualPreviewService, new SyncDescriptor(VoltVisualPreviewMainService, undefined, true));
 
@@ -1676,6 +1680,7 @@ export class CodeApplication extends Disposable {
 		mainProcessElectronServer.registerChannel(VOLT_SKILLS_DIRECTORY_CHANNEL_NAME, voltSkillsDirectoryChannel);
 		const voltRelayChannel = ProxyChannel.fromService(accessor.get(IVoltRelayService), disposables);
 		mainProcessElectronServer.registerChannel(VOLT_RELAY_CHANNEL_NAME, voltRelayChannel);
+		mainProcessElectronServer.registerChannel(VOLT_SITE_ACCOUNT_CHANNEL_NAME, ProxyChannel.fromService(accessor.get(IVoltSiteAccountMainService), disposables));
 		const voltMotionChannel = ProxyChannel.fromService(accessor.get(IVoltMotionService), disposables);
 		mainProcessElectronServer.registerChannel(VOLT_MOTION_CHANNEL_NAME, voltMotionChannel);
 		const voltVisualPreviewChannel = ProxyChannel.fromService(accessor.get(IVoltVisualPreviewService), disposables);
