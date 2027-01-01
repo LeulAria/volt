@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CircleCheck, Laptop, TriangleAlert } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { DevSignIn } from "@/components/account/devSignIn";
 import { Avatar, GoogleMark } from "@/components/landing/accountBits";
 import { COLUMN, Guides } from "@/components/landing/geometry";
 import { focusRing } from "@/components/landing/install";
@@ -192,6 +193,7 @@ function SignedOut() {
           {error}
         </p>
       ) : null}
+      <DevSignIn />
     </div>
   );
 }

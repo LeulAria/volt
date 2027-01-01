@@ -236,7 +236,16 @@ async function setup(
     };
   }
 
-  return { db, clock, call, identity, register, desktopLogin, openSignal };
+  return {
+    db,
+    auth,
+    clock,
+    call,
+    identity,
+    register,
+    desktopLogin,
+    openSignal,
+  };
 }
 
 test("config has the contract's shape", async (t) => {
@@ -253,6 +262,45 @@ test("config has the contract's shape", async (t) => {
     signal: "http",
   });
   assert.equal((await call("GET", "/api/nope")).status, 404);
+});
+
+test("dev sign-in: only where the site allows it, only from its own pages", async (t) => {
+  const { auth, call } = await setup(t);
+  // A site without it (production): the path does not exist, the config does not mention it.
+  assert.equal(
+    (await call("POST", "/api/auth/dev", { origin: SITE })).status,
+    404,
+  );
+  assert.equal((await call("GET", "/api/config")).body.devSignIn, undefined);
+
+  let allowed = true;
+  auth.devSignInAvailable = () => allowed;
+  auth.devSignIn = async () =>
+    Response.json(
+      { ok: true },
+      { headers: { "Set-Cookie": "volt-site.session_token=dev; Path=/" } },
+    );
+  assert.equal((await call("GET", "/api/config")).body.devSignIn, true);
+  assert.equal(
+    (await call("POST", "/api/auth/dev", { origin: null })).status,
+    403,
+  );
+  assert.equal(
+    (await call("POST", "/api/auth/dev", { origin: "https://evil.test" }))
+      .status,
+    403,
+  );
+  const ok = await call("POST", "/api/auth/dev", { origin: SITE });
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get("Set-Cookie") ?? "", /session_token=dev/);
+
+  // The bridge says no for this request (not this computer, a deployed build): gone again.
+  allowed = false;
+  assert.equal(
+    (await call("POST", "/api/auth/dev", { origin: SITE })).status,
+    404,
+  );
+  assert.equal((await call("GET", "/api/config")).body.devSignIn, undefined);
 });
 
 test("google/start sends a desktop to /desktop and a browser to Google", async (t) => {
