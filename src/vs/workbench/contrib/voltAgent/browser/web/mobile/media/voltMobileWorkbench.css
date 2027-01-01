@@ -1383,6 +1383,8 @@
 	position: relative;
 	box-sizing: border-box;
 	max-height: min(72vh, calc(100vh - 48px));
+	/* What is visible now: `vh` counts the room under a phone browser's toolbar too. */
+	max-height: min(72dvh, calc(100dvh - 48px));
 	padding: 22px 0 var(--volt-safe-bottom, 0px);
 	border-radius: 14px 14px 0 0;
 	box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.3);
@@ -2571,6 +2573,7 @@
 	min-width: 0 !important;
 	max-width: none !important;
 	max-height: min(72vh, calc(100vh - 48px)) !important;
+	max-height: min(72dvh, calc(100dvh - 48px)) !important;
 	margin: 0 !important;
 	padding-top: 22px !important;
 	padding-bottom: calc(8px + var(--volt-safe-bottom, 0px)) !important;
