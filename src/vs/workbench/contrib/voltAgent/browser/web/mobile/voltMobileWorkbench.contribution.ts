@@ -18,11 +18,15 @@
 //   defaults for a narrow touch screen (voltMobileEditor.ts);
 // - touch: a press state and a ripple on every control, long press for context menus on iOS, no
 //   hover tooltips left behind by a tap (voltTouchFeedback.ts), sideways rows that follow a drag
-//   (voltDragScroll.ts), and the click a tap would send where VS Code's Gesture cancels it (voltTapClick.ts).
+//   (voltDragScroll.ts), the click a tap would send where VS Code's Gesture cancels it (voltTapClick.ts),
+//   a keyboard that opens only for a field the person tapped (voltFocusGuard.ts), and fields and
+//   natively scrolling pages left to the browser's own touch handling (voltNativeTouch.ts).
 
 import './media/voltMobileWorkbench.css';
 import { $, addDisposableListener, getWindow, isHTMLElement } from '../../../../../../base/browser/dom.js';
 import { VoltDragScroll } from '../../../../../../base/browser/ui/voltMobile/voltDragScroll.js';
+import { installVoltFocusGuard } from '../../../../../../base/browser/ui/voltMobile/voltFocusGuard.js';
+import { installVoltNativeTouch } from '../../../../../../base/browser/ui/voltMobile/voltNativeTouch.js';
 import { dismissAllVoltSurfaces, openVoltSurface } from '../../../../../../base/browser/ui/voltMobile/voltSurfaces.js';
 import { installVoltTapClick } from '../../../../../../base/browser/ui/voltMobile/voltTapClick.js';
 import { VoltTouchFeedback } from '../../../../../../base/browser/ui/voltMobile/voltTouchFeedback.js';
@@ -144,6 +148,12 @@ class VoltMobileWorkbenchContribution extends Disposable implements IWorkbenchCo
 		// A plain button inside a view, a part's title or a list gets the click a finger's tap would send
 		// (VS Code's Gesture cancels it there).
 		this._register(installVoltTapClick(root, () => viewport.state.formFactor !== VoltFormFactor.Desktop));
+		// A finger, on a phone or a tablet. A mouse on a narrow desktop window keeps the desktop's focus and touch rules.
+		const fingers = () => viewport.state.touch && viewport.state.formFactor !== VoltFormFactor.Desktop;
+		// The keyboard opens when a field is tapped, never because something focused one (voltFocusGuard.ts).
+		this._register(installVoltFocusGuard(win, fingers));
+		// Fields select and natively scrolling content pans: VS Code's Gesture would cancel both (voltNativeTouch.ts).
+		this._register(installVoltNativeTouch(root, fingers));
 		// A tap fires mouseenter: tooltips would open under the finger and stay. Hidden while the last press was a touch.
 		// On the document: tooltips can mount outside the workbench.
 		const html = win.document.documentElement;

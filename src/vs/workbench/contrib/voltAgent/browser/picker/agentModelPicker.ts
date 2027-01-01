@@ -9,7 +9,8 @@ import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
 import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
-import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { isVoltCompact, isVoltTouch } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { GestureEvent } from '../../../../../base/browser/touch.js';
 import { AnchorAlignment, AnchorPosition } from '../../../../../base/browser/ui/contextview/contextview.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { KeyCode, KeyMod } from '../../../../../base/common/keyCodes.js';
@@ -476,7 +477,9 @@ export class AgentModelPicker extends Disposable {
 					return;
 				}
 				const view = this.contextViewService.getContextViewElement();
-				if (view.contains(e.target) || anchor.contains(e.target)) {
+				// A model's options sheet on a phone lies outside the picker and belongs to it: a tap on an
+				// option there changes the option, it does not close the picker under it.
+				if (view.contains(e.target) || anchor.contains(e.target) || inModelOptionsSheet(e.target)) {
 					return;
 				}
 				this.contextViewService.hideContextView();
@@ -492,6 +495,9 @@ export class AgentModelPicker extends Disposable {
 				store.add(presentContextViewAsSheet(container, () => this.contextViewService.hideContextView()));
 				menu.setAttribute('role', 'dialog');
 				menu.setAttribute('aria-label', localize('voltAgent.modelPickerAria', "Select a model"));
+				// Focusable, so it can hold focus in place of its search box on a touch screen; it shows no ring for it.
+				menu.tabIndex = -1;
+				menu.style.outline = 'none';
 				const panel = append(menu, $('.volt-agent-picker-panel'));
 				const flyout = append(menu, $('.volt-agent-picker-flyout.hidden'));
 				const optionPanel = append(flyout, $('.volt-agent-picker-flyout-panel'));
@@ -513,6 +519,15 @@ export class AgentModelPicker extends Disposable {
 				search.setAttribute('role', 'combobox');
 				search.setAttribute('aria-autocomplete', 'list');
 				search.setAttribute('aria-expanded', 'true');
+				// Typing filters at once with a keyboard in front of you. Under a finger the search takes focus
+				// (and the keyboard half the sheet) only when it is tapped: the picker itself holds focus until then.
+				const focusSearch = () => {
+					if (!isVoltTouch()) {
+						search.focus();
+					} else if (!menu.contains(getWindow(menu).document.activeElement)) {
+						menu.focus({ preventScroll: true });
+					}
+				};
 
 				const tabBar = append(panel, $('.volt-agent-picker-tabbar'));
 				const scrollLeftBtn = append(tabBar, $('button.volt-agent-picker-scroll.left.is-hidden')) as HTMLButtonElement;
@@ -796,7 +811,7 @@ export class AgentModelPicker extends Disposable {
 							this.pickerDetailAnchor = undefined;
 							activeIndex = 0;
 							renderAll();
-							search.focus();
+							focusSearch();
 						}));
 					};
 					addTab(PICKER_FAVORITES_TAB, localize('voltAgent.favorites', "Favorites"), renderIcon(Codicon.star));
@@ -925,6 +940,19 @@ export class AgentModelPicker extends Disposable {
 				};
 
 				store.add(modelsList.onDidOpen(e => {
+					// A finger's tap on a row's Edit or star reaches the list as a tap on the row: VS Code's Gesture
+					// cancels the click those buttons listen for. The tap is theirs all the same, not a pick of the model.
+					const touched = (e.browserEvent as Partial<GestureEvent> | undefined)?.initialTarget;
+					if (e.element?.kind === 'model' && isHTMLElement(touched)) {
+						if (touched.closest('.volt-agent-picker-edit')) {
+							listContext.onEdit(e.element.model, touched.closest<HTMLElement>('.volt-agent-picker-row') ?? menu);
+							return;
+						}
+						if (touched.closest('.volt-agent-picker-star')) {
+							listContext.onToggleFavorite(e.element.model.ref);
+							return;
+						}
+					}
 					const event = e.browserEvent as MouseEvent | KeyboardEvent | undefined;
 					activateRow(e.element, !!event && (event.shiftKey || event.metaKey || event.ctrlKey));
 				}));
@@ -1042,7 +1070,7 @@ export class AgentModelPicker extends Disposable {
 					const height = pickerListHeight(modelsList.length);
 					modelsList.layout(height, listHost.clientWidth || undefined);
 					this.contextViewService.layout();
-					search.focus();
+					focusSearch();
 				});
 				return store;
 			}
@@ -1242,7 +1270,10 @@ export class AgentModelPicker extends Disposable {
 		}
 	}
 
-	/** A model's options on a phone: their own sheet over the picker, closed by Back, a drag or a tap above it. */
+	/**
+	 * A model's options on a phone: a second sheet over the picker, with a back arrow to the models.
+	 * The arrow, the system Back, a drag down or a tap above it closes it; the picker stays open under it.
+	 */
 	private showEditSheet(menu: HTMLElement, model: IModelOption, store: DisposableStore, onChange: () => void): void {
 		store.clear();
 		const container = menu.closest('.monaco-workbench');
@@ -1252,9 +1283,12 @@ export class AgentModelPicker extends Disposable {
 		const sheet = store.add(new VoltSheet({
 			container,
 			ariaLabel: localize('voltAgent.modelOptionsFor', "{0} Options", model.name),
-			title: model.name,
+			title: splitModelDisplayName(model.name).name,
 			className: 'volt-agent-model-options-sheet',
 			detents: ['content', 'large'],
+			back: { label: localize('voltAgent.backToModels', "Back to Models") },
+			// Focus stays on the picker's side of things when it closes: the picker is still open.
+			restoreFocus: false,
 		}));
 		const panel = append(sheet.body, $('.volt-agent-picker-flyout-panel'));
 		const optionStore = store.add(new DisposableStore());
@@ -1334,11 +1368,16 @@ export class AgentModelPicker extends Disposable {
 				return;
 			}
 			// A model's options sheet (showEditSheet) and its dimmed backdrop sit outside the picker but belong to it.
-			if (menu.contains(target) || anchor.contains(target) || (isHTMLElement(target) && target.closest('.volt-sheet-layer')?.querySelector(':scope > .volt-agent-model-options-sheet'))) {
+			if (menu.contains(target) || anchor.contains(target) || inModelOptionsSheet(target)) {
 				return;
 			}
 			this.contextViewService.hideContextView();
 		};
 		store.add(addDisposableListener(getWindow(menu).document, 'mousedown', e => hideIfOutside(e.target), true));
 	}
+}
+
+/** `target` is in a model's options sheet on a phone (showEditSheet), or on the dimmed page behind it. */
+function inModelOptionsSheet(target: EventTarget | null): boolean {
+	return isHTMLElement(target) && !!target.closest('.volt-sheet-layer')?.querySelector(':scope > .volt-agent-model-options-sheet');
 }

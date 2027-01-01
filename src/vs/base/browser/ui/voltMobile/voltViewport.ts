@@ -85,6 +85,14 @@ export function isVoltTouchTablet(): boolean {
 	return current?.state.formFactor === VoltFormFactor.Tablet;
 }
 
+/**
+ * True when fingers work the window (a phone or a tablet with a touch screen). Nothing focuses a
+ * text field there but a tap on it: focusing one opens the keyboard over half the screen.
+ */
+export function isVoltTouch(): boolean {
+	return !!current && current.state.touch && current.state.formFactor !== VoltFormFactor.Desktop;
+}
+
 /** A tree row a finger can hit: the row's desktop height, at least 32px on a phone and 28px on a tablet (the Explorer's and Source Control's 22px rows). */
 export function voltTouchRowHeight(desktopHeight: number): number {
 	return isVoltCompact() ? Math.max(desktopHeight, 32) : isVoltTouchTablet() ? Math.max(desktopHeight, TABLET_ROW_HEIGHT) : desktopHeight;

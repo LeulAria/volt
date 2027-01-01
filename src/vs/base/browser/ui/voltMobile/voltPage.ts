@@ -41,7 +41,8 @@ export interface IVoltPageOptions {
 const EDGE_WIDTH = 24;
 const DRAG_SLOP = 8;
 const FLICK_VELOCITY = 0.5;
-const CLOSE_TIMEOUT_MS = 420;
+/** The longest a close waits for its transition before cleaning up (voltMobile.css: 160ms). */
+const CLOSE_TIMEOUT_MS = 240;
 
 export class VoltPage extends Disposable {
 
