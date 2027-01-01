@@ -18,6 +18,7 @@ import { FileAccess } from '../../../base/common/network.js';
 import { dirname, extname, isAbsolute, join, normalize, sep } from '../../../base/common/path.js';
 import { IServerChannel, ProxyChannel } from '../../../base/parts/ipc/common/ipc.js';
 import { IServerMachine, registerServerMachine } from './serverMachine.js';
+import { checkStaticFiles, parseStaticCheck, STATIC_CHECK_MAX_BYTES } from './serverStaticCheck.js';
 import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
 import { parseArgs } from '../../../platform/environment/node/argv.js';
 import { VOLT_EXTERNAL_MCP_CHANNEL_NAME } from '../../../platform/voltExternalMcp/common/voltExternalMcp.js';
@@ -233,6 +234,11 @@ export class ServerWorkbench extends Disposable {
 			} else {
 				res.writeHead(403).end();
 			}
+			return true;
+		}
+		// A browser that keeps a dev build's files asks which of them changed, all in one request.
+		if (url.pathname === `${WORKBENCH_BASE_PATH}/static-check`) {
+			await this.handleStaticCheck(req, res);
 			return true;
 		}
 		// The workbench's own files: served here, compressed and (in a release) cached for good.
@@ -463,6 +469,46 @@ export class ServerWorkbench extends Disposable {
 			return [file, join(APP_ROOT, 'node_modules.asar', rest), join(APP_ROOT, 'node_modules.asar.unpacked', rest)];
 		}
 		return [file];
+	}
+
+	/**
+	 * `POST /code/static-check` `{ files: [[path under the static folder, kept tag], …] }` →
+	 * `{ changed, gone }` (serverStaticCheck.ts). The signed-in page's own question only: it reads
+	 * nothing but whether the workbench's own files are still the ones the browser keeps.
+	 */
+	private async handleStaticCheck(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+		const json = (status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(body)); };
+		if (req.method !== 'POST') {
+			json(405, { error: 'method_not_allowed' });
+			return;
+		}
+		if (!sameOrigin(req)) {
+			json(403, { error: 'forbidden' });
+			return;
+		}
+		const chunks: Buffer[] = [];
+		let size = 0;
+		try {
+			for await (const chunk of req) {
+				size += (chunk as Buffer).length;
+				if (size > STATIC_CHECK_MAX_BYTES) {
+					json(413, { error: 'too_large' });
+					return;
+				}
+				chunks.push(chunk as Buffer);
+			}
+		} catch {
+			return;
+		}
+		const files = parseStaticCheck(Buffer.concat(chunks).toString('utf8'));
+		if (!files) {
+			json(400, { error: 'bad_request' });
+			return;
+		}
+		json(200, await checkStaticFiles(files, path => {
+			const found = this.staticFiles(`${WORKBENCH_BASE_PATH}/-/static/${path}`);
+			return found === 'forbidden' ? undefined : found;
+		}));
 	}
 
 	/**
