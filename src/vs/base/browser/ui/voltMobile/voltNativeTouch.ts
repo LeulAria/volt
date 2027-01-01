@@ -77,6 +77,7 @@ function scrolls(overflow: string): boolean {
 
 /** A VS Code list with more rows (or wider rows) than it shows: it scrolls itself, from Gesture's events. */
 function listScrolls(list: HTMLElement): boolean {
+	// eslint-disable-next-line eslint-js/no-restricted-syntax -- the rows element of any VS Code list under the finger, drawn by listView
 	const rows = list.querySelector<HTMLElement>(':scope > .monaco-scrollable-element > .monaco-list-rows');
 	return !rows || rows.offsetHeight > list.clientHeight + 1 || rows.offsetWidth > list.clientWidth + 1;
 }

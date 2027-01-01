@@ -97,9 +97,11 @@ function chat(id: string, extra: Partial<IAgentSessionMeta> = {}): IAgentSession
 	return { id, title: id.toUpperCase(), createdAt: 1, updatedAt: 1, workspaceId: 'w', workspaceLabel: 'w', turnCount: 1, preview: '', status: 'idle', ...extra } as IAgentSessionMeta;
 }
 
+/** Lets promise callbacks (and the zero timers behind them) run: a fixed number of turns, no state is read. */
 async function turns(count = 4): Promise<void> {
-	for (let i = 0; i < count; i++) {
+	if (count > 0) {
 		await timeout(0);
+		await turns(count - 1);
 	}
 }
 

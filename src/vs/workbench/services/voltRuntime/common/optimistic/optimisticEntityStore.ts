@@ -192,7 +192,7 @@ export class OptimisticEntityStore<K extends string, V> implements IDisposable {
 			return false;
 		}
 		const entity = this.entities.get(key)!;
-		if (ack && ('value' in ack || ack.version !== undefined)) {
+		if (ack && (Object.prototype.hasOwnProperty.call(ack, 'value') || ack.version !== undefined)) {
 			// The answer carries the state: both change at once, so readers see one step.
 			const current = entity.authoritative.get();
 			const fresh = ack.version === undefined || ack.version > current.version;
