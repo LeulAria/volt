@@ -130,7 +130,7 @@ export function SiteMenu({
                       height={552}
                       className="h-6 w-auto"
                     />
-                    Volt
+                    volt
                   </Link>
                   <button
                     ref={closeRef}
@@ -279,7 +279,7 @@ function MenuRow({
   const Trailing = external ? ArrowUpRight : ChevronRight;
   return (
     <>
-      <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-white/10 bg-white/[0.04] text-white/70 transition-colors duration-150 group-hover:border-white/15 group-hover:text-white [&>*]:size-[17px]">
+      <span className="grid w-6 shrink-0 place-items-center text-white/70 transition-colors duration-150 group-hover:text-white [&>*]:size-[18px]">
         {icon}
       </span>
       <span className="flex min-w-0 flex-col">
