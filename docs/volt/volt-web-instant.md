@@ -123,7 +123,7 @@ arrived. Installed, the new worker waits for **Reload**. Other tabs reload with 
 | The browser cleared everything | Nothing kept means the first-launch path; the page says "needs a connection" only when there is also no network |
 | The browser stopped the worker | It reads its generation back from `volt-wb-meta` and asks its windows who holds the computer |
 | The host page is busy (it shares a thread with the workbench it loads) | It is waited for while its window exists: a request is never sent twice |
-| A starting workbench shows no sign of life for 16 s with the connection up | It is started again once from what is kept; after that the card says it did not start |
+| A starting workbench shows no sign of life for 16 s with the connection up (no file asked for, no request or socket to the computer, no progress mark) | It is started again once from what is kept; if it is silent for a further minute, the card says it did not start |
 | The site does not answer the session check | The launch goes on as the remembered account; it reaches the computer only if the site's session still stands, which signaling checks |
 | The site says signed out | The launch is dropped, the kept pages are forgotten, the sign-in card is shown |
 
