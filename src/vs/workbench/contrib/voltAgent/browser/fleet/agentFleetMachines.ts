@@ -683,9 +683,6 @@ export class AgentFleetMachines extends Disposable {
 		if (usable && machine.via !== 'relay') {
 			actions.push({ id: 'window', icon: Codicon.linkExternal, label: localize('voltFleet.machines.openWindow', "Open Window"), tip: localize('voltFleet.machines.openWindowTip', "Open a window connected to this machine"), run: () => void this.open(machine) });
 		}
-		if (usable && machine.desktop) {
-			actions.push({ id: 'desktop', icon: Codicon.vm, label: localize('voltFleet.machines.openDesktop', "Open Desktop"), tip: localize('voltFleet.machines.openDesktopTip', "See and control this machine's desktop in the browser (TailRemote). Needs Tailscale connected on this computer, on the same tailnet"), run: () => void this.openDesktop(machine) });
-		}
 		if (machine.state !== 'terminating' && !busy) {
 			actions.push({ id: 'remove', icon: Codicon.trash, label: localize('voltFleet.machines.removeEllipsis', "Remove…"), tip: localize('voltFleet.machines.removeTip', "Bring its work here if you want it, then terminate it"), run: () => void this.remove(machine) });
 		}
@@ -818,7 +815,6 @@ export class AgentFleetMachines extends Disposable {
 			{ icon: Codicon.creditCard, label: localize('voltFleet.machines.fact.cost', "Estimated cost"), value: cost.usd === undefined ? undefined : formatUsd(cost.usd) },
 			{ icon: Codicon.symbolNumeric, label: localize('voltFleet.machines.fact.instance', "Instance ID"), value: machine.instanceId, copy: true },
 			{ icon: Codicon.server, label: localize('voltFleet.machines.fact.host', "Host name"), value: machine.tailnetHost, copy: true },
-			{ icon: Codicon.deviceDesktop, label: localize('voltFleet.machines.fact.desktop', "Desktop view"), value: machine.desktop ? localize('voltFleet.machines.fact.desktopOn', "TailRemote, on your tailnet") : undefined },
 		];
 	}
 
@@ -844,16 +840,6 @@ export class AgentFleetMachines extends Disposable {
 				}
 			} catch (error) {
 				this.notifications.error(localize('voltFleet.machines.newFailed', "Could not launch the AWS machine: {0}", toErrorMessage(error)));
-			}
-		});
-	}
-
-	private async openDesktop(machine: ICloudMachine): Promise<void> {
-		await this.during(machine.id, async () => {
-			try {
-				await this.machines.openDesktop(machine.id);
-			} catch (error) {
-				this.notifications.error(localize('voltFleet.machines.openDesktopFailed', "Could not open the desktop of {0}: {1}", machineLabel(machine), toErrorMessage(error)));
 			}
 		});
 	}

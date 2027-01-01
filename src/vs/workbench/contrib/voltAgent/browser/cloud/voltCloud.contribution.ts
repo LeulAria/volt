@@ -44,7 +44,6 @@ import { RunOnceScheduler } from '../../../../../base/common/async.js';
 import { NewMachineFlow } from './voltCloudNewMachine.js';
 import { IVoltRelayService } from '../../../../../platform/voltRelay/common/voltRelay.js';
 import { relayRunnerOf } from '../../../../../platform/voltCloud/common/cloudConnect.js';
-import { OPEN_BROWSER_COMMAND_ID } from '../preview/browserEditorInput.js';
 import { showRemoveMachineDialog } from './cloudRemoveDialog.js';
 import { ILayoutService } from '../../../../../platform/layout/browser/layoutService.js';
 
@@ -277,12 +276,6 @@ class AgentCloudMachines extends Disposable implements IAgentCloudMachinesServic
 		}
 		const authority = machineAuthority(id);
 		await this.hostService.openWindow([{ folderUri: URI.from({ scheme: Schemas.vscodeRemote, authority, path: machine.workspacePath ?? DEFAULT_WORKSPACE }) }], { forceNewWindow: true, remoteAuthority: authority });
-	}
-
-	async openDesktop(id: string): Promise<void> {
-		// TailRemote's page refuses frames, so it opens as a page of its own in the in-app browser.
-		const { url } = await this.cloud.desktopAccess(id);
-		await this.commandService.executeCommand(OPEN_BROWSER_COMMAND_ID, url);
 	}
 
 	/**

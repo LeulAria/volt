@@ -22,11 +22,11 @@ import type { ICommonEncryptionService } from '../../encryption/common/encryptio
 import { ILogService } from '../../log/common/log.js';
 import { asArray, asNumber, asRecord, asString, at, reviveCatalog } from '../common/cloudCatalog.js';
 import { checksForVia, cloudRelayUrl, describeLink, IRelayProbe, isConnectVia, isLinkSha256, linkChecks, linkRelays, linkSidecarUrl, parseLinkRelays, RELAY_RUNNER_FILES_PATH, relayCheck, resolveConnectVia } from '../common/cloudConnect.js';
-import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_CLAUDE_TOKEN_FILE, CLOUD_CLAUDE_TOKEN_PARAMETER, CLOUD_LINK_KEY_PARAMETER, ICloudBootstrapLink, CLOUD_DESKTOP_ACCESS_FILE, CLOUD_DESKTOP_STATE_FILE, desktopViewerUrl, isClaudeSetupToken, CLOUD_EXPIRY_FILE, CLOUD_GUARD_COMMAND, CLOUD_JOIN_KEY_PARAMETER, CLOUD_RELAY_CODE_PARAMETER, CLOUD_SERVER_PORT, CLOUD_SERVER_TOKEN_FILE, CLOUD_STAGE_FILE, CLOUD_WORKSPACE_PATH, redactCredentials, scanForCredentials } from '../common/cloudBootstrap.js';
+import { bootstrapScript, CLOUD_ADMIN_USER, CLOUD_AGENT_USER, CLOUD_CLAUDE_TOKEN_FILE, CLOUD_CLAUDE_TOKEN_PARAMETER, CLOUD_LINK_KEY_PARAMETER, ICloudBootstrapLink, isClaudeSetupToken, CLOUD_EXPIRY_FILE, CLOUD_GUARD_COMMAND, CLOUD_JOIN_KEY_PARAMETER, CLOUD_RELAY_CODE_PARAMETER, CLOUD_SERVER_PORT, CLOUD_SERVER_TOKEN_FILE, CLOUD_STAGE_FILE, CLOUD_WORKSPACE_PATH, redactCredentials, scanForCredentials } from '../common/cloudBootstrap.js';
 import { CLOUD_FABRIC_ENV, CLOUD_FABRIC_TAG, CLOUD_PARAMETER_ROOT, CLOUD_REAPER_ROLE, CLOUD_SCHEDULE_GROUP, CLOUD_STACK_NAME, CLOUD_WORKER_ROLE, cloudFormationTemplate, consoleUrl } from '../common/cloudFormation.js';
 import { canTransition, CloudLaunchStepId, CloudMachinePatch, failCurrentStep, isLaunchingState, isTerminalState, isUsableState, newLaunchSteps, stepActive, stepDone, stepNote, transition } from '../common/cloudLifecycle.js';
 import { recommendInstance } from '../common/cloudRecommend.js';
-import { CloudConnectMethod, CloudConnectVia, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult, ICloudDesktopAccess, ICloudLinkSettings, ICloudMachineLink } from '../common/voltCloud.js';
+import { CloudConnectMethod, CloudConnectVia, CloudMachineState, ICloudIdentity, ICloudInstanceType, ICloudLaunchRequest, ICloudLaunchStep, ICloudMachine, ICloudMachineConnection, ICloudRecommendation, ICloudSetupCheck, ICloudSetupStatus, IVoltCloudService, VOLT_TUNNEL_TICKET_QUERY, CloudAgent, ICloudAgentSignIn, ICloudMachineChat, ICloudFetchChatsResult, ICloudLinkSettings, ICloudMachineLink } from '../common/voltCloud.js';
 import { AwsCliError, fetchCatalog, findExecutable, IAwsOptions, IProcessResult, isAwsError, runAws, runProcess, toolPath } from './awsCli.js';
 import { runHostGit } from '../../voltGit/node/hostGit.js';
 import { pinnedRequest } from '../../voltListeners/node/listenerTls.js';
@@ -60,8 +60,6 @@ interface ISettings {
 	via?: CloudConnectVia;
 	/** The relay this Volt is paired with, as a window reported it. No token. */
 	relayUrl?: string;
-	/** Whether new machines get a desktop view when a tailnet join key is set; unset: yes. */
-	desktop?: boolean;
 	/** Volt Link: where a new machine downloads the sidecar (https), its SHA-256, and the relays. All public. */
 	linkSidecarUrl?: string;
 	linkSidecarSha256?: string;
@@ -101,10 +99,11 @@ interface IMachineInternal {
 	claudeToken?: boolean;
 	/** Volt Link machines: the relays the machine was told to fall back to (public URLs). */
 	linkRelays?: string[];
-	/** Volt Relay machines with a desktop view: a tailnet join key was put in SSM for it. */
+	/**
+	 * Volt Relay machines launched before the desktop view was removed: a tailnet join key was put in
+	 * SSM for it, and the machine may be on the tailnet. Only read when the machine is removed.
+	 */
 	desktopKey?: boolean;
-	/** The tailnet address whose old SSH host key was dropped for this machine's desktop. */
-	desktopIp?: string;
 	/** The server's TLS listener (its plain port answers on the machine's loopback only). */
 	tlsPort?: number;
 	/** SHA-256 of the server's certificate, base64url, read over SSH when the machine was set up. */
@@ -253,7 +252,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 				reaper: asString(settings?.['reaper']),
 				via: isConnectVia(settings?.['via']) ? settings['via'] : undefined,
 				relayUrl: asString(settings?.['relayUrl']),
-				...(typeof settings?.['desktop'] === 'boolean' ? { desktop: settings['desktop'] } : {}),
 				linkSidecarUrl: asString(settings?.['linkSidecarUrl']),
 				linkSidecarSha256: asString(settings?.['linkSidecarSha256']),
 				linkRelays: linkRelays(asArray(settings?.['linkRelays']).filter((url): url is string => typeof url === 'string')),
@@ -671,23 +669,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			});
 		}
 
-		// The desktop view of a relay machine: the one thing that still needs the tailnet.
-		const wantsDesktop = this.settings.desktop !== false;
-		if (via === 'relay') {
-			const ok = wantsDesktop && !!join && tailscale.running;
-			checks.push({
-				id: 'desktop.tailnet', label: 'Desktop view (TailRemote)', ok, optional: true,
-				detail: !wantsDesktop ? 'Off' : !join ? 'No tailnet join key' : !tailscale.running ? (tailscale.installed ? 'Tailscale not connected' : 'Tailscale not installed') : (tailscale.tailnet ?? 'On'),
-				...(ok
-					? { help: 'New machines also join your tailnet and show their desktop there with TailRemote. Volt Relay keeps their tasks. Open Desktop on a machine shows it; nothing of it is reachable from the internet.' }
-					: !wantsDesktop
-						? { help: 'The desktop view is turned off: new machines get no desktop.' }
-						: !join
-							? { fix: 'Add a Tailscale auth key or OAuth client', help: `TailRemote only connects devices on one tailnet. Add a Tailscale OAuth client (scope "Auth Keys" write, tag ${TAILSCALE_WORKER_TAG}) or paste one auth key, and new machines join your tailnet for their desktop. Without it machines still take Run on tasks through Volt Relay.` }
-							: { fix: tailscale.installed ? 'Open Tailscale and connect' : 'Install Tailscale and sign in', help: 'The desktop of a machine shows only on devices on your tailnet. Install Tailscale from https://tailscale.com/download on this computer and sign in to the same tailnet.' }),
-			});
-		}
-
 		// The tailnet: how Volt reaches a machine that has no inbound rule at all.
 		checks.push({
 			id: 'tailscale.running', label: 'Tailscale on this computer', ok: tailscale.running, optional: !needsAws,
@@ -720,7 +701,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			relay: { ...(relayUrl ? { url: relayUrl } : {}), reachable: !!probe?.reachable },
 			link: linkSettings,
 			claude: { token: hasClaudeToken },
-			desktop: { enabled: wantsDesktop, available: !!join },
 			checks: used,
 			ready: used.every(check => check.ok || check.optional),
 			checkedAt: Date.now(),
@@ -780,12 +760,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			change.linkRelays = usable;
 		}
 		await this.saveSettings(change);
-		return this.invalidate();
-	}
-
-	async setDesktopView(enabled: boolean): Promise<ICloudSetupStatus> {
-		await this.loaded;
-		await this.saveSettings({ desktop: !!enabled });
 		return this.invalidate();
 	}
 
@@ -1082,9 +1056,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			return raced.machine;
 		}
 
-		// The desktop view needs the tailnet: a relay machine gets it only when a join key is set.
-		// A Volt Link machine is on no tailnet, so it has no desktop view.
-		const desktop = via !== 'link' && hasJoin && (request.desktop ?? this.settings.desktop ?? true);
 		let id: string;
 		do {
 			id = `w${randomBytes(3).toString('hex')}`;
@@ -1102,7 +1073,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			...(hours > 0 ? { expiresAt: now + hours * 3600_000 } : {}),
 			via,
 			...(via === 'relay' ? {} : { serverPort: CLOUD_SERVER_PORT }),
-			...(desktop ? { desktop } : {}),
 			workspacePath: CLOUD_WORKSPACE_PATH,
 			...(type.pricePerHour !== undefined ? { pricePerHour: type.pricePerHour } : {}),
 			...(request.chatId ? { chatId: request.chatId } : {}),
@@ -1112,7 +1082,7 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			await this.secrets.set(relayCodeKey(id), request.relayPairingCode);
 		}
 		const claudeToken = (!!relayUrl || via === 'link') && await this.secrets.has(CloudSecretKey.ClaudeToken);
-		this.records.set(id, { machine, internal: { idempotencyToken: request.idempotencyToken, arch: type.arch, diskGiB, hours, ...(relayUrl ? { relayUrl } : {}), ...(claudeToken ? { claudeToken } : {}), ...(desktop && relayUrl ? { desktopKey: true } : {}) } });
+		this.records.set(id, { machine, internal: { idempotencyToken: request.idempotencyToken, arch: type.arch, diskGiB, hours, ...(relayUrl ? { relayUrl } : {}), ...(claudeToken ? { claudeToken } : {}) } });
 		await this.persist();
 		this._onDidChangeMachine.fire(machine);
 		this.armExpiry(id);
@@ -1168,17 +1138,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			await this.move(id, 'provisioning');
 
 			const shared = this.settings.method === 'cloudformation' && !!this.settings.roleArn;
-			// A relay machine with a desktop view also joins the tailnet. Without a key it launches without the desktop.
-			const desktopKey = internal.relayUrl && machine.desktop
-				? await this.joinKey(id).catch(error => {
-					this.logService.warn(`[volt cloud] ${id}: no tailnet key for its desktop view: ${message(error)}`);
-					return undefined;
-				})
-				: undefined;
-			const desktop = !!machine.desktop && (!internal.relayUrl || !!desktopKey);
-			if (!desktop && machine.desktop) {
-				await this.change(id, current => ({ ...current, desktop: false }), { desktopKey: false });
-			}
 			// Volt Link: the machine's key is made here, so this computer knows the endpoint id it will dial
 			// before the machine exists. Only that id (public) is kept; the key goes to SSM and nowhere else.
 			let link: ICloudBootstrapLink | undefined;
@@ -1219,7 +1178,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 				this.putJoinKey(region, `${names.paramPrefix}/${keyParameter}`, joinKey),
 				// Same rules as the join key: a SecureString only this machine's role reads, deleted once read.
 				claudeToken ? this.putJoinKey(region, `${names.paramPrefix}/${CLOUD_CLAUDE_TOKEN_PARAMETER}`, claudeToken) : Promise.resolve(),
-				desktopKey ? this.putJoinKey(region, `${names.paramPrefix}/${CLOUD_JOIN_KEY_PARAMETER}`, desktopKey) : Promise.resolve(),
 			]);
 			if (!securityGroupId) {
 				throw new Error('AWS did not return the security group.');
@@ -1231,12 +1189,9 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			if (!link) {
 				await this.secrets.delete(internal.relayUrl ? relayCodeKey(id) : CloudSecretKey.TailscaleAuthKey);
 			}
-			if (desktopKey) {
-				await this.secrets.delete(CloudSecretKey.TailscaleAuthKey);
-			}
 
-			const script = bootstrapScript({ workerId: id, host: names.host, region, paramPrefix: names.paramPrefix, hours: machine.expiresAt === undefined ? 0 : Math.max(0.05, (machine.expiresAt - Date.now()) / 3600_000), port: machine.serverPort, ...(internal.relayUrl ? { relayUrl: internal.relayUrl } : {}), ...(link ? { link } : {}), ...(claudeToken ? { claudeToken: true } : {}), ...(desktop ? { desktop: true } : {}) });
-			if (scanForCredentials(script).length || script.includes(joinKey) || (claudeToken && script.includes(claudeToken)) || (desktopKey && script.includes(desktopKey))) {
+			const script = bootstrapScript({ workerId: id, host: names.host, region, paramPrefix: names.paramPrefix, hours: machine.expiresAt === undefined ? 0 : Math.max(0.05, (machine.expiresAt - Date.now()) / 3600_000), port: machine.serverPort, ...(internal.relayUrl ? { relayUrl: internal.relayUrl } : {}), ...(link ? { link } : {}), ...(claudeToken ? { claudeToken: true } : {}) });
+			if (scanForCredentials(script).length || script.includes(joinKey) || (claudeToken && script.includes(claudeToken))) {
 				throw new Error('The worker script looks like it holds a credential; nothing was launched.');
 			}
 			await this.steps(id, steps => stepNote(steps, CloudLaunchStepId.Launch, `Starting ${machine.instanceType}`));
@@ -1313,8 +1268,8 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 	}
 
 	private async runInstances(id: string, region: string, o: { ami: string; instanceType: string; profile: string; securityGroupId: string; diskGiB: number; script: string }): Promise<string> {
-		// EC2 takes 16 KB of user-data. A script near that (a relay machine with a desktop view) goes
-		// gzipped, which cloud-init unpacks; the CLI base64-encodes either file.
+		// EC2 takes 16 KB of user-data. A script near that goes gzipped, which cloud-init unpacks; the
+		// CLI base64-encodes either file.
 		const zipped = Buffer.byteLength(o.script) > USER_DATA_PLAIN_MAX;
 		const userData = join(this.dir, `user-data-${id}.sh${zipped ? '.gz' : ''}`);
 		if (zipped) {
@@ -1818,8 +1773,8 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 			if (machine.tailnetIp && !internal.adopted) {
 				await this.ssh(CLOUD_ADMIN_USER, machine.tailnetIp, 'sudo tailscale logout', 12_000);
 				await this.forgetHostKey(machine.tailnetIp).catch(() => undefined);
-			} else if (internal.desktopKey && machine.desktop) {
-				// A relay machine that joined the tailnet for its desktop view.
+			} else if (internal.desktopKey) {
+				// A relay machine that joined the tailnet for the desktop view Volt used to have.
 				const peer = findPeer(await tailscaleStatus().catch(() => ({ installed: false, running: false, peers: [] })), machine.tailnetHost ?? names.host);
 				const ip = peer?.online ? peerIPv4(peer) : undefined;
 				if (ip) {
@@ -2098,53 +2053,6 @@ export class VoltCloudService extends Disposable implements IVoltCloudService {
 		}
 		child.kill();
 		throw new Error(`Port ${remotePort} on the machine did not answer.`);
-	}
-
-	//#endregion
-
-	//#region Desktop view
-
-	async desktopAccess(id: string): Promise<ICloudDesktopAccess> {
-		await this.loaded;
-		const { machine, internal } = this.record(id);
-		if (!machine.desktop) {
-			throw new Error('This machine was launched without a desktop view. Add a Tailscale join key in Settings > Cloud Machines and launch a new one.');
-		}
-		if (!isUsableState(machine.state)) {
-			throw new Error('The machine is not running.');
-		}
-		const status = await tailscaleStatus();
-		if (!status.running) {
-			throw new Error(status.installed
-				? 'Tailscale is not connected on this computer. The desktop of a machine shows only inside your tailnet: open Tailscale, connect, and try again.'
-				: 'The desktop of a machine shows only inside your tailnet. Install Tailscale on this computer (https://tailscale.com/download), sign in, and try again.');
-		}
-		const name = machine.tailnetHost ?? this.names(id).host;
-		const peer = findPeer(status, name);
-		const ip = peer?.online ? peerIPv4(peer) : undefined;
-		if (!peer || !ip) {
-			throw new Error(`${name} is not on your tailnet${peer ? ' right now' : ''}. A machine joins a few minutes after it starts; if it never does, check that the join key was valid and tagged ${TAILSCALE_WORKER_TAG}.`);
-		}
-		if (machine.via === 'relay' && internal.desktopIp !== ip) {
-			// The address may have belonged to an earlier machine.
-			await this.forgetHostKey(ip).catch(() => undefined);
-			await this.change(id, current => current, { desktopIp: ip });
-		}
-		// The state is world-readable; TailRemote's own link (with its token, when it has one) is the agent user's.
-		const result = await this.ssh(CLOUD_AGENT_USER, ip, `cat ${CLOUD_DESKTOP_STATE_FILE} 2>/dev/null || echo installing; echo ---; export XDG_RUNTIME_DIR=/run/user/$(id -u); tailremote url 2>/dev/null; tailremote status 2>/dev/null; cat ${CLOUD_DESKTOP_ACCESS_FILE} 2>/dev/null`);
-		if (result.code !== 0) {
-			throw new Error(`The machine did not answer over Tailscale SSH: ${redactCredentials(result.stderr.trim().split('\n').pop() ?? '') || 'no answer'}. The tailnet policy must let you SSH to ${TAILSCALE_WORKER_TAG} as "${CLOUD_AGENT_USER}".`);
-		}
-		const [state = '', ...rest] = result.stdout.split('---');
-		const stage = state.trim().split('\n').pop()?.trim() ?? '';
-		if (stage.startsWith('failed:')) {
-			throw new Error(`The desktop could not be set up on this machine: ${stage.slice('failed:'.length).trim()}.`);
-		}
-		if (stage !== 'ready') {
-			throw new Error('The desktop is still being installed on this machine. Try again in a minute.');
-		}
-		const host = peer.dnsName || ip;
-		return { url: desktopViewerUrl(rest.join('---'), [peer.dnsName, peer.hostName, name, ...peer.ips], host), host };
 	}
 
 	//#endregion

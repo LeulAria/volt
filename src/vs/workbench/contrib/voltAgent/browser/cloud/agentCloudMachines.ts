@@ -47,11 +47,6 @@ export interface IAgentCloudMachinesService {
 	followIn(machineId: string, chatId: string): void;
 	/** Opens a window connected to the machine; `prompt` is sent as its first chat's first turn. */
 	openMachine(id: string, options?: { readonly prompt?: string }): Promise<void>;
-	/**
-	 * Opens the machine's desktop (TailRemote's page on the tailnet) in the in-app browser. Machines
-	 * launched with a desktop view only; this computer must be on the same tailnet.
-	 */
-	openDesktop(id: string): Promise<void>;
 	terminate(id: string): Promise<void>;
 	/**
 	 * Removes a machine the careful way: names the chats that ran on it and any work not pushed, offers
@@ -86,7 +81,6 @@ class NullAgentCloudMachines implements IAgentCloudMachinesService {
 	async connectComputer(): Promise<void> { }
 	followIn(): void { }
 	async openMachine(): Promise<void> { }
-	async openDesktop(): Promise<void> { }
 	async terminate(): Promise<void> { }
 	async remove(): Promise<boolean> { return false; }
 	async removeAll(): Promise<void> { }

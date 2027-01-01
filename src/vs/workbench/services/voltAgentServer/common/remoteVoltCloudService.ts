@@ -5,7 +5,7 @@
 
 import { Emitter, Event } from '../../../../base/common/event.js';
 import { Disposable } from '../../../../base/common/lifecycle.js';
-import { CloudAgent, CloudConnectMethod, CloudConnectVia, ICloudAgentSignIn, ICloudDesktopAccess, ICloudFetchChatsResult, ICloudInstanceType, ICloudLaunchRequest, ICloudMachine, ICloudMachineChat, ICloudMachineConnection, ICloudRecommendation, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
+import { CloudAgent, CloudConnectMethod, CloudConnectVia, ICloudAgentSignIn, ICloudFetchChatsResult, ICloudInstanceType, ICloudLaunchRequest, ICloudMachine, ICloudMachineChat, ICloudMachineConnection, ICloudRecommendation, ICloudSetupStatus, IVoltCloudService } from '../../../../platform/voltCloud/common/voltCloud.js';
 import { IAgentServerClientService } from './agentServerClient.js';
 
 /** The server's cloud notices on the `server` topic (see ServerCloud). */
@@ -57,8 +57,6 @@ export class RemoteVoltCloudService extends Disposable implements IVoltCloudServ
 	setRelay(url: string | undefined): Promise<ICloudSetupStatus> { return this.call('setRelay', url); }
 	setClaudeToken(token: string | undefined): Promise<ICloudSetupStatus> { return this.call('setClaudeToken', token); }
 	setLink(link: { readonly relays?: readonly string[]; readonly sidecarUrl?: string; readonly sidecarSha256?: string }): Promise<ICloudSetupStatus> { return this.call('setLink', link); }
-	setDesktopView(enabled: boolean): Promise<ICloudSetupStatus> { return this.call('setDesktopView', enabled); }
-	desktopAccess(id: string): Promise<ICloudDesktopAccess> { return this.call('desktopAccess', id); }
 	noteRelayRunner(id: string, online: boolean): Promise<void> { return this.call('noteRelayRunner', id, online); }
 	cloudFormation(): Promise<{ readonly template: string; readonly templatePath: string; readonly consoleUrl: string; readonly stackName: string }> { return this.call('cloudFormation'); }
 	deployCloudFormation(): Promise<ICloudSetupStatus> { return this.call('deployCloudFormation'); }

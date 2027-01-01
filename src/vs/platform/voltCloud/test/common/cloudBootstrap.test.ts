@@ -5,7 +5,7 @@
 
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../base/test/common/utils.js';
-import { bootstrapScript, CLOUD_CLAUDE_ENV_COMMAND, CLOUD_CLAUDE_TOKEN_FILE, CLOUD_LINK_KEY_FILE, CLOUD_DESKTOP_ACCESS_FILE, CLOUD_DESKTOP_STATE_FILE, desktopViewerUrl, findClaudeSetupToken, isClaudeSetupToken, scanForCredentials, TAILREMOTE_SHA256, TAILREMOTE_VERSION } from '../../common/cloudBootstrap.js';
+import { bootstrapScript, CLOUD_CLAUDE_ENV_COMMAND, CLOUD_CLAUDE_TOKEN_FILE, CLOUD_LINK_KEY_FILE, findClaudeSetupToken, isClaudeSetupToken, scanForCredentials } from '../../common/cloudBootstrap.js';
 
 suite('Volt cloud: bootstrap script', () => {
 	ensureNoDisposablesAreLeakedInTestSuite();
@@ -58,66 +58,11 @@ suite('Volt cloud: bootstrap script', () => {
 
 	const BASE = { workerId: 'wtest01', host: 'volt-wtest01', region: 'us-east-1', paramPrefix: '/volt/test', hours: 1 };
 
-	test('without a desktop view nothing about it is in the script', () => {
+	test('no machine installs a desktop viewer', () => {
 		for (const text of [script(), script('https://relay.example.com')]) {
-			assert.ok(!/tailremote|sway|desktop_net|7443/i.test(text));
+			assert.ok(!/tailremote|sway|desktop_net|7443|7444/i.test(text));
 		}
 		assert.ok(!script('https://relay.example.com').includes('tailscale'), 'a relay machine joins no tailnet');
-	});
-
-	test('a relay machine with a desktop view also joins the tailnet, after pairing, without failing on it', () => {
-		const text = bootstrapScript({ ...BASE, relayUrl: 'https://relay.example.com', desktop: true });
-		const paired = text.indexOf('fail "could not pair with the relay"');
-		const install = text.indexOf('https://tailscale.com/install.sh');
-		const read = text.indexOf('--name "/volt/test/ts-authkey" --with-decryption');
-		const up = text.indexOf('tailscale up --auth-key="file:$key" --ssh --hostname="volt-wtest01"');
-		assert.ok(paired >= 0 && paired < install && install < read && read < up, 'pair, install Tailscale, read the key, join');
-		assert.ok(text.includes('delete-parameter --region us-east-1 --name "/volt/test/ts-authkey"'), 'the key is deleted once read');
-		assert.ok(text.indexOf('shred -u "$key"', up) > up, 'and shredded on the machine');
-		assert.ok(!text.includes('could not join the tailnet"'), 'no fatal join');
-		assert.ok(text.includes('desktop "failed:the machine did not join your tailnet"'));
-		// The relay runner still starts, and the machine is ready before the desktop is installed.
-		const ready = text.indexOf('stage "ready"');
-		assert.ok(text.indexOf('volt-runner.service') < ready && ready < text.indexOf('apt-get install -y -q --no-install-recommends sway'));
-		assert.deepStrictEqual(scanForCredentials(text), []);
-	});
-
-	test('the desktop view installs the pinned TailRemote, checked against its SHA-256', () => {
-		for (const text of [bootstrapScript({ ...BASE, desktop: true }), bootstrapScript({ ...BASE, relayUrl: 'https://relay.example.com', desktop: true })]) {
-			assert.ok(text.includes(`https://github.com/LewisOrton/tailremote/releases/download/v${TAILREMOTE_VERSION}/$deb`));
-			assert.ok(text.includes(`arm64) deb=tailremote-arm64.deb; sum=${TAILREMOTE_SHA256.arm64} ;;`));
-			assert.ok(text.includes(`*) deb=tailremote-amd64.deb; sum=${TAILREMOTE_SHA256.x64} ;;`));
-			const check = text.indexOf('echo "$sum  $pkg" | sha256sum -c -');
-			const install = text.indexOf('apt-get install -y -q "$pkg"');
-			assert.ok(check >= 0 && check < install, 'checked before it is installed');
-			assert.match(TAILREMOTE_SHA256.arm64, /^[0-9a-f]{64}$/);
-			assert.match(TAILREMOTE_SHA256.x64, /^[0-9a-f]{64}$/);
-			assert.deepStrictEqual(scanForCredentials(text), []);
-		}
-	});
-
-	test('the desktop view is a headless Sway session of the agent user, reachable from the tailnet only', () => {
-		const text = bootstrapScript({ ...BASE, desktop: true });
-		assert.ok(text.includes('desktop_net=1'), 'a Tailscale machine is on the tailnet already');
-		assert.ok(text.includes('cat > /home/volt/.config/systemd/user/volt-desktop.service'));
-		assert.ok(text.includes('Environment=WLR_BACKENDS=headless'));
-		assert.ok(text.includes('output HEADLESS-1 resolution 1920x1080'));
-		assert.ok(text.includes('systemctl --user restart tailremote-host.service'), 'TailRemote starts inside the session');
-		assert.ok(text.includes('chooser_type=none'), 'the portal does not ask which screen');
-		assert.ok(text.includes('tailscale set --operator=volt'));
-		assert.ok(!/tailscale funnel/.test(text), 'never Funnel');
-		// The guard, which runs at every boot, closes the viewer's ports to everything but the tailnet and loopback.
-		const guard = text.slice(text.indexOf("cat > /usr/local/sbin/volt-cloud-guard <<'EOF'"), text.indexOf('chmod 755 /usr/local/sbin/volt-cloud-guard'));
-		assert.ok(guard.includes('--dports 7443,7444 $rule'));
-		assert.ok(guard.indexOf('"-i lo -j ACCEPT" "-i tailscale0 -j ACCEPT" "-j REJECT"') >= 0);
-		// TailRemote's own link is for the agent's user only; the state holds no secret.
-		assert.ok(text.includes(`chmod 600 ${CLOUD_DESKTOP_ACCESS_FILE}`));
-		assert.ok(text.includes(`(umask 077; runuser -l volt`));
-		assert.ok(text.includes(`mv ${CLOUD_DESKTOP_STATE_FILE}.tmp ${CLOUD_DESKTOP_STATE_FILE}`));
-		// Nothing in the desktop step can fail the machine.
-		const block = text.slice(text.indexOf('# 6. Desktop view'));
-		assert.ok(!/\bfail "/.test(block));
-		assert.ok(block.trimEnd().endsWith('step "bootstrap finished"'));
 	});
 
 	// Public values only: an endpoint id, a sidecar address with its SHA-256, and a PUBLIC ssh key.
@@ -191,9 +136,8 @@ suite('Volt cloud: bootstrap script', () => {
 		}
 	});
 
-	test('Volt Link is not combined with Volt Relay or a desktop view', () => {
+	test('Volt Link is not combined with Volt Relay', () => {
 		assert.throws(() => bootstrapScript({ ...BASE, link: LINK, relayUrl: 'https://relay.example.com' }), /not both/);
-		assert.throws(() => bootstrapScript({ ...BASE, link: LINK, desktop: true }), /desktop view/);
 	});
 
 	test('a Volt Link machine with a Claude token gives it to its Volt server from a file', () => {
@@ -212,20 +156,6 @@ suite('Volt cloud: bootstrap script', () => {
 		const plain = bootstrapScript({ ...BASE, link: LINK });
 		assert.ok(!plain.includes('claude-token') && !plain.includes(CLOUD_CLAUDE_ENV_COMMAND));
 		assert.ok(plain.includes('ExecStart=$electron --disable-sigusr1'));
-	});
-
-	test('the viewer link is TailRemote\'s own, and only when it points at the machine', () => {
-		const hosts = ['volt-wtest01.tail1234.ts.net', 'volt-wtest01', '100.101.102.103'];
-		const fallback = 'https://volt-wtest01.tail1234.ts.net:7443/';
-		assert.strictEqual(desktopViewerUrl('', hosts, hosts[0]), fallback);
-		assert.strictEqual(desktopViewerUrl('Status: running\nURL: https://volt-wtest01.tail1234.ts.net:7443\n', hosts, hosts[0]), fallback);
-		assert.strictEqual(
-			desktopViewerUrl('URL: https://volt-wtest01.tail1234.ts.net:7443\nDirect: http://100.101.102.103:7444/?token=abc123.\n', hosts, hosts[0]),
-			'http://100.101.102.103:7444/?token=abc123', 'a link with a token wins');
-		assert.strictEqual(desktopViewerUrl('URL: https://evil.example.com:7443/?token=x', hosts, hosts[0]), fallback, 'another host');
-		assert.strictEqual(desktopViewerUrl('URL: https://volt-wtest01:22/', hosts, hosts[0]), fallback, 'another port');
-		assert.strictEqual(desktopViewerUrl('URL: https://user:pw@volt-wtest01:7443/', hosts, hosts[0]), fallback, 'credentials in the link');
-		assert.strictEqual(desktopViewerUrl('javascript:alert(1) file:///etc/passwd', hosts, hosts[0]), fallback);
 	});
 
 	test('a setup token is recognised only with nothing glued to it', () => {
