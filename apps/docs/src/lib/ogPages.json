@@ -6,7 +6,7 @@
   "/download": { "eyebrow": "Download", "title": "Get Volt." },
   "/changelog": { "eyebrow": "Changelog", "title": "What’s new in Volt." },
   "/donors": { "eyebrow": "Supporters", "title": "Support Volt." },
-  "/login": { "eyebrow": "Account", "title": "Log in to your Volt." },
+  "/login": { "eyebrow": "Account", "title": "Log in to Volt." },
   "/open": { "eyebrow": "Link", "title": "Open in Volt." },
   "/account": { "eyebrow": "Account", "title": "Your Volts." },
   "/about": { "eyebrow": "About", "title": "About Volt." },

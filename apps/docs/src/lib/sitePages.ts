@@ -151,7 +151,7 @@ export const INFO_PAGES: readonly InfoPage[] = [
 export const LOGIN_PAGE = {
   path: "/login",
   eyebrow: "Log in",
-  title: "Log in to your Volt.",
+  title: "Log in to Volt.",
   description:
     "Sign in with Google to keep your Volt addresses in one place, or enter one address and continue at that Volt's own sign-in page.",
   updated: "2026-12-28",
