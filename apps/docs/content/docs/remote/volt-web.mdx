@@ -1,0 +1,221 @@
+---
+title: Volt Web (direct connection)
+description: >-
+  Reach Volt on your computer from any browser, on any network, over a direct encrypted connection.
+  Sign in with Google, pair once with a QR code, and run chats, commands and file edits on your own
+  machine.
+icon: Radio
+keywords:
+  - peer to peer
+  - P2P
+  - WebRTC
+  - QR code
+  - pairing
+  - TURN
+  - volt-web
+  - volt-peer
+  - remote control
+  - Google sign-in
+---
+
+Volt Web lets a phone or another computer use Volt on your computer without a tunnel, port forwarding or an address to
+type. A small server (the control plane) signs you in with your Google account and introduces the two devices. After that they talk to each other
+directly, encrypted end to end, and the server carries none of it.
+
+<Screenshot src="/docs/shots/remote/volt-web.webp" alt="Volt Web in a browser: a paired computer with the Connected badge, the Chats, Terminal, Files, Projects and Connection tabs, and a chat with a prompt and the agent's answer" caption="A chat that runs on the computer, used from a browser on another device." />
+
+This is a preview. You run both parts from a checkout of the Volt repository: `volt-web` (the control plane and the page)
+and `volt-peer` (the bridge on your computer). The Volt app does not start them for you yet.
+
+## What runs where
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| `volt-web` | A server every device can reach | Sign-in with Google, the list of your devices, pairing codes, signaling, TURN credentials. Serves the page. |
+| `volt-peer` | Your computer, next to Volt | Answers your devices, checks who they are, and forwards them to Volt's agent server. |
+| The page | The other device's browser | Chats, Terminal, Files, Projects and Connection for one computer. |
+
+The agents, the terminals and your files stay on your computer. The page only shows them and sends what you do.
+
+## Set it up
+
+<Steps>
+<Step>
+
+### Create a Google OAuth client
+
+In Google Cloud Console, open **APIs & Services > Credentials** and create an OAuth client of type **Web application**.
+Add your Volt Web address to it:
+
+| Field | Value |
+| --- | --- |
+| Authorized redirect URIs | `https://volt.example.com/api/auth/google/callback` |
+| Authorized JavaScript origins | `https://volt.example.com` |
+
+To try it on your own computer first, add `http://localhost:8787/api/auth/google/callback` and
+`http://localhost:8787` too. On the OAuth consent screen the scopes are `openid`, `email` and `profile`; while the app
+is in **Testing**, only its test users can sign in.
+
+Put the client's ID and secret in a file that stays on the server, for example `.env.local`:
+
+```text
+GOOGLE_CLIENT_ID=1234567890-abc.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=GOCSPX-...
+```
+
+</Step>
+<Step>
+
+### Start the control plane
+
+Build the page once, then start the server on a host your devices can reach. It must be served over HTTPS: give it a
+certificate, or put it behind a proxy that has one and add `--trust-proxy`.
+
+```bash
+cd apps/volt-web
+npm install
+npm run build
+node bin/volt-web.mjs user add you@gmail.com --data ./data
+node --env-file=.env.local bin/volt-web.mjs serve --public-url https://volt.example.com --host 0.0.0.0 --port 8787 \
+  --data ./data --signup closed --tls-cert cert.pem --tls-key key.pem
+```
+
+With `--signup closed`, only the Google accounts you add with `user add` can sign in. The server prints the redirect URI
+it expects, which must match the one in Google Cloud Console exactly. `apps/volt-web/Dockerfile` builds the same server
+as an image.
+
+</Step>
+<Step>
+
+### Sign in on your computer and start the bridge
+
+Volt must be running. Point `--user-data-dir` at the Volt profile you want to reach.
+
+```bash
+node bin/volt-peer.mjs login --url https://volt.example.com --user-data-dir "<Volt profile folder>"
+node bin/volt-peer.mjs serve --user-data-dir "<Volt profile folder>"
+```
+
+`login` opens your browser to sign in with Google, then hands the session back to the terminal through a port on your
+computer's loopback. Nothing is typed into the terminal. On a machine without a browser, add `--no-browser` and open the
+link it prints on that machine. The bridge prints `is ready` when your computer is on the account's device list.
+
+</Step>
+<Step>
+
+### Pair a device
+
+```bash
+node bin/volt-peer.mjs pair --user-data-dir "<Volt profile folder>"
+```
+
+It prints a QR code and a link. On the other device, open your Volt Web address and choose **Continue with Google**, then
+scan the code with the camera or paste the link under **Add a computer** and choose **Pair**. Scanning the code first also
+works: after you sign in, the page goes on pairing. A code works once and runs out after five minutes.
+
+<Screenshot src="/docs/shots/remote/volt-web-2.webp" alt="The Volt Web sign-in page with the heading Login to Volt and a Continue with Google button" caption="Sign-in is Google only: the page sends you to Google and back." />
+
+</Step>
+<Step>
+
+### Use your computer
+
+The page opens the computer and shows **Connected**. Next time, sign in and choose **Open**: a paired browser needs no
+new code.
+
+</Step>
+</Steps>
+
+## What you can do from the page
+
+| Tab | What it does |
+| --- | --- |
+| **Chats** | Lists the chats on the computer. Open one to read it live and send a message. **New chat** starts one in a project. |
+| **Terminal** | **Run** a command in a terminal Volt manages on the computer and watch its output arrive. Agents' terminals are listed too. Typing into a running terminal stays on the computer. |
+| **Files** | Browse the folders of your projects, open a file, edit it and **Save** it on the computer. **New file** creates one. Files outside your projects are refused. |
+| **Projects** | Lists your projects. **Add project** adds a folder of the computer by its path. |
+| **Connection** | Shows whether the path is direct or relayed, both addresses, the round trip, the cipher and the bytes moved. **Reconnect** makes a new connection. |
+
+## Example: check on an agent from your phone, on mobile data
+
+You left an agent working on your computer at home and want to see where it is.
+
+1. On your phone, open your Volt Web address and choose **Continue with Google**. Choose **Open** next to your computer.
+2. In **Chats**, open the chat. The agent's steps and its answer arrive as it writes them.
+3. Send `Run the tests again and tell me what failed.` The turn runs on your computer.
+4. In **Terminal**, run `git status` in the project to see what changed.
+5. Open **Connection**. **Path** reads `Direct, device to computer` when the two found each other, or
+   `Relayed through TURN` when your phone's network allows no direct path. Either way the content is encrypted between
+   your phone and your computer.
+
+## Remove a device
+
+On the computer:
+
+```bash
+node bin/volt-peer.mjs devices --user-data-dir "<Volt profile folder>"
+node bin/volt-peer.mjs revoke <device id> --user-data-dir "<Volt profile folder>"
+```
+
+The device is disconnected at once and its Volt token is revoked. It comes back only with a new QR code. Removing its
+entry in Volt's **Settings > Devices** does the same. **Remove** next to a device on the page takes it off the account: it
+can no longer sign in to signaling, and your computer drops it too.
+
+## How it stays private
+
+- **Sign-in is not access.** Your account lists your computers. Using one takes a QR code that your computer made. Someone
+  who gets into your Google account sees names, not chats.
+- **Google sign-in is checked on the server.** The browser only carries Google's one-time code. The server trades it with
+  the client secret and a PKCE verifier, and accepts the answer only when Google's signature, the app, the expiry and the
+  sign-in it started all match. The client secret never reaches a browser.
+- **Each device has a key.** It is made on the device and never leaves it. In a browser it cannot be read out by scripts.
+- **The server cannot put itself in the middle.** Both devices sign the fingerprints of the connection's certificates. If a
+  server swapped them, the page says the connection could not be verified and sends nothing.
+- **The pairing secret stays off the server.** It travels in the part of the link after `#`, which browsers do not send.
+  The page takes it out of the address bar as soon as it has read it.
+- **A device gets what a paired device gets.** The bridge forwards only to Volt's agent server, under a device token with
+  Volt's own limits. It opens no other port and no shell of its own.
+- **Both sides keep a record.** `volt-peer audit` lists pairings, sessions, refusals and removals on the computer. The
+  account's events are kept on the server.
+
+The control plane stores your email, your name and Google's id for your account, device names, public keys and that
+record. It keeps no password and no Google token. It does not
+store chats, prompts, code, file names, pairing secrets or Volt tokens. It sees the IP addresses of your devices while they
+connect, and so does the TURN server when a connection is relayed.
+
+## Options
+
+`volt-web serve`. Each flag also has an environment variable (`VOLT_WEB_PUBLIC_URL`, `VOLT_WEB_PORT` and so on).
+
+| Option | Default | What it sets |
+| --- | --- | --- |
+| `--public-url` | none, required | The address browsers open. Requests from pages of any other origin are refused. |
+| `--host`, `--port` | `127.0.0.1`, `8787` | Where the server listens. |
+| `--data` | `~/.volt-web` | The folder of its database. |
+| `--signup` | `open` | `closed`: only Google accounts added with `volt-web user add` can sign in. |
+| `--stun`, `--turn` | none | STUN and TURN addresses handed to signed-in devices, comma separated. |
+| `--tls-cert`, `--tls-key` | none | Serve HTTPS with this certificate. |
+| `--trust-proxy` | off | Read the client's address from the proxy's header. |
+
+Sign-in needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (or `GOOGLE_CLIENT_SECRET_FILE`). Without them the page says
+sign-in is not set up. `volt-web user remove <email>` takes an account off and signs it out.
+
+TURN needs `VOLT_WEB_TURN_SECRET`, the secret your TURN server shares (coturn's `use-auth-secret`). Devices get credentials
+that run out after an hour. Without TURN, devices connect only where a direct path exists.
+
+`volt-peer serve`:
+
+| Option | What it sets |
+| --- | --- |
+| `--user-data-dir` | The Volt profile whose agent server devices reach. Required. |
+| `--name` | The computer's name in device lists. Default: its host name. |
+| `--pair` | Print a QR code at start. |
+| `--relay-only` | Use only the TURN relay, to test it. |
+| `--port-range 50000-50100` | The UDP ports the bridge may use. |
+
+## Next steps
+
+<Cards>
+  <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Open Volt in a browser on the same network, or pair the phone app." />
+  <Card title="Remote devices" href="/docs/remote/remote-devices" description="The other ways to reach your computer: tunnels, Tailscale and Volt Link." />
+</Cards>

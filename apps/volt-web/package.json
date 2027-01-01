@@ -1,0 +1,32 @@
+{
+	"name": "volt-web",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Volt Web: the control plane (sign-in, devices, QR pairing, signaling) and the browser client that reaches Volt on your computer over a direct, encrypted peer-to-peer connection, plus the desktop's peer bridge.",
+	"type": "module",
+	"license": "MIT",
+	"bin": {
+		"volt-web": "./bin/volt-web.mjs",
+		"volt-peer": "./bin/volt-peer.mjs"
+	},
+	"engines": {
+		"node": ">=22.13"
+	},
+	"scripts": {
+		"build": "node scripts/build-web.mjs",
+		"start": "node bin/volt-web.mjs serve",
+		"test": "node --test --test-concurrency=1 test/*.test.mjs",
+		"e2e": "node e2e/run.mjs"
+	},
+	"dependencies": {
+		"ws": "^8.18.0"
+	},
+	"devDependencies": {
+		"@volt/client-core": "file:../client-core",
+		"esbuild": "^0.28.2"
+	},
+	"optionalDependencies": {
+		"node-datachannel": "^0.33.7",
+		"qrcode-generator": "^1.4.4"
+	}
+}

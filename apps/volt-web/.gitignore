@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Google OAuth client id and secret for local runs (node --env-file=.env.local ...)
+.env
+.env.*

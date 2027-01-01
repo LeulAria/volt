@@ -1,0 +1,25 @@
+# Runs the rig on images built by an earlier run, with this checkout's code mounted over theirs:
+# for when Docker cannot reach its registry to build. `node e2e/run.mjs --prebuilt`.
+# What the control plane runs is then exactly the files the Dockerfile copies, from this checkout.
+
+services:
+  google:
+    image: volt-p2p-e2e-voltweb:latest
+    pull_policy: never
+
+  voltweb:
+    image: volt-p2p-e2e-voltweb:latest
+    pull_policy: never
+    volumes:
+      - ../bin/volt-web.mjs:/app/bin/volt-web.mjs:ro
+      - ../src/server:/app/src/server:ro
+      - ../src/shared:/app/src/shared:ro
+      - ../dist/web:/app/dist/web:ro
+
+  natgw:
+    image: volt-p2p-e2e-natgw:latest
+    pull_policy: never
+
+  device:
+    image: volt-p2p-e2e-device:latest
+    pull_policy: never

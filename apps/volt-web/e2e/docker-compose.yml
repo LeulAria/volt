@@ -1,0 +1,166 @@
+# The end-to-end rig: Volt Web and a TURN server on a "public" network, and an external device
+# (a real Chromium) on a private network of its own behind a NAT gateway. Volt's desktop runs on
+# this machine itself, outside Docker. Started by e2e/run.mjs, which makes the certificates.
+#
+#   wan        172.30.0.0/24   voltweb .10   turn .20   google .30   natgw .2
+#   devicelan  10.77.2.0/24    natgw .2      device .50          (its only route out is the gateway)
+#
+# The device reaches the internet side only through natgw, which rewrites its address like a home
+# router. It reaches the desktop the same way a phone on another network would: by the addresses
+# the desktop offers through signaling.
+#
+# `google` stands in for Google sign-in (test/fakeGoogle.mjs): the same OpenID endpoints and an
+# RSA key of its own. Volt Web is pointed at it with its test-only settings.
+
+name: volt-p2p-e2e
+
+services:
+  google:
+    image: node:24-alpine
+    working_dir: /app
+    command: ["node", "e2e/google/server.mjs"]
+    environment:
+      FAKE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      FAKE_GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      FAKE_GOOGLE_ACCOUNTS: ${GOOGLE_ACCOUNTS:?}
+      FAKE_GOOGLE_URL: http://google.test:9447
+      FAKE_GOOGLE_PORT: "9447"
+    volumes:
+      - ../test/fakeGoogle.mjs:/app/test/fakeGoogle.mjs:ro
+      - ./google/server.mjs:/app/e2e/google/server.mjs:ro
+    networks:
+      wan:
+        ipv4_address: 172.30.0.30
+    ports:
+      # How this machine (the desktop's sign-in, the second browser) reaches it.
+      - "127.0.0.1:9447:9447"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9447/certs').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  voltweb:
+    build:
+      context: ..
+    depends_on:
+      google:
+        condition: service_healthy
+    extra_hosts:
+      - "google.test:172.30.0.30"
+    environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      VOLT_WEB_GOOGLE_ISSUER: http://google.test:9447
+      VOLT_WEB_GOOGLE_AUTH_URL: http://google.test:9447/auth
+      VOLT_WEB_GOOGLE_TOKEN_URL: http://google.test:9447/token
+      VOLT_WEB_GOOGLE_JWKS_URL: http://google.test:9447/certs
+      VOLT_WEB_PUBLIC_URL: ${E2E_PUBLIC_URL:-https://voltweb.test:8443}
+      VOLT_WEB_TRUST_PROXY: ${E2E_TRUST_PROXY:-0}
+      VOLT_WEB_PORT: "8443"
+      VOLT_WEB_TLS_CERT: /certs/voltweb.crt
+      VOLT_WEB_TLS_KEY: /certs/voltweb.key
+      VOLT_WEB_SIGNUP: closed
+      VOLT_WEB_STUN: ${E2E_STUN:-stun:172.30.0.20:3478}
+      VOLT_WEB_TURN: turn:172.30.0.20:3478?transport=udp
+      VOLT_WEB_TURN_TTL: "600"
+      VOLT_WEB_TURN_SECRET: ${TURN_SECRET:?}
+      VOLT_WEB_ADMIN_TOKEN: ${ADMIN_TOKEN:?}
+    volumes:
+      - ./.rig/certs:/certs:ro
+      - voltweb-data:/data
+    networks:
+      wan:
+        ipv4_address: 172.30.0.10
+    ports:
+      # How Volt's desktop on this machine reaches the control plane.
+      - "127.0.0.1:8443:8443"
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.env.NODE_TLS_REJECT_UNAUTHORIZED='0';fetch('https://127.0.0.1:8443/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  turn:
+    image: coturn/coturn:4.6.3
+    command:
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --fingerprint
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:?}
+      - --realm=volt.test
+      - --listening-port=3478
+      - --listening-ip=0.0.0.0
+      - --relay-ip=172.30.0.20
+      - --external-ip=172.30.0.20
+      - --min-port=49160
+      - --max-port=49200
+      - --no-multicast-peers
+      - --verbose
+      - --log-file=stdout
+    networks:
+      wan:
+        ipv4_address: 172.30.0.20
+    ports:
+      - "127.0.0.1:3478:3478/udp"
+
+  natgw:
+    build:
+      context: ./natgw
+    cap_add: [NET_ADMIN, NET_RAW]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv4.conf.all.send_redirects: "0"
+      net.ipv4.conf.default.send_redirects: "0"
+    environment:
+      WAN_IP: 172.30.0.2
+      WAN_GW: 172.30.0.1
+      LAN_IP: 10.77.2.2
+    volumes:
+      - ./.rig/out:/out
+    networks:
+      wan:
+        ipv4_address: 172.30.0.2
+      devicelan:
+        ipv4_address: 10.77.2.2
+
+  device:
+    build:
+      context: ./device
+    depends_on: [natgw]
+    cap_add: [NET_ADMIN]
+    init: true
+    shm_size: 1gb
+    environment:
+      E2E_OUT: /out
+      E2E_DEVICE: device
+    extra_hosts:
+      - "voltweb.test:172.30.0.10"
+      - "google.test:172.30.0.30"
+    volumes:
+      - ./.rig/out:/out
+    networks:
+      devicelan:
+        ipv4_address: 10.77.2.50
+    # Everything leaves through the gateway, as on a home network.
+    command: ["sh", "-c", "ip route replace default via 10.77.2.2 && exec node agent.mjs"]
+
+networks:
+  wan:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  devicelan:
+    # Not `internal`: Docker then drops, at the bridge, every packet that is not for the subnet,
+    # including those on their way to the gateway container. Docker's own way out is closed
+    # instead (no masquerade), and the device's default route is the gateway container.
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+    ipam:
+      config:
+        - subnet: 10.77.2.0/24
+
+volumes:
+  voltweb-data:
