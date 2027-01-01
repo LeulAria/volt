@@ -4,7 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 /* "Install Volt" at the top of a phone's Settings (voltMobileInstall.ts): one card, the whole of it
-   the button. 60px tall with 8px above and below: INSTALL_ROW_HEIGHT. */
+ * the button. 60px tall with 8px above and below: INSTALL_ROW_HEIGHT. */
 .volt-mobile-install {
 	display: flex;
 	align-items: center;

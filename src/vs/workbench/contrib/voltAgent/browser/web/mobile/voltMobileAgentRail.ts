@@ -12,6 +12,7 @@ import { $, addDisposableListener, append, isHTMLElement } from '../../../../../
 import { voltHaptic } from '../../../../../../base/browser/ui/voltMobile/voltTouchFeedback.js';
 import { RunOnceScheduler } from '../../../../../../base/common/async.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../../../../base/common/lifecycle.js';
+import { hasKey } from '../../../../../../base/common/types.js';
 import { localize } from '../../../../../../nls.js';
 import { createMobileAvatar } from './voltMobileAvatar.js';
 import { activeChatLine, IVoltMobileRail, railPeekAfter, railTap } from './voltMobilePresenceModel.js';
@@ -141,7 +142,7 @@ export class VoltMobileAgentRail extends Disposable {
 	private tap(id: string): void {
 		voltHaptic('tick');
 		const result = railTap(this.peeked, id);
-		if ('open' in result) {
+		if (hasKey(result, { open: true })) {
 			this.setPeek(undefined);
 			this.open(result.open);
 		} else {
