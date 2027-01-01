@@ -128,6 +128,62 @@ Volt on your computer. On a paired phone, chats and files open in the app; an un
 A link only opens things, and what it names is never sent to getvolt.dev. [Open in Volt](/docs/remote/open-in-volt) has the
 rest: other computers, missing chats, the link format, and an example that hands a chat to your phone.
 
+## On a phone, a tablet or a foldable
+
+Volt in a browser lays itself out for the screen and for what points at it. It is the same workbench with the same
+chats on every one, and it changes as the window does: turn the device, fold it or resize the window and nothing
+reloads.
+
+| Screen | What you get |
+| --- | --- |
+| Phone | One thing at a time, a bottom bar, menus as bottom sheets, finger-sized rows. |
+| Tablet, or a laptop with a touch screen | The desktop layout, with larger touch targets and menus that open where you press. |
+| Foldable, bent | The chat list on one half and the chat on the other. Open the tools and the chat and the tools take a half each. |
+| Mouse and keyboard | The desktop layout, unchanged. |
+
+### The bottom bar
+
+<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="Volt on a phone: a new chat with the bottom bar, the chat list, Settings with the account row and a grid of tools, and the account sheet with Switch computer, Manage devices, Clear kept files and Sign out" caption="A chat, the chat list, Settings, and the account sheet on a phone." />
+
+| Tab | Opens |
+| --- | --- |
+| **Inbox** | Chats that need you or have finished, with a count on the icon. |
+| **Chats** | The chat you were in. Tap it again, or swipe right over the chat, for the list of chats. Swipe left to close the list. |
+| **Pull Requests** | Your pull requests. |
+| **Automations** | Your automations. |
+| **Settings** | Your account, the tools and every settings page. |
+
+The status bar is hidden on a phone. Hold a row for its menu.
+
+### Settings
+
+Settings opens with the account you signed in with at getvolt.dev and the computer this Volt runs on. Tap that row for
+**Switch computer**, **Manage devices**, **Clear kept files** and **Sign out**. Opened straight from your computer's own
+address, the row shows that address and has no menu.
+
+Below it are the tools the bar has no room for: **Terminal**, **Files**, **Search**, **Changes**, **Run**,
+**Extensions**, **Usage** and **More**.
+
+### A bent foldable
+
+<Screenshot src="/docs/shots/remote/web-and-phone-3.webp" alt="Volt on a bent foldable: the chat list fills the half left of the fold and a new chat with its composer fills the right half" caption="The chat list ends at the fold; the chat has the other half." />
+
+Nothing is drawn across the fold: dialogs, sheets and the command palette open on one half. Folded shut it is a phone,
+and the chat list takes its own width back when the screen lies flat.
+
+Browsers differ here. Finding the fold needs the Viewport Segments API, which Chrome and Edge have and Safari and
+Firefox do not. Without it an open foldable gets the tablet layout. Volt checks for each of these features before
+using it, so an older browser still gets a layout that fits.
+
+## Example: unblock an agent from your phone
+
+An agent on your Mac stopped to ask a question while you were out.
+
+1. Open getvolt.dev on your phone. The **Inbox** icon shows a count.
+2. Tap **Inbox**, then the chat. Read the question and answer it.
+3. To check something first, tap **Settings**, then **Terminal**. The shell runs on your Mac. The terminal has a
+   close button; **Chats** takes you back to the chat.
+
 ## The phone app
 
 The phone app is the Volt workbench with phone navigation, sheets and phone-sized rows. It includes
