@@ -846,6 +846,46 @@
 			"owner": "search",
 			"reason": "supervisor",
 			"why": "The search service's ripgrep text search."
+		},
+		{
+			"file": "apps/volt-web/bin/volt-peer.mjs",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "volt-web",
+			"reason": "user-action",
+			"why": "volt-peer login opens the user's browser at the sign-in page (open / xdg-open / start) when they sign in."
+		},
+		{
+			"file": "apps/volt-web/e2e/device/agent.mjs",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "volt-web",
+			"reason": "build-only",
+			"why": "End-to-end rig: starts the device side of a test connection; never shipped."
+		},
+		{
+			"file": "apps/volt-web/e2e/public.mjs",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "volt-web",
+			"reason": "build-only",
+			"why": "End-to-end rig over a Cloudflare quick tunnel; never shipped."
+		},
+		{
+			"file": "apps/volt-web/e2e/rig.mjs",
+			"kind": "child_process",
+			"count": 3,
+			"owner": "volt-web",
+			"reason": "build-only",
+			"why": "End-to-end rig: starts the control plane, the bridge and a test Volt; never shipped."
+		},
+		{
+			"file": "src/vs/platform/voltSiteAccount/electron-main/voltSiteAccountMainService.ts",
+			"kind": "child_process",
+			"count": 1,
+			"owner": "volt-account",
+			"reason": "supervisor",
+			"why": "The main process runs Volt's own volt-peer CLI (sign-in, the P2P bridge next to the agent server, pairing codes) with fixed arguments; nothing an agent wrote decides what runs."
 		}
 	]
 }
