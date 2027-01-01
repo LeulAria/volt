@@ -12,10 +12,12 @@ import { IInstantiationService } from '../../../../platform/instantiation/common
 import { ILayoutService } from '../../../../platform/layout/browser/layoutService.js';
 import { IVoltConnectStatus, IVoltLinkPeer, IVoltPairedDevice, IVoltTunnelStatus } from '../../../../platform/voltAgentServer/common/protocol.js';
 import { IQuickInputService } from '../../../../platform/quickinput/common/quickInput.js';
+import { IVoltSiteAccountService } from '../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
 import { IAgentServerClientService } from '../../../services/voltAgentServer/common/agentServerClient.js';
+import { voltBridgeNotice } from '../../voltAgent/browser/account/voltConnectQr.js';
 import { createVoltButton } from '../../voltAgent/browser/chrome/voltButton.js';
 import { IDevicesPage, IDevicesPageHost, VoltConnectionKind } from '../common/voltRemoteDevices.js';
-import { kindLabel, linkPeerPath, showAddDeviceModal } from './addDeviceModal.js';
+import { AddDeviceKind, kindLabel, linkPeerPath, showAddDeviceModal } from './addDeviceModal.js';
 
 /** Desktop only (electron-browser): stops listening on the network. */
 const STOP_NETWORK_COMMAND_ID = 'volt.agentServer.stopNetwork';
@@ -29,6 +31,8 @@ const STOP_NETWORK_COMMAND_ID = 'volt.agentServer.stopNetwork';
 export class DevicesPage implements IDevicesPage {
 
 	private readonly client: IAgentServerClientService | undefined;
+	/** The getvolt.dev account (Volt Connect): undefined in a browser workbench, which has none. */
+	private readonly account: IVoltSiteAccountService | undefined;
 	private readonly dialogs: IDialogService;
 	private readonly quickInput: IQuickInputService;
 	private readonly commands: ICommandService;
@@ -40,12 +44,14 @@ export class DevicesPage implements IDevicesPage {
 	constructor(private readonly instantiationService: IInstantiationService, private readonly host: IDevicesPageHost) {
 		const services = instantiationService.invokeFunction(accessor => ({
 			client: accessor.getIfExists(IAgentServerClientService),
+			account: accessor.getIfExists(IVoltSiteAccountService),
 			dialogs: accessor.get(IDialogService),
 			quickInput: accessor.get(IQuickInputService),
 			commands: accessor.get(ICommandService),
 			layout: accessor.get(ILayoutService),
 		}));
 		this.client = services.client;
+		this.account = services.account;
 		this.dialogs = services.dialogs;
 		this.quickInput = services.quickInput;
 		this.commands = services.commands;
@@ -92,7 +98,7 @@ export class DevicesPage implements IDevicesPage {
 		}
 	}
 
-	private openAddDevice(kind?: VoltConnectionKind): void {
+	private openAddDevice(kind?: AddDeviceKind): void {
 		if (this.modalOpen) {
 			return;
 		}
@@ -114,7 +120,9 @@ export class DevicesPage implements IDevicesPage {
 		host.settingRow(
 			group,
 			localize('devices.add', "Add a phone or browser"),
-			localize('devices.addDesc', "Scan a QR code with your phone or open a link in any browser. Connect over Volt Link, this Wi-Fi, Volt Relay, Tailscale, a Cloudflare tunnel or SSH."),
+			this.account
+				? localize('devices.addDescConnect', "Scan a QR code with your phone or open a link in any browser. Connect with Volt Connect, or over this Wi-Fi, Tailscale, a Cloudflare tunnel or SSH.")
+				: localize('devices.addDescNoAccount', "Scan a QR code with your phone or open a link in any browser. Connect over this Wi-Fi, Tailscale, a Cloudflare tunnel or SSH."),
 			control => {
 				const add = host.store.add(createVoltButton(control, 'primary'));
 				add.label = localize('devices.addButton', "Add Device");
@@ -127,15 +135,31 @@ export class DevicesPage implements IDevicesPage {
 		const { host } = this;
 		host.sectionLabel(localize('devices.connections', "Connections"));
 		const group = host.settingsGroup();
-		const setUp = (control: HTMLElement, kind: VoltConnectionKind, label = localize('devices.setUp', "Set Up")) => {
+		const setUp = (control: HTMLElement, kind: AddDeviceKind, label = localize('devices.setUp', "Set Up")) => {
 			const button = host.store.add(createVoltButton(control, 'secondary'));
 			button.label = label;
 			host.store.add(button.onDidClick(() => this.openAddDevice(kind)));
 		};
 
-		// Volt Link comes first: it needs nothing installed and no account.
-		const link = status.tunnels.find(tunnel => tunnel.kind === 'link') ?? { kind: 'link' as const, state: 'off' as const };
-		this.tunnelRow(client, group, link, status, setUp);
+		// Volt Connect comes first: through getvolt.dev, with the Volt account and nothing to install.
+		const account = this.account;
+		if (account) {
+			const state = account.state;
+			const notice = voltBridgeNotice(state);
+			const online = !!state.account && !notice;
+			const text = !state.account
+				? localize('devices.connectOff', "Off. Through getvolt.dev, direct and encrypted. Sign in with Google.")
+				: notice
+					? localize('devices.connectNotReady', "Signed in as {0}. {1}", state.account.email, notice.text)
+					: localize('devices.connectOn', "On. Signed in as {0}. Devices signed in to the same account connect directly, encrypted.", state.account.email);
+			host.settingRow(group, localize('devices.connectTitle', "Volt Connect"), text, control => setUp(control, 'connect', online ? localize('devices.connectAdd', "Add Device") : undefined));
+		}
+
+		// Volt Link is no longer offered. One turned on before stays listed until it is turned off.
+		const link = status.tunnels.find(tunnel => tunnel.kind === 'link');
+		if (link && link.state !== 'off') {
+			this.tunnelRow(client, group, link, status, setUp);
+		}
 
 		const wifi = status.network
 			? localize('devices.wifiOn', "On. Devices on this network reach {0}.", status.lanAddress ? `${status.lanAddress}:${status.port}` : localize('devices.thisComputer', "this computer"))
@@ -161,31 +185,23 @@ export class DevicesPage implements IDevicesPage {
 			}
 		});
 
+		// A device link through Volt Relay is no longer offered either. One turned on before stays listed until it is turned off.
 		const relay = status.relay;
-		const relayText = !relay?.paired
-			? localize('devices.relayMissing', "Not connected. One link for this computer that works from any network.")
-			: relay.state === 'on'
+		if (relay?.paired && relay.state !== 'off') {
+			const relayText = relay.state === 'on'
 				? localize('devices.relayOn', "On. Your link through {0} leads to this computer.", relay.host ?? '')
 				: relay.state === 'starting'
 					? localize('devices.relayStarting', "Starting…")
-					: relay.state === 'error'
-						? relay.error ?? localize('devices.tunnelError', "Stopped with an error.")
-						: localize('devices.relayOff', "Connected to {0}. Turn on your link to use it for devices.", relay.host ?? '');
-		host.settingRow(group, localize('devices.relay', "Volt Relay"), relayText, control => {
-			if (!relay || relay.state === 'off') {
-				setUp(control, 'relay');
-				return;
-			}
-			if (relay.state === 'error') {
-				setUp(control, 'relay', localize('devices.fix', "Fix"));
-			}
-			const off = host.store.add(createVoltButton(control, 'secondary'));
-			off.label = localize('devices.turnOff', "Turn Off");
-			host.store.add(off.onDidClick(async () => {
-				await client.call('connect.stop', 'relay').catch(err => this.dialogs.error(toErrorMessage(err)));
-				host.rerender();
-			}));
-		});
+					: relay.error ?? localize('devices.tunnelError', "Stopped with an error.");
+			host.settingRow(group, localize('devices.relay', "Volt Relay"), relayText, control => {
+				const off = host.store.add(createVoltButton(control, 'secondary'));
+				off.label = localize('devices.turnOff', "Turn Off");
+				host.store.add(off.onDidClick(async () => {
+					await client.call('connect.stop', 'relay').catch(err => this.dialogs.error(toErrorMessage(err)));
+					host.rerender();
+				}));
+			});
+		}
 
 		const tailscale = status.tailscale;
 		const tailscaleText = !tailscale.installed
@@ -208,14 +224,15 @@ export class DevicesPage implements IDevicesPage {
 		const { host } = this;
 		const title = tunnel.kind === 'link' ? localize('devices.link', "Volt Link") : tunnel.kind === 'cloudflare' ? localize('devices.cloudflare', "Cloudflare Tunnel") : localize('devices.ssh', "SSH Tunnel");
 		host.settingRow(group, title, this.tunnelText(tunnel, status), control => {
-			if (tunnel.state === 'off') {
-				setUp(control, tunnel.kind);
-				return;
-			}
-			if (tunnel.state === 'error') {
-				setUp(control, tunnel.kind, localize('devices.fix', "Fix"));
-			} else if (tunnel.kind === 'link') {
-				setUp(control, 'link', localize('devices.linkAdd', "Add Device"));
+			// Volt Link is not set up from Add Device any more: one that is on can only be turned off.
+			if (tunnel.kind !== 'link') {
+				if (tunnel.state === 'off') {
+					setUp(control, tunnel.kind);
+					return;
+				}
+				if (tunnel.state === 'error') {
+					setUp(control, tunnel.kind, localize('devices.fix', "Fix"));
+				}
 			}
 			const stop = host.store.add(createVoltButton(control, 'secondary'));
 			stop.label = tunnel.kind === 'link' ? localize('devices.turnOff', "Turn Off") : localize('devices.stop', "Stop");

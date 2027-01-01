@@ -6,7 +6,8 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { IVoltPairingUrl } from '../../../../../platform/voltAgentServer/common/protocol.js';
-import { phoneLinkReach, pickPhoneLink } from '../../browser/composer/agentPhoneChip.js';
+import { IVoltSiteAccountState } from '../../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
+import { phoneConnectMode, phoneLinkReach, pickPhoneLink } from '../../browser/composer/agentPhoneChip.js';
 
 suite('Agent phone chip', () => {
 
@@ -30,7 +31,50 @@ suite('Agent phone chip', () => {
 	});
 
 	test('says where the phone has to be', () => {
-		assert.match(phoneLinkReach(relay), /anywhere through Volt Relay/);
+		assert.match(phoneLinkReach(relay), /anywhere/);
 		assert.match(phoneLinkReach(lan), /this Wi-Fi/);
+	});
+
+	test('does not name Volt Relay or Volt Link in the card', () => {
+		const link: IVoltPairingUrl = { kind: 'public', via: 'link', url: 'https://gateway.example.com/pair#code=A' };
+		for (const url of [relay, link, cloudflare, lan, tailnet]) {
+			assert.doesNotMatch(phoneLinkReach(url), /Volt Relay|Volt Link/);
+		}
+	});
+
+	suite('Volt Connect in the card', () => {
+
+		const signedOut: IVoltSiteAccountState = { available: true, account: undefined, signingIn: false, bridge: 'off' };
+		const account = { email: 'demo@example.com', url: 'https://getvolt.dev/p2p' };
+		const online: IVoltSiteAccountState = { available: true, account, signingIn: false, bridge: 'online' };
+
+		test('shows nothing of it until Get Started chose it', () => {
+			assert.strictEqual(phoneConnectMode(false, online, false, undefined), undefined);
+			assert.strictEqual(phoneConnectMode(false, signedOut, true, 'failed'), undefined);
+		});
+
+		test('keeps today\'s card where Volt has no getvolt.dev account', () => {
+			assert.strictEqual(phoneConnectMode(true, undefined, false, undefined), undefined);
+		});
+
+		test('shows the code once signed in and this computer is reachable', () => {
+			assert.strictEqual(phoneConnectMode(true, online, false, undefined), 'qr');
+		});
+
+		test('says how to get this computer reachable while it is not', () => {
+			for (const bridge of ['off', 'needsServer', 'connecting', 'offline'] as const) {
+				assert.strictEqual(phoneConnectMode(true, { ...online, bridge }, false, undefined), 'bridge', bridge);
+			}
+		});
+
+		test('waits on the browser while signing in, from here or from another window', () => {
+			assert.strictEqual(phoneConnectMode(true, signedOut, true, undefined), 'signingIn');
+			assert.strictEqual(phoneConnectMode(true, { ...signedOut, signingIn: true }, false, undefined), 'signingIn');
+		});
+
+		test('says why a sign-in failed, and is back to Get Started after a cancelled or ended one', () => {
+			assert.strictEqual(phoneConnectMode(true, signedOut, false, 'The browser did not answer'), 'error');
+			assert.strictEqual(phoneConnectMode(true, signedOut, false, undefined), undefined);
+		});
 	});
 });

@@ -1,12 +1,14 @@
 ---
 title: Remote devices
 description: >-
-  Pair a phone, tablet or another computer's browser with Volt over Wi-Fi, Volt Relay, Tailscale, a
-  Cloudflare Tunnel or SSH, and rename or remove paired devices.
+  Pair a phone, tablet or another computer's browser with Volt through Volt Connect, or over Wi-Fi,
+  Tailscale, a Cloudflare Tunnel or SSH, and rename or remove paired devices.
 icon: Smartphone
 keywords:
   - pair phone
   - QR code
+  - Volt Connect
+  - getvolt.dev
   - mobile
   - remote control
   - Cloudflare Tunnel
@@ -24,8 +26,17 @@ Use Volt from your phone, a tablet or another computer's browser while the chats
 Once a chat is underway, **Steer from your phone** sits above the text area. Point at it, or click to keep it open, and
 scan the QR code. You can then follow the chat, answer questions and send messages from your phone.
 
-The card uses the best way that is already on, [Volt Relay](/docs/remote/relay) first. If none is, **Get Started** opens
-Add Device. To hide the chip, click the **×** on its card or turn off `volt.agent.steerFromPhone`.
+The card uses a way that is already on. If none is, it shows **Get Started**:
+
+| You are | What **Get Started** does |
+| --- | --- |
+| Signed in to your [Volt account](/docs/remote/volt-account) | Shows the [Volt Connect](#volt-connect) QR code in the card, with **Copy Link** |
+| Signed out | Opens your browser to sign in with Google, then shows the code in the card. **Cancel** stops waiting |
+
+**More Ways** opens Add Device with every way to connect. In a build of Volt that cannot sign in to getvolt.dev,
+**Get Started** opens Add Device too.
+
+To hide the chip, click the **×** on its card or turn off `volt.agent.steerFromPhone`.
 
 Once the phone is paired, a [Volt link](/docs/remote/open-in-volt) to a chat or a file opens in its app. To start chats without
 pairing a device, use [Slack or Telegram](/docs/tools/slack-and-telegram).
@@ -44,7 +55,8 @@ Open **Volt Settings > Devices** and click **Add Device**.
 
 ### Choose how it connects
 
-Volt checks this computer for Wi-Fi, Tailscale and tunnels, then lists the [ways](#ways-to-connect) that can work.
+Pick one of the [ways](#ways-to-connect) under **Connect over**. **Volt Connect** is first and is the one Add Device
+opens on. Each row shows its state on this computer, such as **Ready**, **Signed out** or **Not installed**.
 
 </Step>
 <Step>
@@ -64,37 +76,38 @@ network, it restarts its server: running chats pause and can be resumed.
 
 | Way | Best for | What it needs |
 | --- | --- | --- |
-| **Volt Link** (recommended) | A direct, encrypted connection between your devices | No account |
+| **Volt Connect** (recommended) | Any network, with nothing to install or set up | Your [Volt account](/docs/remote/volt-account): sign in with Google on both |
 | **Same Wi-Fi** | Phones and computers on this network | Both on the same local network |
-| **Volt Relay** | One link that works from any network | A [Volt Relay](/docs/remote/relay) of yours, and `cloudflared` |
 | **Tailscale** | Your own devices, from any network | Tailscale signed in to the same account on both |
 | **Cloudflare Tunnel** | A private https link, no account needed | `cloudflared` |
 | **SSH Tunnel** | Through a server you can SSH into | A server or computer that can reach this one over SSH |
 
 Add Device can install `cloudflared` for you.
 
-### Volt Link
+Volt Connect is in the Volt app. Volt in a browser has no Volt account of its own, so its Add Device lists the other
+four ways.
 
-1. Click **Turn On** next to **Turn on Volt Link**.
-2. Scan the code if one is shown, or run the command Add Device shows on the other computer.
+### Volt Connect
 
-Devices connect straight to this computer, encrypted end to end. A relay carries the connection only when no direct path
-exists, and cannot read it.
+Volt Connect goes through getvolt.dev. The two devices connect directly and encrypted; getvolt.dev signs you in and
+introduces them.
+
+1. **Sign in to Volt**: click **Continue with Google** and finish in your browser. This step is done if you are already
+   signed in. **Cancel** stops waiting for the browser.
+2. **Connect this computer to getvolt.dev**: Volt does this by itself after you sign in. Click **Turn On** or **Connect**
+   if the step asks.
+3. Scan the code with your phone's camera, or open getvolt.dev on the phone and tap **Scan QR**. **Copy link** copies the
+   code's link for another browser.
+
+The left side shows the same code as **Connect a device** in the [account menu](/docs/remote/volt-account#the-account-menu):
+it counts down with **New code in**, makes a new code when the time is up, and names the device that scanned it. The
+device then signs in with the same Google account and opens this computer's Volt. **Add Another** makes a code for the
+next device.
 
 ### Same Wi-Fi
 
 1. Click **Allow** next to **Allow connections on this network**.
 2. Scan the code, or open the link in a browser on the same Wi-Fi.
-
-### Volt Relay
-
-1. **Connect to your Volt Relay**: run `volt-relay pair` where your relay runs, paste the link and click **Connect**. This step is done if Volt is already connected.
-2. **Turn on your link**.
-3. Scan the code, on Wi-Fi or mobile data.
-
-The link never changes. It only says where this computer is now: chats go through an encrypted Cloudflare tunnel, not the
-relay, and only paired devices can connect. When the tunnel gets a new address, a paired phone finds it again by itself.
-A browser has to pair again.
 
 ### Tailscale
 
@@ -110,7 +123,7 @@ A browser has to pair again.
 3. Scan the code.
 
 <Callout type="info" title="The address changes">
-  Scan again after the tunnel restarts, or use [Volt Relay](#volt-relay), whose link stays the same.
+  Scan again after the tunnel restarts, or use [Volt Connect](#volt-connect), which has no address to change.
 </Callout>
 
 ### SSH Tunnel
@@ -134,14 +147,23 @@ The other computer forwards a port to this one with `ssh -L`.
 
 ## Rename or remove a device
 
-**Volt Settings > Devices** lists every paired device. Removing one revokes its key.
+**Volt Settings > Devices** lists every paired device. Removing one revokes its key. Devices connected with Volt Connect
+are in the [account menu](/docs/remote/volt-account#the-account-menu) under **Devices**, each with **Remove**.
+
+Under **Connections**, the page shows each way and its state, with **Volt Connect** first. **Set Up** opens Add Device on
+that way.
+
+<Callout type="info" title="Volt Link and Volt Relay">
+  Add Device no longer offers Volt Link or a link through Volt Relay. If you turned one on in an earlier version, it keeps
+  working and stays under **Connections** with **Turn Off**. Devices connected over Volt Link stay listed with **Revoke**.
+</Callout>
 
 ## Example: answer an agent while you are at lunch
 
 An agent is halfway through a migration and will need a decision soon.
 
-1. Before you leave, point at **Steer from your phone** and scan the code.
-2. Check that the way you connect works away from home. **Volt Relay**, **Tailscale** and **Cloudflare Tunnel** do; **Same Wi-Fi** does not. **More Ways** on the card lists the others.
+1. Before you leave, click **Steer from your phone**. If the card shows **Get Started**, click it and sign in with Google. Scan the code.
+2. Check that the way you connect works away from home. **Volt Connect**, **Tailscale** and **Cloudflare Tunnel** do; **Same Wi-Fi** does not. **More Ways** on the card lists the others.
 3. Keep your computer awake and Volt running.
 4. When the agent asks "Keep the old column or drop it?", answer on your phone:
 
@@ -153,6 +175,6 @@ The same chat is on your computer when you are back.
 
 <Cards>
   <Card title="Web and phone" href="/docs/remote/web-and-phone" description="Use Volt in a browser with npx volt-run, and the phone app." />
-  <Card title="Volt Relay" href="/docs/remote/relay" description="Reach Volt from anywhere through your own relay." />
+  <Card title="Your Volt account" href="/docs/remote/volt-account" description="Sign in, and what a device connected with Volt Connect can do." />
   <Card title="Cloud machines" href="/docs/remote/cloud-machines" description="Run chats on AWS machines you launch from Volt." />
 </Cards>

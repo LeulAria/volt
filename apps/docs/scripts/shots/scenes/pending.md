@@ -596,3 +596,23 @@ No scene. It needs a connected tracker with a parent issue, sub-issues, and chat
 | Tag | Page and heading |
 | --- | --- |
 | `<Screenshot src="/docs/shots/tools/tickets-4.webp" alt="An issue's Agents list with a dollar figure at the end of each row, the sum in the heading, a Sub-issues list with each sub-issue's agents and cost, and Total with sub-issues" caption="What each agent, each sub-issue and the whole ticket cost." />` | `tools/tickets.mdx`, What a ticket cost |
+
+
+
+## Fleet Tracker: ring status marks and column filters
+
+No scene. The Tracker tab needs a connected tracker with made-up issues (a fresh profile has none, and the developer's own `gh` login shows real repositories). Retake `tools/fleet.webp` showing the ring status marks, the **Filter** button with its count, and a filtered column header.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/tools/fleet.webp" alt="Fleet's Tracker tab: issues with ring status marks, the Filter button showing one filter, and the Repository header marked as filtered" caption="The Tracker tab, filtered by repository." />` | `tools/fleet.mdx`, Tracker (replaces the current capture) |
+
+## Volt Connect in Add Device and Steer from your phone
+
+No scene. Both need a Volt signed in to a getvolt.dev demo account with its bridge online (a fresh profile is signed out, and a real account must not be shown). Blur or crop the QR code's link if it is live.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/remote/remote-devices-2.webp" alt="Add a device with Volt Connect picked first under Connect over, marked Recommended and Ready: the getvolt.dev QR code with New code in and Copy link on the left, and the steps Signed in to Volt, This computer is on getvolt.dev and Scan the code with your phone on the right" caption="Volt Connect in Add Device." />` | `remote/remote-devices.mdx`, Volt Connect |
+| `<Screenshot src="/docs/shots/remote/remote-devices-3.webp" alt="The Steer from your phone card above a chat's text area showing the Volt Connect QR code, its hint and countdown, with Copy Link and More Ways" caption="Get Started shows the code in the card." />` | `remote/remote-devices.mdx`, Steer a chat from your phone |
+| `<Screenshot src="/docs/shots/remote/volt-account-2.webp" alt="The account menu: Demo User with a flat initial on a solid circle, Connect a device, the Devices list with Chrome on Mac connected directly, Open getvolt.dev and Sign out" caption="A browser connected directly to this computer." />` | `remote/volt-account.mdx`, The account menu (replaces the current capture: the initial is now regular weight on a flat circle) |

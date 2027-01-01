@@ -147,6 +147,62 @@
 	color: #fff;
 }
 
+/* Volt Connect (Get Started): the account menu's Connect a device panel (voltConnectQr.ts) where
+ * the scene was. Flat: the code, its hint and its countdown on a quiet surface, no picture behind. */
+
+.volt-phone-connect {
+	position: relative;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, #1c1c1c);
+}
+
+.monaco-workbench.vs .volt-phone-connect,
+.monaco-workbench.hc-light .volt-phone-connect {
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, var(--vscode-editor-background, #ffffff));
+}
+
+.volt-phone-connect > .volt-account-qr {
+	padding: 16px 12px 12px;
+}
+
+.volt-phone-connect .volt-qr svg {
+	border-radius: 10px;
+}
+
+.volt-phone-connect > .dismiss {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: none;
+	border-radius: 11px;
+	background: none;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease;
+}
+
+.volt-phone-card:hover .volt-phone-connect > .dismiss,
+.volt-phone-connect > .dismiss:focus-visible {
+	opacity: 1;
+}
+
+.volt-phone-connect > .dismiss:hover {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.volt-phone-connect > .dismiss > .codicon.codicon-close {
+	font-size: 12px;
+	color: inherit;
+}
+
 /* Paired */
 
 .volt-phone-scene > .done {
@@ -239,6 +295,11 @@
 	font-size: 12.5px;
 	line-height: 18px;
 	color: var(--vscode-descriptionForeground);
+}
+
+/* Signing in or connecting failed. */
+.volt-phone-card > .detail.error {
+	color: var(--vscode-errorForeground);
 }
 
 .volt-phone-card > .buttons {
