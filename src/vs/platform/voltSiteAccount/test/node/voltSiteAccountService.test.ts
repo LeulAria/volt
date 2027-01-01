@@ -239,6 +239,17 @@ suite('Volt site account (volt-peer)', () => {
 		assert.strictEqual(serves().length, 2, 'no restart after the site signed out');
 	});
 
+	test('bridge: a clean exit Volt did not ask for (a signal, a crash handler) restarts it too', async () => {
+		scripts.set('whoami', reply(JSON.stringify({ account: ACCOUNT })));
+		const service = create();
+		await service.initialize();
+		await until(() => serves().length === 1, 'first serve');
+		serves()[0].exit(0);
+		await until(() => serves().length === 2, 'restart after exit 0');
+		assert.ok(service.getState().account, 'still signed in');
+		await service.shutdown();
+	});
+
 	test('sign out: stops the bridge, then logout', async () => {
 		scripts.set('whoami', reply(JSON.stringify({ account: ACCOUNT })));
 		scripts.set('logout', reply('Signed out.\n'));

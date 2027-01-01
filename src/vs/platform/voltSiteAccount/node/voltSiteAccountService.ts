@@ -444,11 +444,9 @@ export class VoltSiteAccountService extends Disposable {
 				this.setState({ account: undefined, bridge: 'off' });
 				return;
 			}
-			if (code === 0) {
-				this.setState({ bridge: 'off' });
-				return;
-			}
-			const reason = error?.message ?? cliError(lastError, code);
+			// Volt did not ask it to stop, and the account still stands: whatever ended it (a crash, a
+			// signal, the agent server going away), devices should reach this computer again.
+			const reason = code === 0 ? 'it exited' : error?.message ?? cliError(lastError, code);
 			this.options.log.warn(`[volt account] the bridge stopped: ${reason}`);
 			this.setState({ bridge: 'offline', bridgeError: reason });
 			this.scheduleRestart();
