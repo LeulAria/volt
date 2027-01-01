@@ -14,9 +14,11 @@ import { CancellationToken } from '../../../base/common/cancellation.js';
 import { Emitter, Event } from '../../../base/common/event.js';
 import { parse as parseJsonc } from '../../../base/common/json.js';
 import { Disposable, DisposableStore, toDisposable } from '../../../base/common/lifecycle.js';
-import { FileAccess } from '../../../base/common/network.js';
+import { FileAccess, Schemas } from '../../../base/common/network.js';
 import { dirname, extname, isAbsolute, join, normalize, sep } from '../../../base/common/path.js';
+import { URI } from '../../../base/common/uri.js';
 import { IServerChannel, ProxyChannel } from '../../../base/parts/ipc/common/ipc.js';
+import { WebIconThemeResolver } from './serverIconTheme.js';
 import { IServerMachine, registerServerMachine } from './serverMachine.js';
 import { checkStaticFiles, parseStaticCheck, STATIC_CHECK_MAX_BYTES } from './serverStaticCheck.js';
 import { IConfigurationService } from '../../../platform/configuration/common/configuration.js';
@@ -148,6 +150,8 @@ const PLUGIN_COMMANDS: ReadonlySet<string> = new Set(['pluginAvailability', 'inv
 export class ServerWorkbench extends Disposable {
 
 	private server: Promise<IServerAPI> | undefined;
+	/** The desktop's file icon theme, found among the extensions on this computer for the page to load. */
+	private readonly iconThemes = new WebIconThemeResolver(join(APP_ROOT, 'extensions'));
 	private connectionToken: Promise<string> | undefined;
 	/** The remote connection's sockets, by the device whose cookie opened them. */
 	private readonly sockets = new Map<Socket, string>();
@@ -574,7 +578,7 @@ export class ServerWorkbench extends Disposable {
 		args['user-data-dir'] = join(dataDir, 'data');
 		// The desktop's extensions, so the browser has the same ones and the desktop's sandboxed
 		// extensions are found (P6): the folder the app said it uses, else the default one.
-		args['extensions-dir'] = process.env[VOLT_DESKTOP_EXTENSIONS_DIR_ENV] || join(homedir(), product.dataFolderName, 'extensions');
+		args['extensions-dir'] = desktopExtensionsDir();
 		args['builtin-extensions-dir'] = join(APP_ROOT, 'extensions');
 		args['telemetry-level'] = 'off';
 		if ((await this.desktopSettings())['security.workspace.trust.enabled'] === false) {
@@ -763,7 +767,16 @@ export class ServerWorkbench extends Disposable {
 		// The desktop's title (a browser's adds the server's address).
 		const proxied = proxyPrefix(req);
 		defaults['window.title'] ??= '${dirty}${activeEditorShort}${separator}${rootName}${separator}${profileName}${separator}${appName}';
+		// The desktop's file icons: its theme's extension is given to the page as a built-in, so the
+		// Explorer shows the same icons whatever the page's own extension scan finds. A theme that is
+		// nowhere on this computer gives way to Volt's coloured icons rather than to Seti.
+		const iconTheme = await this.iconThemes.resolve(settings['workbench.iconTheme'], [join(APP_ROOT, '.build', 'builtInExtensions'), desktopExtensionsDir(), ...this.localExtensionsDirs]);
+		if (iconTheme.theme) {
+			defaults['workbench.iconTheme'] = iconTheme.theme;
+		}
+		const authority = pageAuthority(req);
 		return {
+			...(iconTheme.extensionFolder && authority ? { additionalBuiltinExtensions: [URI.file(iconTheme.extensionFolder).with({ scheme: Schemas.vscodeRemote, authority }).toJSON()] } : {}),
 			// VS Code's connection token, given to signed-in pages only (a cookie would clash with other servers on this host).
 			connectionToken: await this.ensureConnectionToken(),
 			configurationDefaults: defaults,
@@ -1000,6 +1013,26 @@ function withCookie(header: string | undefined, name: string, value: string): st
 
 /** Over TLS here (the network listener), or behind a tunnel that terminates HTTPS. */
 /** `/machine/<id>` when the request came through another Volt's machine proxy (cloudMachineProxy.ts). */
+/** The desktop's extensions folder: the one the app said it uses, else the default one. */
+function desktopExtensionsDir(): string {
+	return process.env[VOLT_DESKTOP_EXTENSIONS_DIR_ENV] || join(homedir(), product.dataFolderName, 'extensions');
+}
+
+/** The remote authority the page is given for this request (as webClientServer.ts works it out). */
+function pageAuthority(req: http.IncomingMessage): string | undefined {
+	const first = (name: string) => {
+		const value = req.headers[name];
+		return Array.isArray(value) ? value[0] : value;
+	};
+	const host = first('x-original-host') || first('x-forwarded-host') || req.headers.host;
+	const port = first('x-forwarded-port');
+	if (!host || !port) {
+		return host;
+	}
+	const colon = host.indexOf(':');
+	return `${colon === -1 ? host : host.substring(0, colon)}:${port}`;
+}
+
 function proxyPrefix(req: http.IncomingMessage): string | undefined {
 	const header = req.headers[VOLT_MACHINE_PROXY_PREFIX_HEADER.toLowerCase()];
 	const value = Array.isArray(header) ? header[0] : header;
