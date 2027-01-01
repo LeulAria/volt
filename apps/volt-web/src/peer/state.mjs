@@ -79,13 +79,17 @@ export class PeerState {
 		return this.identity();
 	}
 
-	/** @returns {{ url: string, token: string, email: string, expiresAt?: number } | undefined} */
+	/**
+	 * The control plane (its base URL, e.g. `https://getvolt.dev/p2p`), this computer's session token
+	 * for it, and whose account it is (the name and picture the account page shows).
+	 * @returns {{ url: string, token: string, email: string, name?: string | null, image?: string | null, expiresAt?: number } | undefined}
+	 */
 	account() {
 		const saved = readJson(this.accountFile);
 		return saved?.url && saved?.token ? saved : undefined;
 	}
 
-	/** @param {{ url: string, token: string, email: string, expiresAt?: number } | undefined} account */
+	/** @param {{ url: string, token: string, email: string, name?: string | null, image?: string | null, expiresAt?: number } | undefined} account */
 	setAccount(account) {
 		if (account) {
 			writePrivate(this.accountFile, JSON.stringify({ version: 1, ...account }));

@@ -116,6 +116,32 @@ An outside security review comes before step 5 is on for everyone.
 
 Out of scope: running agents in the cloud, sharing a computer with other people, waking a sleeping computer.
 
+## 9. As built: Volt over P2P through getvolt.dev
+
+What shipped differs from the plan above in three places. The shared contract is `docs/volt/p2p-getvolt.md`; the code is `apps/volt-web`.
+
+**Signaling is HTTP long polling, on getvolt.dev itself.** Vercel functions cannot hold a WebSocket, so the control plane lives under `getvolt.dev/p2p` and devices signal with four routes: `POST /p2p/api/signal/challenge`, `POST /p2p/api/signal/open` (the device signs the nonce with its key and gets a 12-hour signal token), `GET /p2p/api/signal/poll?after=<cursor>&wait=<0-20>` and `POST /p2p/api/signal/send` (1 to 64 messages). The frames are the WebSocket's. Presence is the `online` list each poll returns. Candidates that trickle within about 100 ms go in one request, so a connection costs a handful of requests.
+
+- `/api/config` says which transport to use (`signal: "http"`); the bridge and the browser client pick it from there, with the same states and events either way. A Volt Web server (`apps/volt-web/src/server/app.mjs`) serves both transports and reports `ws` by default; its HTTP copy keeps everything in memory and reaches WebSocket devices too.
+- The control plane's base may have a path: `volt-peer login --url https://getvolt.dev/p2p`. Pairing links open the page the control plane names (`pairUrl`: `getvolt.dev/connect` on the site, `<origin>/pair` on a Volt Web server).
+- Refusals: a poll answered 401 opens signaling again once (the account's session decides); a 403 `device_revoked` means the device was removed.
+
+**The browser shows the computer's real workbench, not the phone interface.** `npm run build:site` builds the page into `apps/docs/public/connect` (`getvolt.dev/connect`) and two static scripts into `apps/docs/public/machine`:
+
+| Part | What it does |
+| --- | --- |
+| `/connect` (host page) | Signs in, registers the browser, claims the ticket (or opens a known computer from `#d=<desktop id>`), makes the connection and gets the device token. Then it registers the service worker, hands it a `MessagePort` for the machine and shows `/machine/w<6 hex>/code/` in a full-window frame. `w<6 hex>` is the first 6 hex of sha256(desktop id). |
+| `/machine/sw.js` (scope `/machine/`) | Answers every request under `/machine/w<6 hex>/` (navigations too) by sending it to the host page over a `MessageChannel`; the answer streams back chunk by chunk, pulled as the frame reads it. After a restart it asks the open windows for the host again; with none it answers a short "open this computer from getvolt.dev/connect" page. It holds no secret. |
+| host page, per request | Sends the request through the connection's mux with the prefix removed and what Volt's machine proxy sends (`cloudMachineProxy.ts`): `X-Forwarded-Prefix: /machine/w<6 hex>/code`, `X-Forwarded-Host`, `X-Forwarded-Proto: https` and `Cookie: volt-session=<device token>`. Redirects get the prefix back; `Set-Cookie` never reaches the browser. HTML answers get `<script src="/machine/ws-shim.js">` first in `<head>`. |
+| `/machine/ws-shim.js` | Replaces `WebSocket` in the frame for URLs under `/machine/w<6 hex>/` (the workbench's remote connection and the agent socket at `/machine/<id>/ws`) with an object backed by a stream of the host page's connection, with the same headers. Other URLs get the real `WebSocket`. |
+| the bridge (`forward.mjs`) | Lets these headers through only for a request or socket that names a workbench prefix, only in their shapes (one `volt-session` cookie, a plain host, `http`/`https`), and sets `Origin` to the `Host` it sends (`http://127.0.0.1:<tunnel port>`), since the only page these streams can come from is the device's own. Everything else is stripped as before. When the workbench renews its session cookie, the bridge passes the new token as `X-Volt-Session` and the host page keeps it. |
+
+The device token never reaches the frame or the worker: the host page adds it to each request. When the connection drops, the frame stays and the host reconnects; after a few seconds a notice covers the frame, and if the computer refuses the browser for good the notice says so.
+
+**The computer side is the Volt app.** It drives `volt-peer` (`login --json`, `whoami --json`, `serve --json`, `pair --json`, `status --json`), see section 6 of the contract.
+
+Known gaps: the workbench's "connection home" (the cloud machines list of a proxying Volt, at `getvolt.dev/ws`) has no counterpart here and stays unconnected; webviews that register their own service worker inside the frame are untested.
+
 ## Decisions for the owner
 
 1. A new service on Cloudflare next to Vercel, or signaling on a host we already use?

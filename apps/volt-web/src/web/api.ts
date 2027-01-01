@@ -4,12 +4,24 @@
  *--------------------------------------------------------------------------------------------*/
 
 // The control plane's API, as the page uses it. The session is an http-only cookie: nothing here
-// ever holds a session token.
+// ever holds a session token. Paths are under the control plane's base (`/p2p` on getvolt.dev).
+
+import { API_BASE } from './env';
 
 export interface IUser {
 	readonly id: string;
 	readonly email: string;
 	readonly name: string;
+	readonly image?: string | null;
+}
+
+export interface IControlPlaneConfig {
+	readonly publicUrl: string;
+	readonly pairUrl?: string;
+	readonly signIn: string[];
+	readonly signup: 'open' | 'closed';
+	readonly protocol: number;
+	readonly signal?: 'ws' | 'http';
 }
 
 export interface IAccountDevice {
@@ -37,7 +49,7 @@ const nativeFetch = globalThis.fetch.bind(globalThis);
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
 	let res: Response;
 	try {
-		res = await nativeFetch(path, {
+		res = await nativeFetch(API_BASE + path, {
 			method,
 			credentials: 'same-origin',
 			headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
@@ -53,8 +65,10 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 	return data as T;
 }
 
+let configOnce: Promise<IControlPlaneConfig> | undefined;
+
 export const api = {
-	config: () => call<{ publicUrl: string; signIn: string[]; signup: 'open' | 'closed'; protocol: number }>('GET', '/api/config'),
+	config: () => configOnce ??= call<IControlPlaneConfig>('GET', '/api/config').catch(err => { configOnce = undefined; throw err; }),
 	session: () => call<{ user: IUser; expiresAt: number }>('GET', '/api/auth/session'),
 	logout: () => call<{ ok: boolean }>('POST', '/api/auth/logout', {}),
 	devices: () => call<{ devices: IAccountDevice[] }>('GET', '/api/devices').then(r => r.devices),

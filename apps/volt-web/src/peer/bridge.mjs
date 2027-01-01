@@ -33,6 +33,9 @@ const PING_EVERY_MS = 15_000;
 const SIGNAL_PING_MS = 20_000;
 const BACKOFF_MIN_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
+const HTTP_POLL_WAIT_S = 20;
+const HTTP_BATCH_MS = 100;
+const HTTP_MAX_BATCH = 64;
 
 /** The W3C `iceServers` the control plane hands out, as libdatachannel takes them. */
 export function toNativeIceServers(iceServers, rewrite = {}) {
@@ -97,17 +100,26 @@ export class PeerBridge extends EventEmitter {
 
 	//#region Control plane
 
-	/** @param {string} path @param {{ method?: string, body?: unknown }} [init] */
+	/**
+	 * A request to the control plane, under its base URL (which may have a path: `https://getvolt.dev/p2p`).
+	 * @param {string} path
+	 * @param {{ method?: string, body?: unknown, headers?: Record<string, string>, bearer?: boolean, timeoutMs?: number, abort?: AbortSignal }} [init]
+	 */
 	async api(path, init = {}) {
 		const account = this.state.account();
 		if (!account) {
 			throw new Error('Not signed in. Run `volt-peer login` first.');
 		}
+		const timeout = AbortSignal.timeout(init.timeoutMs ?? 15_000);
 		const res = await fetch(account.url + path, {
 			method: init.method ?? 'GET',
-			headers: { Authorization: `Bearer ${account.token}`, ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+			headers: {
+				...(init.bearer === false ? {} : { Authorization: `Bearer ${account.token}` }),
+				...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+				...init.headers,
+			},
 			...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
-			signal: AbortSignal.timeout(15_000),
+			signal: init.abort ? AbortSignal.any([timeout, init.abort]) : timeout,
 		});
 		const body = await res.json().catch(() => undefined);
 		if (!res.ok) {
@@ -124,6 +136,9 @@ export class PeerBridge extends EventEmitter {
 		await this.api('/api/devices', { method: 'POST', body: { id: identity.id, publicKey: identity.publicKeyText, name: this.name, kind: 'desktop', platform: `${process.platform} ${process.arch}`, nonce, sig } });
 		const config = await this.api('/api/config');
 		this.publicUrl = String(config.publicUrl);
+		// The page a pairing link opens: `<site>/connect` on getvolt.dev, `<origin>/pair` on a Volt Web server.
+		this.pairUrl = typeof config.pairUrl === 'string' && /^https?:\/\//.test(config.pairUrl) ? config.pairUrl : `${this.publicUrl.replace(/\/+$/, '')}/pair`;
+		this.signalMode = config.signal === 'http' ? 'http' : 'ws';
 		return identity;
 	}
 
@@ -160,6 +175,11 @@ export class PeerBridge extends EventEmitter {
 		for (const session of [...this.sessions.values()]) {
 			session.close('shutting_down', 'Volt is closing on the computer.');
 		}
+		// What the sessions said last (their `bye`s) goes out before signaling stops.
+		await this.flushSignals()?.catch(() => undefined);
+		clearTimeout(this.flushTimer);
+		this.httpRun?.abort.abort();
+		this.httpRun = undefined;
 		this.signal?.close();
 		this.agent.close();
 		this.state.audit('bridge.stopped');
@@ -167,6 +187,10 @@ export class PeerBridge extends EventEmitter {
 
 	connect() {
 		if (this.stopped) {
+			return;
+		}
+		if (this.signalMode === 'http') {
+			void this.connectHttp();
 			return;
 		}
 		const account = this.state.account();
@@ -223,6 +247,97 @@ export class PeerBridge extends EventEmitter {
 		}, SIGNAL_PING_MS);
 	}
 
+	/**
+	 * HTTP signaling (getvolt.dev): proves this computer's key for a signal token, then long-polls.
+	 * Online while it polls. A refused token is opened again once; refused again, or an account
+	 * session the control plane no longer takes, means signed out.
+	 */
+	async connectHttp() {
+		this.httpRun?.abort.abort();
+		const run = this.httpRun = { token: '', abort: new AbortController() };
+		const current = () => this.httpRun === run && !this.stopped;
+		this.setSignalState('connecting');
+		let reopened = false;
+		try {
+			for (; ;) {
+				const identity = this.identity;
+				const { nonce } = await this.api('/api/signal/challenge', { method: 'POST', body: { deviceId: identity.id }, abort: run.abort.signal });
+				const sig = b64u(await sign(identity.privateKey, controlPlaneProof('signal', identity.id, String(nonce))));
+				const opened = await this.api('/api/signal/open', { method: 'POST', body: { deviceId: identity.id, nonce, sig }, abort: run.abort.signal });
+				if (!current()) {
+					return;
+				}
+				run.token = String(opened.token);
+				this.attempt = 0;
+				this.setSignalState('online');
+				void this.flushSignals();
+				let cursor = 0;
+				for (; ;) {
+					let answer;
+					try {
+						answer = await this.api(`/api/signal/poll?after=${cursor}&wait=${HTTP_POLL_WAIT_S}`, { bearer: false, headers: { 'X-Volt-Signal': run.token }, timeoutMs: (HTTP_POLL_WAIT_S + 15) * 1000, abort: run.abort.signal });
+					} catch (err) {
+						if (err?.status === 401 && current()) {
+							if (reopened) {
+								this.signedOut('The control plane no longer accepts this computer\'s session. Sign in again.');
+								return;
+							}
+							reopened = true;
+							break;
+						}
+						throw err;
+					}
+					if (!current()) {
+						return;
+					}
+					reopened = false;
+					cursor = Number(answer?.cursor) || cursor;
+					for (const message of Array.isArray(answer?.messages) ? answer.messages : []) {
+						void this.onSignal(undefined, message).catch(err => this.log(`[volt-peer] signaling: ${err.message}`));
+					}
+				}
+				this.setSignalState('connecting');
+			}
+		} catch (err) {
+			if (!current()) {
+				return;
+			}
+			this.httpRun = undefined;
+			if (err?.status === 401) {
+				this.signedOut('The control plane no longer accepts this computer\'s session. Sign in again.');
+			} else if (err?.status === 403 && err.code === 'device_revoked') {
+				this.signedOut('This computer was removed from the account.');
+			} else {
+				const delay = backoff(this.attempt++);
+				this.setSignalState('waiting');
+				this.retryTimer = setTimeout(() => this.connect(), delay);
+			}
+		}
+	}
+
+	/** Sends what waits for HTTP signaling, in batches; resolves when it went. */
+	flushSignals() {
+		const run = this.httpRun;
+		if (!run?.token || !this.outbox?.length) {
+			return undefined;
+		}
+		clearTimeout(this.flushTimer);
+		this.flushTimer = undefined;
+		const sends = [];
+		while (this.outbox.length) {
+			const batch = this.outbox.splice(0, HTTP_MAX_BATCH);
+			sends.push(this.api('/api/signal/send', { method: 'POST', bearer: false, headers: { 'X-Volt-Signal': run.token }, body: { messages: batch } }).catch(err => {
+				if (err?.status === 401 && this.httpRun === run) {
+					// The token went while these were on the way: they go with the next one.
+					this.outbox.unshift(...batch);
+				} else {
+					this.log(`[volt-peer] could not send signaling messages: ${err.message}`);
+				}
+			}));
+		}
+		return Promise.all(sends);
+	}
+
 	signedOut(reason) {
 		this.stopped = true;
 		this.setSignalState('signed-out');
@@ -267,6 +382,16 @@ export class PeerBridge extends EventEmitter {
 	}
 
 	sendSignal(to, sid, data) {
+		if (this.signalMode === 'http') {
+			(this.outbox ??= []).push({ to, sid, data });
+			// Candidates trickle: collect them for a moment. An answer goes now, with what waited.
+			if (data?.type !== 'candidate' || this.outbox.length >= HTTP_MAX_BATCH) {
+				queueMicrotask(() => void this.flushSignals());
+			} else if (!this.flushTimer) {
+				this.flushTimer = setTimeout(() => { this.flushTimer = undefined; void this.flushSignals(); }, HTTP_BATCH_MS);
+			}
+			return;
+		}
 		if (this.signal?.readyState === WebSocket.OPEN) {
 			this.signal.send(JSON.stringify({ t: 'signal', to, sid, data }));
 		}
@@ -315,11 +440,12 @@ export class PeerBridge extends EventEmitter {
 		if (this.tickets.size >= MAX_OPEN_TICKETS) {
 			throw new Error('Too many pairing codes are open. Wait for one to run out.');
 		}
-		const { pairId, expiresAt } = await this.api('/api/pairings', { method: 'POST', body: {} });
+		const { pairId, expiresAt, pairUrl } = await this.api('/api/pairings', { method: 'POST', body: {} });
 		const secret = randomBytes(PAIR_SECRET_BYTES);
 		this.tickets.set(pairId, { secret, expiresAt: Math.min(expiresAt, now + PAIRING_TTL_MS) });
 		this.state.audit('pairing.created', { pairId });
-		return { pairId, expiresAt, link: pairingLink(this.publicUrl, { desktopId: this.identity.id, desktopKey: this.identity.publicKeyText, pairId, secret: b64u(secret), name: this.name }) };
+		const page = typeof pairUrl === 'string' && /^https?:\/\//.test(pairUrl) ? pairUrl : this.pairUrl;
+		return { pairId, expiresAt, link: pairingLink(page, { desktopId: this.identity.id, desktopKey: this.identity.publicKeyText, pairId, secret: b64u(secret), name: this.name }) };
 	}
 
 	/** Removes a device: its session ends now, its key is refused from here on, and its Volt device token is revoked. */
@@ -380,11 +506,15 @@ export class PeerBridge extends EventEmitter {
 	//#endregion
 
 	status() {
+		const account = this.state.account();
 		return {
+			account: account ? { url: account.url, email: account.email, name: account.name ?? null, image: account.image ?? null } : null,
 			deviceId: this.identity?.id,
 			name: this.name,
 			signaling: this.signalState,
+			transport: this.signalMode ?? 'ws',
 			publicUrl: this.publicUrl,
+			pairUrl: this.pairUrl,
 			totals: { ...this.totals },
 			sessions: [...this.sessions.values()].map(session => session.describe()),
 			devices: this.state.devices().map(device => ({ id: device.id, name: device.name, kind: device.kind, pairedAt: device.pairedAt, lastSeenAt: device.lastSeenAt, revoked: !!device.revokedAt })),

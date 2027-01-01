@@ -150,12 +150,13 @@ export function parseHello(message) {
 /**
  * The pairing link a QR code holds. Everything after `#` stays in the browser: the control
  * plane never sees the secret or the desktop's key.
- * @param {string} origin  the control plane's public origin
+ * @param {string} pageUrl  the page that takes the ticket: `<origin>/pair` on a Volt Web server,
+ *   `https://getvolt.dev/connect` on the site (the control plane's `pairUrl`)
  * @param {{ desktopId: string, desktopKey: string, pairId: string, secret: string, name: string }} ticket
  */
-export function pairingLink(origin, ticket) {
+export function pairingLink(pageUrl, ticket) {
 	const params = new URLSearchParams({ v: String(PEER_PROTOCOL_VERSION), d: ticket.desktopId, k: ticket.desktopKey, p: ticket.pairId, s: ticket.secret, n: ticket.name });
-	return `${origin.replace(/\/+$/, '')}/pair#${params.toString()}`;
+	return `${pageUrl.replace(/[#?].*$/, '').replace(/\/+$/, '')}#${params.toString()}`;
 }
 
 /**

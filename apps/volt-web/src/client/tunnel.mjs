@@ -142,19 +142,23 @@ export class TunnelSocket {
 	readyState = CONNECTING;
 	binaryType = 'arraybuffer';
 
-	/** @param {import('../shared/mux.mjs').Mux | Promise<import('../shared/mux.mjs').Mux>} mux @param {string} path @param {string[]} [protocols] */
-	constructor(mux, path, protocols = []) {
+	/**
+	 * @param {import('../shared/mux.mjs').Mux | Promise<import('../shared/mux.mjs').Mux>} mux @param {string} path @param {string[]} [protocols]
+	 * @param {Record<string, string>} [headers]  for the upgrade (the desktop keeps only the workbench's: its prefix, host and session cookie)
+	 */
+	constructor(mux, path, protocols = [], headers = undefined) {
 		this.assembler = new MessageAssembler(MAX_MESSAGE_BYTES);
-		Promise.resolve(mux).then(ready => this.start(ready, path, protocols), err => this.finish(1006, err instanceof Error ? err.message : 'not connected'));
+		this.url = path;
+		Promise.resolve(mux).then(ready => this.start(ready, path, protocols, headers), err => this.finish(1006, err instanceof Error ? err.message : 'not connected'));
 	}
 
-	start(mux, path, protocols) {
+	start(mux, path, protocols, headers) {
 		if (this.readyState !== CONNECTING) {
 			return;
 		}
 		let stream;
 		try {
-			stream = this.stream = mux.open({ k: 'ws', p: path, ...(protocols.length ? { pr: protocols } : {}) });
+			stream = this.stream = mux.open({ k: 'ws', p: path, ...(protocols.length ? { pr: protocols } : {}), ...(headers && Object.keys(headers).length ? { h: headers } : {}) });
 		} catch (err) {
 			this.finish(1006, err instanceof Error ? err.message : 'not connected');
 			return;

@@ -16,6 +16,7 @@ import { unb64u } from '../shared/bytes.mjs';
 import { cleanName, PAIRING_TTL_MS, PEER_PROTOCOL_VERSION } from '../shared/handshake.mjs';
 import { controlPlaneProof, DEVICE_ID_PATTERN, deviceIdMatches, verify } from '../shared/identity.mjs';
 import { GoogleSignIn, GoogleSignInError, pkceChallenge } from './google.mjs';
+import { HttpSignal, SignalError } from './httpSignal.mjs';
 import { newToken, RateLimiter, secretsEqual, turnCredentials } from './security.mjs';
 import { SignalHub } from './signal.mjs';
 import { Store } from './store.mjs';
@@ -62,6 +63,7 @@ class HttpError extends Error {
  * @property {boolean} [trustProxy]      read the client's address from `cf-connecting-ip` / `x-forwarded-for`
  * @property {string} [adminToken]       enables `/api/admin/stats`
  * @property {number} [sessionTtlMs]
+ * @property {'ws' | 'http'} [signal]   the signaling transport `/api/config` tells devices to use (both are served)
  * @property {() => number} [now]
  * @property {(message: string) => void} [log]
  */
@@ -77,6 +79,12 @@ export function createControlPlane(options) {
 	const sessionTtlMs = options.sessionTtlMs ?? SESSION_TTL_MS;
 	const store = new Store(options.dbFile ?? join(options.dataDir, 'volt-web.db'), now);
 	const hub = new SignalHub({ store, log });
+	/** Signaling over HTTP long polling (what getvolt.dev runs), next to the WebSocket hub: each reaches the other's devices. */
+	const httpSignal = new HttpSignal({ store, hub, now });
+	hub.external = httpSignal;
+	const signalMode = options.signal === 'http' ? 'http' : 'ws';
+	/** The page a pairing link opens. */
+	const pairUrl = `${publicOrigin}/pair`;
 	/** Registration nonces: single use, two minutes, bound to the session that asked. @type {Map<string, { session: string, expiresAt: number }>} */
 	const challenges = new Map();
 	const google = options.google ? new GoogleSignIn({ ...options.google, redirectUri: `${publicOrigin}/api/auth/google/callback`, now }) : undefined;
@@ -121,6 +129,12 @@ export function createControlPlane(options) {
 			}
 		}
 		return (req.socket.remoteAddress ?? 'unknown').replace(/^::ffff:/, '');
+	}
+
+	/** @param {http.IncomingMessage} req */
+	function signalToken(req) {
+		const value = req.headers['x-volt-signal'];
+		return typeof value === 'string' && value.length <= 128 ? value : undefined;
 	}
 
 	/** @param {http.IncomingMessage} req */
@@ -256,7 +270,32 @@ export function createControlPlane(options) {
 			return sendJson(res, 200, { ok: true });
 		}
 		if (path === '/api/config' && method === 'GET') {
-			return sendJson(res, 200, { publicUrl: publicOrigin, signIn: google ? ['google'] : [], signup: options.signup ?? 'open', protocol: PEER_PROTOCOL_VERSION, pairingTtlMs: PAIRING_TTL_MS });
+			return sendJson(res, 200, { publicUrl: publicOrigin, pairUrl, signIn: google ? ['google'] : [], signup: options.signup ?? 'open', protocol: PEER_PROTOCOL_VERSION, pairingTtlMs: PAIRING_TTL_MS, signal: signalMode });
+		}
+
+		if (path === '/api/signal/challenge' && method === 'POST') {
+			const { user } = authenticate(req, { write: true });
+			return sendJson(res, 200, httpSignal.challenge(user, await readJson(req)));
+		}
+
+		if (path === '/api/signal/open' && method === 'POST') {
+			const { user } = authenticate(req, { write: true });
+			return sendJson(res, 200, await httpSignal.open(user, await readJson(req)));
+		}
+
+		if (path === '/api/signal/poll' && method === 'GET') {
+			const gone = new AbortController();
+			res.on('close', () => { if (!res.writableFinished) { gone.abort(); } });
+			const answer = await httpSignal.poll(signalToken(req), url.searchParams, gone.signal);
+			if (gone.signal.aborted) {
+				return undefined;
+			}
+			return sendJson(res, 200, answer);
+		}
+
+		if (path === '/api/signal/send' && method === 'POST') {
+			const token = signalToken(req);
+			return sendJson(res, 200, httpSignal.send(token, await readJson(req)));
 		}
 
 		if (path === '/api/auth/google/start' && method === 'GET') {
@@ -301,6 +340,7 @@ export function createControlPlane(options) {
 			store.deleteSession(token);
 			if (session.deviceId) {
 				hub.sockets.get(session.deviceId)?.ws.close(4401, 'signed out');
+				httpSignal.dropDevice(session.deviceId);
 			}
 			store.audit({ userId: user.id, source: address, event: 'logout' });
 			return sendJson(res, 200, { ok: true }, bearer ? {} : { 'Set-Cookie': sessionCookie('', 0) });
@@ -320,7 +360,7 @@ export function createControlPlane(options) {
 
 		if (path === '/api/devices' && method === 'GET') {
 			const { user, session } = authenticate(req);
-			const online = new Set(hub.onlineOf(user.id));
+			const online = new Set(httpSignal.onlineOf(user.id));
 			return sendJson(res, 200, {
 				devices: store.devicesOf(user.id).map(device => ({
 					id: device.id, name: device.name, kind: device.kind, publicKey: device.publicKey,
@@ -328,7 +368,7 @@ export function createControlPlane(options) {
 					createdAt: device.createdAt,
 					...(device.lastSeenAt ? { lastSeenAt: device.lastSeenAt } : {}),
 					online: online.has(device.id),
-					...(online.has(device.id) ? { address: hub.addressOf(device.id) } : {}),
+					...(online.has(device.id) && hub.addressOf(device.id) ? { address: hub.addressOf(device.id) } : {}),
 					...(device.revokedAt ? { revokedAt: device.revokedAt } : {}),
 					...(session.deviceId === device.id ? { current: true } : {}),
 				})),
@@ -396,6 +436,7 @@ export function createControlPlane(options) {
 			}
 			store.revokeDevice(device.id);
 			hub.revoke(user.id, device.id);
+			httpSignal.revoke(user.id, device.id);
 			store.audit({ userId: user.id, deviceId: device.id, source: address, event: 'device.revoked', detail: `${device.kind} "${device.name}"` });
 			return sendJson(res, 200, { ok: true });
 		}
@@ -412,7 +453,7 @@ export function createControlPlane(options) {
 			const pairId = newToken(18);
 			const expiresAt = store.addPairing({ id: pairId, userId: user.id, desktopId: desktop.id, ttlMs: PAIRING_TTL_MS });
 			store.audit({ userId: user.id, deviceId: desktop.id, source: address, event: 'pairing.created' });
-			return sendJson(res, 201, { pairId, expiresAt, publicUrl: publicOrigin });
+			return sendJson(res, 201, { pairId, expiresAt, publicUrl: publicOrigin, pairUrl });
 		}
 
 		const claimMatch = /^\/api\/pairings\/([A-Za-z0-9_-]{16,64})\/claim$/.exec(path);
@@ -454,9 +495,12 @@ export function createControlPlane(options) {
 			}
 			if (!pairing.claimedBy) {
 				store.audit({ userId: user.id, deviceId, source: address, event: 'pairing.claimed', detail: `for ${desktop.id}` });
-				hub.sendTo(desktop.id, { t: 'pairing-claimed', pairId: pairing.id, deviceId, name: device.name });
+				const claimed = { t: 'pairing-claimed', pairId: pairing.id, deviceId, name: device.name };
+				if (!hub.sendTo(desktop.id, claimed)) {
+					httpSignal.sendTo(desktop.id, claimed);
+				}
 			}
-			return sendJson(res, 200, { desktop: { id: desktop.id, name: desktop.name, publicKey: desktop.publicKey }, online: hub.onlineOf(user.id).includes(desktop.id) });
+			return sendJson(res, 200, { desktop: { id: desktop.id, name: desktop.name, publicKey: desktop.publicKey }, online: httpSignal.onlineOf(user.id).includes(desktop.id) });
 		}
 
 		if (path === '/api/ice' && method === 'GET') {
@@ -482,7 +526,7 @@ export function createControlPlane(options) {
 			if (!options.adminToken || !secretsEqual(header, options.adminToken)) {
 				throw new HttpError(404, 'not_found', 'Not found.');
 			}
-			return sendJson(res, 200, { at: now(), users: store.countUsers(), signal: hub.snapshot() });
+			return sendJson(res, 200, { at: now(), users: store.countUsers(), signal: hub.snapshot(), httpSignal: { ...httpSignal.stats, online: httpSignal.seen.size } });
 		}
 
 		if (path.startsWith('/api/')) {
@@ -655,7 +699,7 @@ export function createControlPlane(options) {
 				res.destroy();
 				return;
 			}
-			if (err instanceof HttpError) {
+			if (err instanceof HttpError || err instanceof SignalError) {
 				sendJson(res, err.status, { error: err.code, message: err.message }, err.headers);
 				return;
 			}
@@ -695,6 +739,7 @@ export function createControlPlane(options) {
 	return {
 		store,
 		hub,
+		httpSignal,
 		handle,
 		handleUpgrade,
 		publicOrigin,
@@ -702,9 +747,11 @@ export function createControlPlane(options) {
 		signOutEverywhere(userId) {
 			store.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
 			hub.dropUser(userId);
+			httpSignal.dropUser(userId);
 		},
 		close() {
 			clearInterval(pruneTimer);
+			httpSignal.close();
 			hub.close();
 			store.close();
 		},

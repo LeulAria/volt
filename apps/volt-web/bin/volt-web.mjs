@@ -8,7 +8,7 @@
 //
 //   volt-web serve --public-url https://app.example.com [--host 0.0.0.0] [--port 8787]
 //                  [--data DIR] [--signup open|closed] [--stun URL,URL] [--turn URL,URL]
-//                  [--tls-cert FILE --tls-key FILE] [--trust-proxy]
+//                  [--tls-cert FILE --tls-key FILE] [--trust-proxy] [--signal ws|http]
 //   volt-web user add EMAIL [--name NAME]      lets that Google account sign in when sign-up is closed
 //   volt-web user remove EMAIL
 //
@@ -104,6 +104,7 @@ if (rest[0] === 'serve') {
 		host: flags.host ?? env.VOLT_WEB_HOST ?? '127.0.0.1',
 		port: Number(flags.port ?? env.VOLT_WEB_PORT ?? 8787),
 		signup: (flags.signup ?? env.VOLT_WEB_SIGNUP) === 'closed' ? 'closed' : 'open',
+		signal: (flags.signal ?? env.VOLT_WEB_SIGNAL) === 'http' ? 'http' : 'ws',
 		stun: list(flags.stun ?? env.VOLT_WEB_STUN),
 		...(turnUrls.length && turnSecret ? { turn: { urls: turnUrls, secret: turnSecret, ttlSeconds: Number(env.VOLT_WEB_TURN_TTL ?? 3600) } } : {}),
 		trustProxy: (flags['trust-proxy'] ?? env.VOLT_WEB_TRUST_PROXY) === 'true' || env.VOLT_WEB_TRUST_PROXY === '1',

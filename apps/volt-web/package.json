@@ -14,6 +14,7 @@
 	},
 	"scripts": {
 		"build": "node scripts/build-web.mjs",
+		"build:site": "node scripts/build-web.mjs --site --minify",
 		"start": "node bin/volt-web.mjs serve",
 		"test": "node --test --test-concurrency=1 test/*.test.mjs",
 		"e2e": "node e2e/run.mjs"

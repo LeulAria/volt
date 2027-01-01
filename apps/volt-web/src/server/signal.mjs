@@ -57,6 +57,11 @@ export class SignalHub {
 		this.sessions = new Map();
 		this.timer = setInterval(() => this.sweep(), PING_EVERY_MS);
 		this.timer.unref?.();
+		/**
+		 * The other transport (HTTP signaling): devices there are reached through it, and counted online.
+		 * @type {{ relay(from: { userId: string, deviceId: string }, to: string, sid: string, data: object): boolean, onlineOf(userId: string): string[] } | undefined}
+		 */
+		this.external = undefined;
 	}
 
 	/**
@@ -153,7 +158,7 @@ export class SignalHub {
 		this.sockets.set(device.id, peer);
 		this.stats.connections++;
 		this.store.touchDevice(device.id);
-		ws.send(JSON.stringify({ t: 'welcome', deviceId: device.id, online: this.onlineOf(who.userId).filter(id => id !== device.id) }));
+		ws.send(JSON.stringify({ t: 'welcome', deviceId: device.id, online: (this.external ?? this).onlineOf(who.userId).filter(id => id !== device.id) }));
 		this.broadcast(who.userId, { t: 'presence', deviceId: device.id, online: true }, device.id);
 		return peer;
 	}
@@ -177,6 +182,12 @@ export class SignalHub {
 			return;
 		}
 		const target = this.sockets.get(to);
+		if (!target && this.external?.relay({ userId: peer.userId, deviceId: peer.deviceId }, to, sid, message.data)) {
+			this.stats.relayedMessages++;
+			this.stats.relayedBytes += size;
+			this.track(sid, peer.deviceId, to, size);
+			return;
+		}
 		// Only between two devices of one account, and never to or from a revoked one. The same
 		// answer for "not yours" and "not online": this is not a way to learn which ids exist.
 		const device = target ? this.store.device(to) : undefined;

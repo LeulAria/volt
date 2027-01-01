@@ -3,8 +3,15 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// Builds the browser client into dist/web: one script and one stylesheet with hashed names (the
-// page's Content-Security-Policy allows no inline code), and the document that loads them.
+// Builds the browser client: one script and one stylesheet with hashed names (the page's
+// Content-Security-Policy allows no inline code), and the document that loads them.
+//
+//   node scripts/build-web.mjs          dist/web, for a Volt Web server (`/`, control plane at `/api`)
+//   node scripts/build-web.mjs --site   getvolt.dev: apps/docs/public/connect (the page at `/connect`,
+//                                       control plane at `/p2p/api`) and the workbench's service worker and
+//                                       socket shim, apps/docs/public/machine/{sw.js,ws-shim.js}
+//
+// `--minify` and `--sourcemap` as usual. The site's files are generated: do not edit them by hand.
 
 import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -12,7 +19,14 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const out = join(root, 'dist', 'web');
+const site = process.argv.includes('--site');
+const minify = process.argv.includes('--minify');
+const sitePublic = join(root, '..', 'docs', 'public');
+const out = site ? join(sitePublic, 'connect') : join(root, 'dist', 'web');
+/** The page's path on its origin: its files are under it. */
+const appPath = site ? '/connect' : '';
+const target = ['es2022', 'chrome110', 'safari16', 'firefox115'];
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(join(out, 'assets'), { recursive: true });
 
@@ -20,23 +34,58 @@ const result = await build({
 	entryPoints: { app: join(root, 'src', 'web', 'main.ts'), styles: join(root, 'src', 'web', 'styles.css') },
 	bundle: true,
 	format: 'esm',
-	target: ['es2022', 'chrome110', 'safari16', 'firefox115'],
+	target,
 	outdir: join(out, 'assets'),
 	entryNames: '[name]-[hash]',
-	minify: process.argv.includes('--minify'),
+	minify,
 	sourcemap: process.argv.includes('--sourcemap') ? 'linked' : false,
 	metafile: true,
 	logLevel: 'warning',
-	define: { 'process.env.NODE_ENV': '"production"' },
+	define: {
+		'process.env.NODE_ENV': '"production"',
+		__VOLT_SITE__: String(site),
+		__VOLT_API_BASE__: JSON.stringify(site ? '/p2p' : ''),
+		__VOLT_APP_PATH__: JSON.stringify(appPath),
+	},
 });
 
 const files = Object.keys(result.metafile.outputs).map(file => basename(file));
 const script = files.find(file => /^app-.*\.js$/.test(file));
 const styles = files.find(file => /^styles-.*\.css$/.test(file));
-const html = readFileSync(join(root, 'src', 'web', 'index.html'), 'utf8').replace('%SCRIPT%', `/assets/${script}`).replace('%STYLES%', `/assets/${styles}`);
+const html = readFileSync(join(root, 'src', 'web', 'index.html'), 'utf8')
+	.replace('%SCRIPT%', `${appPath}/assets/${script}`)
+	.replace('%STYLES%', `${appPath}/assets/${styles}`)
+	.replaceAll('%BASE%', appPath);
 writeFileSync(join(out, 'index.html'), html);
 for (const file of readdirSync(join(root, 'src', 'web', 'public'))) {
-	copyFileSync(join(root, 'src', 'web', 'public', file), join(out, file));
+	if (file === 'manifest.webmanifest') {
+		const manifest = JSON.parse(readFileSync(join(root, 'src', 'web', 'public', file), 'utf8'));
+		manifest.start_url = appPath || '/';
+		manifest.icons = manifest.icons.map(icon => ({ ...icon, src: `${appPath}${icon.src}` }));
+		writeFileSync(join(out, file), `${JSON.stringify(manifest, undefined, '\t')}\n`);
+	} else {
+		copyFileSync(join(root, 'src', 'web', 'public', file), join(out, file));
+	}
 }
-const bytes = Object.entries(result.metafile.outputs).map(([file, info]) => `${basename(file)} ${(info.bytes / 1024).toFixed(1)} KiB`).join(', ');
-console.log(`[volt-web] built dist/web: ${bytes}`);
+const sizes = outputs => Object.entries(outputs).map(([file, info]) => `${basename(file)} ${(info.bytes / 1024).toFixed(1)} KiB`).join(', ');
+console.log(`[volt-web] built ${site ? 'apps/docs/public/connect' : 'dist/web'}: ${sizes(result.metafile.outputs)}`);
+
+if (site) {
+	// The workbench's service worker (scope `/machine/`) and the shim its pages load first: plain
+	// scripts at fixed addresses, never cached for long by the site (they are updated in place).
+	const machineDir = join(sitePublic, 'machine');
+	mkdirSync(machineDir, { recursive: true });
+	const machine = await build({
+		entryPoints: { sw: join(root, 'src', 'web', 'machine', 'sw.mjs'), 'ws-shim': join(root, 'src', 'web', 'machine', 'ws-shim.mjs') },
+		bundle: true,
+		format: 'iife',
+		target,
+		outdir: machineDir,
+		entryNames: '[name]',
+		minify,
+		metafile: true,
+		logLevel: 'warning',
+		banner: { js: '/* Generated by apps/volt-web/scripts/build-web.mjs --site. Do not edit. */' },
+	});
+	console.log(`[volt-web] built apps/docs/public/machine: ${sizes(machine.metafile.outputs)}`);
+}

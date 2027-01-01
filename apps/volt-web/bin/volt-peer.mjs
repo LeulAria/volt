@@ -6,16 +6,19 @@
 
 // volt-peer: the desktop's peer bridge.
 //
-//   volt-peer login  --url https://app.example.com [--no-browser]   signs in with Google in your browser
-//   volt-peer serve  --user-data-dir DIR [--name NAME] [--pair] [--qr-svg FILE]
+//   volt-peer login  --url https://getvolt.dev/p2p [--no-browser] [--json]   signs in with Google in your browser
+//   volt-peer whoami [--json]                      the signed-in account, read from the state folder (no bridge needed)
+//   volt-peer serve  --user-data-dir DIR [--name NAME] [--pair] [--qr-svg FILE] [--json]
 //   volt-peer pair   [--qr-svg FILE] [--json]     a new QR code from the running bridge
 //   volt-peer status | devices | audit [--json]
 //   volt-peer revoke DEVICE_ID
 //   volt-peer logout
 //
+// `--url` is the control plane's base: a Volt Web server's origin, or `https://getvolt.dev/p2p`.
 // `--state DIR` names where the bridge keeps its key and trust list (default: `<user data
 // dir>/agentServer/peer`). `serve` answers the other commands on a socket in that folder that
-// only this user can open.
+// only this user can open. With `--json` the result is one JSON line on stdout (`serve`: one per
+// event); anything meant for a person goes to stderr.
 
 import { execFile } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -167,7 +170,7 @@ async function browserLogin(url) {
 	if (flags['no-browser'] !== 'true') {
 		openInBrowser(start);
 	}
-	console.log(`Sign in with Google in your browser. If it did not open, open this link on this computer:\n${start}\n`);
+	(json ? console.error : console.log)(`Sign in with Google in your browser. If it did not open, open this link on this computer:\n${start}\n`);
 	const timer = setTimeout(() => settle.reject(new Error('the sign-in was not finished within 5 minutes.')), 5 * 60_000);
 	try {
 		const code = await result;
@@ -193,8 +196,21 @@ if (command === 'login') {
 		fail('Volt Web must be an https:// address: a session token is never sent in clear text over a network.', 2);
 	}
 	const body = await browserLogin(url).catch(err => fail(err.message));
-	new PeerState(stateDir).setAccount({ url, token: body.token, email: body.user.email, expiresAt: body.expiresAt });
-	console.log(`Signed in to ${url} as ${body.user.email}.`);
+	const user = { id: String(body.user.id ?? ''), email: String(body.user.email ?? ''), name: typeof body.user.name === 'string' ? body.user.name : null, image: typeof body.user.image === 'string' ? body.user.image : null };
+	new PeerState(stateDir).setAccount({ url, token: body.token, email: user.email, name: user.name, image: user.image, expiresAt: body.expiresAt });
+	if (json) {
+		console.log(JSON.stringify({ user, expiresAt: body.expiresAt }));
+	} else {
+		console.log(`Signed in to ${url} as ${user.email}.`);
+	}
+} else if (command === 'whoami') {
+	const account = new PeerState(stateDir).account();
+	const shown = account ? { url: account.url, email: account.email, name: account.name ?? null, image: account.image ?? null, ...(account.expiresAt ? { expiresAt: account.expiresAt } : {}) } : null;
+	if (json) {
+		console.log(JSON.stringify({ account: shown }));
+	} else {
+		console.log(shown ? `Signed in to ${shown.url} as ${shown.email}.` : 'Not signed in.');
+	}
 } else if (command === 'logout') {
 	const state = new PeerState(stateDir);
 	const account = state.account();
@@ -202,7 +218,7 @@ if (command === 'login') {
 		await fetch(`${account.url}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${account.token}`, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => undefined);
 		state.setAccount(undefined);
 	}
-	console.log('Signed out.');
+	console.log(json ? JSON.stringify({ ok: true }) : 'Signed out.');
 } else if (command === 'serve') {
 	if (!userDataDir) {
 		fail('give --user-data-dir: the Volt profile whose agent server devices connect to.', 2);
@@ -306,6 +322,6 @@ if (command === 'login') {
 	const removed = await ask({ cmd: 'revoke', id: rest[1] }).catch(err => fail(err.message));
 	console.log(removed ? 'Removed. It is disconnected and must pair again to come back.' : 'No trusted device has that id.');
 } else {
-	console.error('usage: volt-peer login|serve|pair|status|devices|audit|revoke|logout  (see the top of bin/volt-peer.mjs)');
+	console.error('usage: volt-peer login|whoami|serve|pair|status|devices|audit|revoke|logout  (see the top of bin/volt-peer.mjs)');
 	process.exit(2);
 }

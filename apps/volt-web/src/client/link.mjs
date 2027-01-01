@@ -122,9 +122,12 @@ export class PeerLink {
 		return tunnelFetch(await this.whenReady(), path, init);
 	}
 
-	/** A socket to the computer's agent server; it opens when the connection is ready. @param {string} path @param {string[]} [protocols] */
-	socket(path, protocols) {
-		return new TunnelSocket(this.whenReady(15_000), path, protocols);
+	/**
+	 * A socket to the computer's agent server; it opens when the connection is ready.
+	 * @param {string} path @param {string[]} [protocols] @param {Record<string, string>} [headers]
+	 */
+	socket(path, protocols, headers) {
+		return new TunnelSocket(this.whenReady(15_000), path, protocols, headers);
 	}
 
 	/** Asks the computer for a fresh Volt device token (the old one ran out or was refused). */

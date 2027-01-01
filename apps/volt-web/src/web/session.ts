@@ -12,6 +12,7 @@ import { PeerLink } from '../client/link.mjs';
 import { unb64u } from '../shared/bytes.mjs';
 import { SignalClient } from '../client/signal.mjs';
 import { api } from './api';
+import { API_BASE } from './env';
 import { clientStorage, type IDeviceIdentity, type IKnownComputer, knownComputer, saveComputer } from './storage';
 
 /** A name no resolver answers: requests to it never leave the page except through the peer connection. */
@@ -64,7 +65,9 @@ let iceCache: { servers: RTCIceServer[]; until: number } | undefined;
 export function signaling(identity: IDeviceIdentity): SignalClient {
 	if (!signalClient) {
 		signalClient = new SignalClient({
-			url: `${location.origin.replace(/^http/, 'ws')}/api/signal`,
+			// The control plane says which transport (`/api/config`): getvolt.dev signals over HTTP.
+			base: API_BASE,
+			url: `${location.origin.replace(/^http/, 'ws')}${API_BASE}/api/signal`,
 			identity,
 			checkSession: () => api.session().then(() => true, err => (err as { status?: number }).status !== 401),
 		});
@@ -101,6 +104,8 @@ export interface IRemoteSessionOptions {
 	/** The ticket of a QR code: first connection only. */
 	readonly pairing?: { readonly pairId: string; readonly secret: string };
 	readonly relayOnly?: boolean;
+	/** Run Volt's own client (`@volt/client-core`) on the connection. False when the computer's workbench is shown instead. */
+	readonly client?: boolean;
 }
 
 export class RemoteSession {
@@ -177,6 +182,37 @@ export class RemoteSession {
 		this.client?.dispose();
 		this.client = undefined;
 		this.startClient();
+		this.changed();
+	}
+
+	/** The Volt device token the computer gave this browser, if any. */
+	get token(): string | undefined {
+		return this.computer.environment?.token;
+	}
+
+	/** The computer renewed the token (the workbench's session cookie): keep the new one. */
+	async setToken(token: string): Promise<void> {
+		const environment = this.computer.environment;
+		if (environment && environment.token !== token) {
+			await this.saveComputer({ environment: { ...environment, token } });
+			this.changed();
+		}
+	}
+
+	/** Asks the computer for a new token and resolves when it came (or after `timeoutMs`). */
+	regrant(timeoutMs = 15_000): Promise<boolean> {
+		const before = this.token;
+		this.link.requestGrant();
+		return new Promise(resolve => {
+			const timer = setTimeout(() => { off(); resolve(false); }, timeoutMs);
+			const off = this.onChange(() => {
+				if (this.token && this.token !== before) {
+					clearTimeout(timer);
+					off();
+					resolve(true);
+				}
+			});
+		});
 	}
 
 	private async onReady(): Promise<void> {
@@ -193,7 +229,7 @@ export class RemoteSession {
 
 	private startClient(): void {
 		const environment = this.computer.environment;
-		if (this.disposed || this.client || !environment?.token) {
+		if (this.disposed || this.client || !environment?.token || this.options.client === false) {
 			return;
 		}
 		const client = this.client = new VoltClient({

@@ -225,7 +225,8 @@ describe('pairing and the direct connection', () => {
 		await waitFor(() => link.state !== 'ready', 'the session to close');
 		await waitFor(() => link.state === 'failed', 'the reconnect to be refused for good', 20_000);
 		assert.equal(link.error.code, 'revoked');
-		assert.equal([...world.bridge.sessions.values()].some(session => session.deviceId === phone.identity.id), false);
+		// The refused session closes a moment after its refusal reached the device.
+		await waitFor(() => ![...world.bridge.sessions.values()].some(session => session.deviceId === phone.identity.id), 'the refused session to close');
 		assert.equal(world.agent.devices().some(d => d.id === phone.grant.deviceId), false, 'its Volt device token is revoked too');
 		const again = phone.link();
 		await assert.rejects(ready(again), { code: 'revoked' });

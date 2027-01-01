@@ -49,10 +49,27 @@ local runs add `http://localhost:8787/api/auth/google/callback` and `http://loca
 
 Options are listed at the top of each file in `bin/`. `Dockerfile` builds the control plane as an image.
 
+## On getvolt.dev
+
+getvolt.dev runs the control plane itself under `/p2p` (contract: `docs/volt/p2p-getvolt.md`). Signaling there is HTTP
+long polling (`/p2p/api/signal/{challenge,open,poll,send}`), since its functions cannot hold a WebSocket; `/api/config`
+says so (`signal: "http"`) and the bridge and the browser client follow. `src/server/app.mjs` serves the same routes in
+memory (start it with `signal: 'http'` to advertise them), so both transports are tested here.
+
+```bash
+npm run build:site       # apps/docs/public/connect (the page at /connect) and apps/docs/public/machine/{sw.js,ws-shim.js}
+```
+
+The site's page shows the computer's real workbench (the agent server's `/code/`) in a frame at
+`/machine/w<6 hex>/code/`: the service worker (`src/web/machine/sw.mjs`) hands each request to the page
+(`src/web/workbench.ts`), which sends it through the peer connection with the headers Volt's machine proxy sends; the
+shim (`src/web/machine/ws-shim.mjs`) carries the frame's sockets the same way. Shared rules: `src/client/machine.mjs`.
+The files under `apps/docs/public/connect` and `apps/docs/public/machine` are generated: rebuild, do not edit.
+
 ## Tests
 
 ```bash
-npm test                 # 55 tests: the control plane and Google sign-in, and real peer connections on loopback
+npm test                 # 84 tests: the control plane and Google sign-in, HTTP signaling, the workbench's headers, volt-peer's CLI, and real peer connections on loopback
 node e2e/run.mjs         # the end-to-end rig (needs Docker and a compiled Volt checkout)
 node e2e/public.mjs      # the same with the control plane behind a public Cloudflare quick tunnel
 ```
@@ -68,7 +85,7 @@ of an earlier run with this checkout mounted in, for when Docker cannot reach it
 
 ## Not done yet
 
-- The Volt app does not start the bridge or show the QR code: both are `volt-peer` commands today.
-- The remote page covers chats, managed terminals, files and projects. It is not the full workbench.
+- On a Volt Web server the remote page covers chats, managed terminals, files and projects, not the full workbench (the
+  getvolt.dev build shows the workbench).
 - TURN over TCP or TLS (networks that block UDP) is configured but not tested.
 - Sign-in is Google only. The account's second factor is whatever the Google account has.

@@ -129,6 +129,16 @@ button.row:hover, .row.active { background: var(--raised); }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); font-size: 13px; }
 
+/* getvolt.dev: the computer's workbench fills the window; a notice covers it while the connection is down. */
+.workbench { position: fixed; inset: 0; background: var(--bg); }
+.workbench-frame { display: block; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.workbench-overlay { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: color-mix(in srgb, var(--bg) 78%, transparent); }
+.workbench-overlay[hidden] { display: none; }
+.workbench-card { max-width: 420px; width: 100%; }
+.workbench-card h1 { font-size: 18px; margin: 0 0 8px; }
+.workbench-message { color: var(--muted); margin: 0 0 14px; overflow-wrap: anywhere; }
+.workbench-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
 @media (max-width: 720px) {
 	.main { padding: 10px 10px max(10px, env(safe-area-inset-bottom)); }
 	.split { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }

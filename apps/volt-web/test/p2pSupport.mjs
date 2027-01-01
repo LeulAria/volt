@@ -8,6 +8,7 @@
 // libdatachannel's implementation of the browser's WebRTC interface).
 
 import { mkdtempSync, rmSync } from 'node:fs';
+import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RTCPeerConnection } from 'node-datachannel/polyfill';
@@ -21,8 +22,44 @@ import { parsePairingFragment } from '../src/shared/handshake.mjs';
 import { startMockAgent } from './mockAgent.mjs';
 import { account, Browser, Desktop, newDevice, registerDevice, startPlane } from './support.mjs';
 
+/**
+ * The control plane under a path of another server (`<proxy>/p2p/api/...`), as getvolt.dev serves
+ * it: requests under the prefix are passed on with the prefix taken off.
+ * @param {string} target the control plane's origin @param {string} prefix e.g. `/p2p`
+ */
+export async function startPrefixProxy(target, prefix) {
+	const upstream = new URL(target);
+	const server = http.createServer((req, res) => {
+		if (!req.url.startsWith(`${prefix}/`)) {
+			res.writeHead(404).end();
+			return;
+		}
+		const forward = http.request({ host: upstream.hostname, port: upstream.port, method: req.method, path: req.url.slice(prefix.length), headers: { ...req.headers, host: upstream.host } }, answer => {
+			res.writeHead(answer.statusCode ?? 502, answer.headers);
+			answer.pipe(res);
+		});
+		forward.on('error', () => res.destroy());
+		res.on('close', () => forward.destroy());
+		req.pipe(forward);
+	});
+	await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+	return {
+		url: `http://127.0.0.1:${server.address().port}`,
+		async stop() {
+			server.closeAllConnections();
+			await new Promise(resolve => server.close(resolve));
+		},
+	};
+}
+
+/**
+ * @param {{ plane?: object, basePath?: string }} [options]  `basePath`: the bridge and the devices'
+ *   signaling reach the control plane under this path of a proxy, as they reach getvolt.dev/p2p
+ */
 export async function startWorld(options = {}) {
 	const ctx = await startPlane(options.plane ?? {});
+	const proxy = options.basePath ? await startPrefixProxy(ctx.url, options.basePath) : undefined;
+	const base = proxy ? `${proxy.url}${options.basePath}` : ctx.url;
 	const agent = await startMockAgent();
 	const dir = mkdtempSync(join(tmpdir(), 'volt-peer-test-'));
 	const owner = new Browser(ctx.url);
@@ -30,7 +67,7 @@ export async function startWorld(options = {}) {
 	const desktop = new Desktop(ctx.url);
 	await desktop.signIn(account('ada@example.com', { name: 'Ada' }));
 	const state = new PeerState(dir);
-	state.setAccount({ url: ctx.url, token: desktop.token, email: 'ada@example.com' });
+	state.setAccount({ url: base, token: desktop.token, email: 'ada@example.com', name: 'Ada', image: null });
 	const logs = [];
 	const bridge = new PeerBridge({ state, agent: new AgentLink({ port: agent.port, token: agent.token }), name: 'Ada\'s Mac', log: line => logs.push(line) });
 	await bridge.start();
@@ -38,7 +75,7 @@ export async function startWorld(options = {}) {
 	const devices = [];
 
 	return {
-		...ctx, agent, bridge, state, dir, owner, logs,
+		...ctx, agent, bridge, state, dir, owner, logs, base, desktop,
 		/**
 		 * A device signed in to `email` (default: the owner's account), with its own key and
 		 * signaling socket. `link(pairingLink?)` makes its connection to the desktop.
@@ -49,10 +86,13 @@ export async function startWorld(options = {}) {
 			const keys = await newDevice();
 			await registerDevice(browser, keys, { name, kind: 'phone' });
 			const identity = { id: keys.id, publicKey: keys.raw, privateKey: keys.keys.privateKey };
+			// As the page does: it asks the control plane which transport (`/api/config`), under its base.
 			const signal = new SignalClient({
 				url: ctx.url.replace(/^http/, 'ws') + '/api/signal',
+				base,
 				identity,
 				createSocket: url => new WebSocket(url, { headers: { Cookie: browser.cookie, Origin: ctx.url } }),
+				fetch: (url, init) => fetch(url, { ...init, headers: { ...init.headers, Cookie: browser.cookie, Origin: ctx.url } }),
 			});
 			signal.start();
 			const device = {
@@ -88,6 +128,7 @@ export async function startWorld(options = {}) {
 			}
 			await bridge.stop();
 			await agent.stop();
+			await proxy?.stop();
 			await ctx.plane.stop();
 			rmSync(dir, { recursive: true, force: true });
 		},

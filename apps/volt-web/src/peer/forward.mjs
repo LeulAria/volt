@@ -23,6 +23,55 @@ const REQUEST_HEADERS = new Set(['accept', 'accept-language', 'authorization', '
 /** Response headers that describe the hop to the agent server, or would set state in the device's browser for the control plane's origin. */
 const DROPPED_RESPONSE_HEADERS = new Set(['connection', 'keep-alive', 'transfer-encoding', 'upgrade', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailer', 'set-cookie', 'strict-transport-security', 'alt-svc']);
 
+/**
+ * The computer's workbench shown in a getvolt.dev tab (`/machine/w<6 hex>/code/`). The page's
+ * requests carry what Volt's own machine proxy sends (cloudMachineProxy.ts): the path the
+ * workbench is under, the host the browser sees, and the device's session cookie. Only these
+ * pass, and only in these shapes; the Origin is made to match the Host the bridge sets, since the
+ * only page these requests can come from is the device's own, which proved itself in the handshake.
+ */
+const WORKBENCH_PREFIX = /^\/machine\/w[0-9a-f]{6}\/code$/;
+const SESSION_COOKIE = /(?:^|;\s*)volt-session=([A-Za-z0-9_-]{16,256})(?=;|\s*$)/;
+const FORWARDED_HOST = /^[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/;
+
+/** @param {unknown} headers @returns {Record<string, string>} lower-cased, string values only */
+function lowerHeaders(headers) {
+	const out = {};
+	if (headers && typeof headers === 'object') {
+		for (const [name, value] of Object.entries(headers)) {
+			if (typeof value === 'string' && value.length <= 8192 && !/[\r\n]/.test(value)) {
+				out[name.toLowerCase()] = value;
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * The headers of a workbench request, or undefined for any other request.
+ * @param {Record<string, string>} headers lower-cased @param {number} port
+ */
+export function workbenchHeaders(headers, port) {
+	const prefix = headers['x-forwarded-prefix'];
+	if (!prefix || !WORKBENCH_PREFIX.test(prefix)) {
+		return undefined;
+	}
+	const out = { 'x-forwarded-prefix': prefix, origin: `http://${LOOPBACK}:${port}` };
+	const host = headers['x-forwarded-host'];
+	if (host && FORWARDED_HOST.test(host)) {
+		out['x-forwarded-host'] = host;
+	}
+	const proto = headers['x-forwarded-proto'];
+	if (proto === 'https' || proto === 'http') {
+		out['x-forwarded-proto'] = proto;
+	}
+	const session = SESSION_COOKIE.exec(headers.cookie ?? '')?.[1];
+	if (session) {
+		out.cookie = `volt-session=${session}`;
+	}
+	return out;
+}
+
 /** A path on the agent server: absolute, one line, no authority. @param {unknown} value */
 export function cleanPath(value) {
 	if (typeof value !== 'string' || value.length > MAX_PATH_CHARS || !value.startsWith('/') || value.startsWith('//') || /[\x00-\x20\x7f\\]/.test(value)) {
@@ -31,18 +80,15 @@ export function cleanPath(value) {
 	return value;
 }
 
-/** @param {unknown} headers @param {string} source */
+/** @param {Record<string, string>} headers lower-cased @param {number} port @param {string} source */
 function upstreamHeaders(headers, port, source) {
 	const out = { host: `${LOOPBACK}:${port}`, 'cf-connecting-ip': source };
-	if (headers && typeof headers === 'object') {
-		for (const [name, value] of Object.entries(headers)) {
-			const key = name.toLowerCase();
-			if ((REQUEST_HEADERS.has(key) || key.startsWith('x-volt-')) && typeof value === 'string' && value.length <= 8192 && !/[\r\n]/.test(value)) {
-				out[key] = value;
-			}
+	for (const [key, value] of Object.entries(headers)) {
+		if (REQUEST_HEADERS.has(key) || key.startsWith('x-volt-')) {
+			out[key] = value;
 		}
 	}
-	return out;
+	return Object.assign(out, workbenchHeaders(headers, port));
 }
 
 /**
@@ -77,7 +123,9 @@ function forwardHttp(stream, header, path, ctx) {
 		return;
 	}
 	ctx.counters.httpRequests++;
-	const request = http.request({ host: LOOPBACK, port: ctx.port, method, path, headers: upstreamHeaders(header.h, ctx.port, ctx.source), timeout: UPSTREAM_TIMEOUT_MS });
+	const asked = lowerHeaders(header.h);
+	const workbench = !!workbenchHeaders(asked, ctx.port);
+	const request = http.request({ host: LOOPBACK, port: ctx.port, method, path, headers: upstreamHeaders(asked, ctx.port, ctx.source), timeout: UPSTREAM_TIMEOUT_MS });
 	let done = false;
 	const fail = (code, reason) => {
 		if (!done) {
@@ -98,6 +146,16 @@ function forwardHttp(stream, header, path, ctx) {
 		for (const [name, value] of Object.entries(response.headers)) {
 			if (!DROPPED_RESPONSE_HEADERS.has(name) && typeof value === 'string') {
 				headers[name] = value;
+			}
+		}
+		// The workbench renews its session cookie on a page load: the browser never gets the cookie
+		// (it would be the site's), the device's page takes the new token from this header instead.
+		if (workbench) {
+			for (const line of [].concat(response.headers['set-cookie'] ?? [])) {
+				const renewed = /^volt-session=([A-Za-z0-9_-]{16,256});/.exec(line)?.[1];
+				if (renewed && !/Max-Age=0\b/i.test(line)) {
+					headers['x-volt-session'] = renewed;
+				}
 			}
 		}
 		stream.head({ s: response.statusCode ?? 502, h: headers });
@@ -129,9 +187,10 @@ function forwardSocket(stream, header, path, ctx) {
 	ctx.counters.sockets++;
 	const protocols = Array.isArray(header.pr) ? header.pr.filter(p => typeof p === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(p)).slice(0, 8) : [];
 	// No Origin: to the agent server this is a remote client that must show its device token,
-	// never a page of this computer's own browser.
+	// never a page of this computer's own browser. The workbench's sockets are the exception: they
+	// carry the device's session cookie, with an Origin that matches the Host set here.
 	const socket = new WebSocket(`ws://${LOOPBACK}:${ctx.port}${path}`, protocols, {
-		headers: { host: `${LOOPBACK}:${ctx.port}`, 'cf-connecting-ip': ctx.source },
+		headers: { host: `${LOOPBACK}:${ctx.port}`, 'cf-connecting-ip': ctx.source, ...workbenchHeaders(lowerHeaders(header.h), ctx.port) },
 		perMessageDeflate: false,
 		maxPayload: MAX_WS_MESSAGE_BYTES,
 		handshakeTimeout: 15_000,
