@@ -24,22 +24,24 @@ import { IVoltSettingsPhoneHeader } from '../../../../voltSettings/browser/setti
 import { OPEN_AGENT_USAGE_COMMAND_ID } from '../../../../voltUsage/common/voltUsage.js';
 import { showVoltMenu } from '../../ui/menu/voltMenu.js';
 import { showMobileMorePage } from './voltMobileMore.js';
-import { TOGGLE_MOBILE_TERMINAL_COMMAND_ID } from './voltMobileNavigation.js';
+import { CLEAR_MOBILE_SCREEN_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID } from './voltMobileNavigation.js';
 
 interface ITool {
 	readonly label: string;
 	readonly icon: ThemeIcon;
 	/** None opens the page with the rest of them. */
 	readonly command?: string;
+	/** The command opens a side bar view, which Settings would cover. */
+	readonly view?: boolean;
 }
 
 const TOOLS: readonly ITool[] = [
 	{ label: localize('voltMobile.tool.terminal', "Terminal"), icon: Codicon.terminal, command: TOGGLE_MOBILE_TERMINAL_COMMAND_ID },
-	{ label: localize('voltMobile.tool.files', "Files"), icon: Codicon.files, command: 'workbench.view.explorer' },
-	{ label: localize('voltMobile.tool.search', "Search"), icon: Codicon.search, command: 'workbench.view.search' },
-	{ label: localize('voltMobile.tool.changes', "Changes"), icon: Codicon.sourceControl, command: 'workbench.view.scm' },
-	{ label: localize('voltMobile.tool.debug', "Run"), icon: Codicon.debugAlt, command: 'workbench.view.debug' },
-	{ label: localize('voltMobile.tool.extensions', "Extensions"), icon: Codicon.extensions, command: 'workbench.view.extensions' },
+	{ label: localize('voltMobile.tool.files', "Files"), icon: Codicon.files, command: 'workbench.view.explorer', view: true },
+	{ label: localize('voltMobile.tool.search', "Search"), icon: Codicon.search, command: 'workbench.view.search', view: true },
+	{ label: localize('voltMobile.tool.changes', "Changes"), icon: Codicon.sourceControl, command: 'workbench.view.scm', view: true },
+	{ label: localize('voltMobile.tool.debug', "Run"), icon: Codicon.debugAlt, command: 'workbench.view.debug', view: true },
+	{ label: localize('voltMobile.tool.extensions', "Extensions"), icon: Codicon.extensions, command: 'workbench.view.extensions', view: true },
 	{ label: localize('voltMobile.tool.usage', "Usage"), icon: Codicon.graph, command: OPEN_AGENT_USAGE_COMMAND_ID },
 	{ label: localize('voltMobile.tool.more', "More"), icon: Codicon.ellipsis },
 ];
@@ -109,7 +111,9 @@ export class VoltMobileProfile implements IVoltSettingsPhoneHeader {
 			append(tile, $('span.volt-mobile-tool-label')).textContent = tool.label;
 			store.add(addDisposableListener(tile, 'click', () => {
 				if (tool.command) {
-					this.commandService.executeCommand(tool.command).catch(error => this.notificationService.error(error));
+					// A side bar view opens under Settings: Settings leaves first, as it does for a tab of the bar.
+					const first = tool.view ? this.commandService.executeCommand(CLEAR_MOBILE_SCREEN_COMMAND_ID) : Promise.resolve();
+					first.then(() => this.commandService.executeCommand(tool.command!)).catch(error => this.notificationService.error(error));
 				} else {
 					this.instantiationService.invokeFunction(showMobileMorePage);
 				}

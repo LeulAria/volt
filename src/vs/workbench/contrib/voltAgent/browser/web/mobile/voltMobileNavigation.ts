@@ -24,6 +24,8 @@ import { ILogService } from '../../../../../../platform/log/common/log.js';
 export const SHOW_MOBILE_EDITOR_COMMAND_ID = 'volt.mobile.showEditor';
 /** Opens the terminal over the whole phone screen, or closes it when it is open (More, the title bar's "…"). */
 export const TOGGLE_MOBILE_TERMINAL_COMMAND_ID = 'volt.mobile.toggleTerminal';
+/** Takes Settings, sheets and pages off a phone's screen, as a tab of the bar does; resolves once Settings has closed. */
+export const CLEAR_MOBILE_SCREEN_COMMAND_ID = 'volt.mobile.clearScreen';
 
 /** An outline icon on a 24px grid: each shape is an SVG element name and its attributes (Lucide's paths). */
 export type VoltMobileStrokeIcon = readonly (readonly [tag: 'path' | 'rect' | 'circle', attributes: Readonly<Record<string, string>>])[];

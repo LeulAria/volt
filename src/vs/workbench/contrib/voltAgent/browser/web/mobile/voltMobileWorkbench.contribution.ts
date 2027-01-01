@@ -59,7 +59,7 @@ import { installMobileContextMenus } from './voltMobileContextMenu.js';
 import { trackPhoneEditorDefaults, VOLT_TABLET_DEFAULTS } from './voltMobileEditor.js';
 import { VoltMobileKeyBar } from './voltMobileKeyBar.js';
 import { isMobileMorePageOpen } from './voltMobileMore.js';
-import { SHOW_MOBILE_EDITOR_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID, VoltMobileDestinations, VoltMobileNavigationBar, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
+import { CLEAR_MOBILE_SCREEN_COMMAND_ID, SHOW_MOBILE_EDITOR_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID, VoltMobileDestinations, VoltMobileNavigationBar, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
 import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_INBOX_ICON_PATHS, AGENT_HOME_NEW_CHAT_ICON_PATH, AGENT_HOME_PULL_REQUESTS_ICON_PATHS, AGENT_HOME_SETTINGS_ICON_PATHS } from '../../home/agentHomeIcons.js';
 import { OPEN_CHATS_COMMAND_ID, OPEN_INBOX_COMMAND_ID, VOLT_AGENT_PLACE_CONTEXT } from '../../home/agentHomePane.js';
 import { IAgentInboxService } from '../../home/agentInboxService.js';
@@ -518,6 +518,9 @@ function registerDefaultDestinations(): IDisposable {
 			return !covered(layout) && !toolsOpen(layout) && !panelOpen(layout) && automationsOnScreen(accessor.get(IEditorService));
 		},
 	}));
+
+	// Settings' tools open a side bar view, which Settings would otherwise keep covering.
+	store.add(CommandsRegistry.registerCommand(CLEAR_MOBILE_SCREEN_COMMAND_ID, accessor => clearPhoneScreen(accessor)));
 
 	// The terminal is a tool of Settings and of the title bar's "…", not a tab: a phone opens it now and then.
 	store.add(CommandsRegistry.registerCommand(TOGGLE_MOBILE_TERMINAL_COMMAND_ID, async accessor => {
