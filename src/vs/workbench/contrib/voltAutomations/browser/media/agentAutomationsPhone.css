@@ -142,3 +142,15 @@
 	transition: none;
 	scale: none;
 }
+
+/* Half a phone's width has no room for "Next run" and its time side by side: the time goes under it. */
+.monaco-workbench.volt-mobile-phone .volt-auto-summary .volt-auto-stat .label {
+	flex-wrap: wrap;
+	column-gap: 8px;
+	row-gap: 2px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-summary .volt-auto-stat .label .when {
+	flex-basis: 100%;
+	margin-left: 0;
+}

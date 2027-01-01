@@ -46,7 +46,7 @@ export function renderInstallRow(parent: HTMLElement, options: IInstallRowOption
 	append(row, $('span.volt-mobile-install-icon')).appendChild(renderIcon(Codicon.arrowCircleDown));
 	const text = append(row, $('span.volt-mobile-install-text'));
 	append(text, $('span.volt-mobile-install-title')).textContent = localize('voltMobile.install.title', "Install Volt");
-	append(text, $('span.volt-mobile-install-detail')).textContent = localize('voltMobile.install.detail', "Full screen, from your home screen");
+	append(text, $('span.volt-mobile-install-detail')).textContent = localize('voltMobile.install.detail', "Full screen, like an app");
 	// The whole row is the button; this is how its action reads.
 	const action = append(row, $('span.volt-mobile-install-action'));
 	action.classList.add(...voltButtonClasses('primary'));
