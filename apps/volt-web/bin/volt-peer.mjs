@@ -136,8 +136,47 @@ function openInBrowser(url) {
 	execFile(file, args, () => { /* the link is printed too */ });
 }
 
-const SIGNED_IN_PAGE = '<!doctype html><meta charset="utf-8"><title>Volt</title><body style="font:16px system-ui;margin:4rem;text-align:center"><h1>Signed in</h1><p>Volt on this computer is signed in. You can close this tab.</p>';
-const FAILED_PAGE = '<!doctype html><meta charset="utf-8"><title>Volt</title><body style="font:16px system-ui;margin:4rem;text-align:center"><h1>Not signed in</h1><p>Go back to the terminal and run volt-peer login again.</p>';
+/** Volt's bolt (brand/volt-icon.svg), in the mark's own box. */
+const BOLT_PATH = 'M561.9,243.1 L336.4,525.2 A13,13 0 0 0 345.0,546.2 L476.0,561.9 A8,8 0 0 1 482.9,571.6 L439.2,770.0 A13,13 0 0 0 462.1,780.9 L687.6,498.8 A13,13 0 0 0 679.0,477.8 L548.0,462.1 A8,8 0 0 1 541.1,452.4 L584.8,254.0 A13,13 0 0 0 561.9,243.1 Z';
+
+/**
+ * The page the browser lands on at the end of a sign-in: dark, on its own (no requests, no
+ * scripts), one line of what happened and what to do next.
+ * @param {'ok' | 'cancelled' | 'failed'} kind
+ */
+function callbackPage(kind) {
+	const text = {
+		ok: { title: 'You’re signed in', body: 'Volt on this computer is connected to your getvolt.dev account. Go back to Volt and choose Connect a device to reach it from your phone.', badge: '<path d="M7 12.5l3.2 3.2L17 9" />', tone: '#4ade80' },
+		cancelled: { title: 'Sign-in cancelled', body: 'Nothing changed on this computer. To sign in later, choose Continue with Google in Volt again.', badge: '<path d="M8 8l8 8M16 8l-8 8" />', tone: '#a1a1aa' },
+		failed: { title: 'That didn’t work', body: 'This sign-in link ran out or was already used. Go back to Volt and choose Continue with Google again.', badge: '<path d="M12 7.5v5.5M12 16.5v.01" />', tone: '#f87171' },
+	}[kind];
+	return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>${text.title} · Volt</title><style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{display:grid;place-items:center;padding:24px;background:#0a0a0a;color:#fafafa;font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+body::before{content:"";position:fixed;inset:-40% -20% auto;height:80%;background:radial-gradient(closest-side,rgba(255,255,255,.07),transparent);pointer-events:none}
+body::after{content:"";position:fixed;inset:0;background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 35%,#000 20%,transparent 70%);-webkit-mask-image:radial-gradient(ellipse at 50% 35%,#000 20%,transparent 70%);pointer-events:none}
+main{position:relative;z-index:1;width:100%;max-width:420px;text-align:center;animation:rise .5s cubic-bezier(.2,.8,.2,1) both}
+.mark{position:relative;width:72px;height:72px;margin:0 auto 28px;border-radius:20px;background:linear-gradient(180deg,#1c1c1f,#131315);border:1px solid rgba(255,255,255,.09);box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 20px 40px -12px rgba(0,0,0,.8);display:grid;place-items:center}
+.mark svg{width:26px;height:40px}
+.badge{position:absolute;right:-9px;bottom:-9px;width:30px;height:30px;border-radius:50%;background:#0a0a0a;display:grid;place-items:center;animation:pop .35s .25s cubic-bezier(.2,.9,.3,1.4) both}
+.badge span{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:${text.tone}1f;box-shadow:0 0 0 1px ${text.tone}55 inset}
+.badge svg{width:16px;height:16px;fill:none;stroke:${text.tone};stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+h1{font-size:26px;line-height:1.2;font-weight:600;letter-spacing:-.02em}
+p{margin-top:12px;color:#a1a1aa}
+.hint{margin-top:32px;display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:#71717a;font-size:12.5px}
+kbd{font:inherit;font-size:11.5px;color:#d4d4d8;padding:1px 6px;border-radius:5px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05)}
+footer{position:fixed;bottom:22px;left:0;right:0;z-index:1;text-align:center;color:#52525b;font-size:12px;letter-spacing:.01em}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){main,.badge{animation:none}}
+</style></head><body><main>
+<div class="mark"><svg viewBox="332 236 360 552" aria-hidden="true"><path d="${BOLT_PATH}" fill="#fafafa"/></svg><div class="badge"><span><svg viewBox="0 0 24 24" aria-hidden="true">${text.badge}</svg></span></div></div>
+<h1>${text.title}</h1>
+<p>${text.body}</p>
+<div class="hint">You can close this tab <kbd>⌘W</kbd></div>
+</main><footer>Volt · getvolt.dev</footer></body></html>`;
+}
 
 /**
  * Signs in with Google in the browser (RFC 8252): Volt Web sends the browser back to a port on
@@ -157,11 +196,16 @@ async function browserLogin(url) {
 			return;
 		}
 		const code = at.searchParams.get('code') ?? '';
-		const ok = code && at.searchParams.get('state') === state;
-		res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-		res.end(ok ? SIGNED_IN_PAGE : FAILED_PAGE);
+		const ours = at.searchParams.get('state') === state;
+		const ok = code && ours;
+		// Cancel on the site's "Sign in Volt on this computer?" comes back with an error: stop waiting.
+		const cancelled = !ok && ours && !!at.searchParams.get('error');
+		res.writeHead(ok ? 200 : cancelled ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+		res.end(callbackPage(ok ? 'ok' : cancelled ? 'cancelled' : 'failed'));
 		if (ok) {
 			settle.resolve(code);
+		} else if (cancelled) {
+			settle.reject(new Error('the sign-in was cancelled in the browser.'));
 		}
 	});
 	await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
