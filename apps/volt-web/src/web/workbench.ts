@@ -63,6 +63,8 @@ const PAINT_WAIT_MS = 60_000;
 /** How often a starting workbench is looked at for signs of life, and how many quiet looks in a row mean it is stuck. */
 const STALL_LOOK_MS = 2_000;
 const STALL_LOOKS = 8;
+/** After it was started again for being stuck, it is given much longer before the page says it did not start. */
+const STALL_LOOKS_AGAIN = 30;
 /** The link's bodies arrive gzipped where this browser can undo it. */
 const CAN_INFLATE = typeof DecompressionStream === 'function';
 
@@ -180,6 +182,8 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 	/** A workbench that is still starting was restarted for the computer's changes, or for being stuck: once each per launch. */
 	let restartedForUpdate = false;
 	let restartedForStall = false;
+	/** Requests and sockets the frame asked this page for: a workbench that talks to its computer is alive. */
+	let asked = 0;
 	/** A newer worker that finished installing waits for the page: it is offered, then applied on request. */
 	const watchForUpdate = (registration: ServiceWorkerRegistration) => {
 		const offer = (worker: ServiceWorker | null) => {
@@ -261,6 +265,7 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 	async function onFetch(request: IFetchMessage): Promise<void> {
 		const port = request.port;
 		port.postMessage({ type: 'accepted' });
+		asked++;
 		const abort = new AbortController();
 		inflight.add(abort);
 		let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
@@ -416,6 +421,7 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 			if (!target || target.machine !== machine) {
 				throw new Error('Not a socket of this machine.');
 			}
+			asked++;
 			// Before the connection was ever up (a workbench started from kept files), a socket waits
 			// for it as long as a person would; one that gives up makes the workbench start over.
 			const ready = everReady ? undefined : session.link.whenReady(FIRST_LINK_WAIT_MS);
@@ -648,13 +654,13 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void, opti
 			} catch {
 				// another origin: the worker's counts alone
 			}
-			const seen = `${counts?.kept ?? 0}|${counts?.link ?? 0}|${marks}|${state}`;
+			const seen = `${counts?.kept ?? 0}|${counts?.link ?? 0}|${marks}|${state}|${asked}`;
 			if (seen !== lastSeen) {
 				lastSeen = seen;
 				quietLooks = 0;
 				return;
 			}
-			if (++quietLooks < STALL_LOOKS || disposed || shown) {
+			if (++quietLooks < (restartedForStall ? STALL_LOOKS_AGAIN : STALL_LOOKS) || disposed || shown) {
 				return;
 			}
 			quietLooks = 0;
