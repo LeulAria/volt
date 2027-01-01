@@ -16,7 +16,7 @@ import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
 import { openVoltSurface } from '../../../../base/browser/ui/voltMobile/voltSurfaces.js';
-import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { getVoltViewport, isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { Emitter } from '../../../../base/common/event.js';
@@ -66,6 +66,7 @@ const APPEARANCE_PAGE_SETTINGS = [ThemeSettings.DETECT_COLOR_SCHEME, ThemeSettin
 /** Settings on the Composer page whose rows redraw when they change. */
 const COMPOSER_PAGE_SETTINGS = [AGENT_PROMPT_HISTORY_SETTING, AGENT_NEW_CHAT_DRAFT_SETTING, AGENT_KEEP_WORKING_SETTING, AGENT_RESUME_AFTER_RESTART_SETTING, AGENT_AUTO_RESUME_AFTER_LIMIT_SETTING, AGENT_COMPACT_OLD_THREADS_SETTING, AGENT_HOME_WORKING_SECTION_SETTING, AGENT_HOME_AUTO_SETTLE_DAYS_SETTING];
 import { AgentModelPicker, type IModelOption, type IProviderGroup } from '../../voltAgent/browser/picker/agentModelPicker.js';
+import { onDidChangeSettingsPhoneHeader, settingsPhoneHeader } from './settingsPhoneHeader.js';
 import { appendSettingsBlock, SettingsStickyHeads } from './settingsStickyHeads.js';
 import { openVoltSettingsEditor, VoltSettingsEditorInput } from './voltSettingsEditorInput.js';
 import { renderProjectsSection, renderStorageSection } from '../../voltSetup/browser/settingsSections.js';
@@ -408,6 +409,7 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 		// Back to the chat, above the search. Only the agent layout's overlay shows it; a Settings tab closes like any tab.
 		const head = append(sidebar, $('.volt-settings-sidebar-head'));
 		const back = append(head, $('button.volt-settings-back')) as HTMLButtonElement;
+		append(head, $('h1.volt-settings-phone-title')).textContent = localize('voltSettings.title', "Settings");
 		back.type = 'button';
 		back.appendChild(renderIcon(Codicon.arrowLeft));
 		append(back, $('span')).textContent = localize('voltSettings.back', "Back");
@@ -434,6 +436,18 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 			this.setPhoneDetail(true);
 		}));
 		this.loadCatalog();
+		this._register(onDidChangeSettingsPhoneHeader(() => this.renderNav()));
+		const viewport = getVoltViewport();
+		if (viewport) {
+			// A foldable opening or closing, or a window resized across a phone's width.
+			let phone = isVoltCompact();
+			this._register(viewport.onDidChange(() => {
+				if (phone !== isVoltCompact()) {
+					phone = !phone;
+					this.renderNav();
+				}
+			}));
+		}
 		// Plugins coming and going change the nav's Plugins list and their pages.
 		const pluginUi = this.pluginUi();
 		if (pluginUi) {
@@ -765,6 +779,11 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 		const extensionsNode = extensions && categoryNode(extensions);
 		if (extensionsNode) {
 			nodes.push(needle ? extensionsNode : { ...extensionsNode, count: String(extensions.nodes.length) });
+		}
+		// A phone's Settings is a tab: who is signed in and the workbench's tools come first.
+		const header = !needle && isVoltCompact() ? settingsPhoneHeader() : undefined;
+		if (header) {
+			nodes.unshift({ id: 'phone:header', label: localize('voltSettings.profile', "Profile and tools"), custom: header });
 		}
 		this.nav.setNodes(nodes, needle.length > 0);
 		this.nav.setActive(navSection(this.section));

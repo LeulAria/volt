@@ -8,7 +8,7 @@ import { Event, Emitter } from '../../base/common/event.js';
 import { onUnexpectedError } from '../../base/common/errors.js';
 import { alert } from '../../base/browser/ui/aria/aria.js';
 import { EventType, addDisposableListener, getClientArea, size, IDimension, isAncestorUsingFlowTo, computeScreenAwareSize, getActiveDocument, getWindows, getActiveWindow, isActiveDocument, getWindow, getWindowId, getActiveElement, Dimension, isHTMLElement } from '../../base/browser/dom.js';
-import { getVoltLayoutInsets, isVoltCompact } from '../../base/browser/ui/voltMobile/voltViewport.js';
+import { getVoltLayoutInsets, getVoltVerticalFold, isVoltCompact, isVoltTouchTablet } from '../../base/browser/ui/voltMobile/voltViewport.js';
 import { openVoltSurface } from '../../base/browser/ui/voltMobile/voltSurfaces.js';
 import { renderIcon } from '../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../base/common/codicons.js';
@@ -343,9 +343,13 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	/** The list's width as a column, kept while it is a drawer so it comes back as it was. */
 	private agentColumnWidth: number | undefined;
 	private agentColumnRestore: number | undefined;
+	/** Where the fold was when the list was last set to end at it, and the list's width before that. */
+	private agentFold: { readonly start: number; readonly width: number } | undefined;
 	private readonly agentDrawerOpenStore = this._register(new DisposableStore());
 	/** Volt: on a phone the primary side bar is a full-screen page over the window, not a column of the grid. */
 	private sideBarPageMode = false;
+	/** Volt: the status bar was last hidden for a phone. */
+	private phoneStatusBar = false;
 	private readonly sideBarPageStore = this._register(new DisposableStore());
 	private editorPartView!: ISerializableView;
 	private statusBarPartView!: ISerializableView;
@@ -1943,11 +1947,20 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		this._onDidChangeZenMode.fire(this.isZenModeActive());
 	}
 
+	/** The window became a phone's or stopped being one (a foldable, a resized window): the status bar goes or comes back. */
+	private syncPhoneStatusBar(): void {
+		if (this.phoneStatusBar !== isVoltCompact()) {
+			this.phoneStatusBar = isVoltCompact();
+			this.setStatusBarHidden(!this.configurationService.getValue<boolean>(LegacyWorkbenchLayoutSettings.STATUSBAR_VISIBLE));
+		}
+	}
+
 	private setStatusBarHidden(hidden: boolean): void {
 		// Agent layout shows the status bar only when its own setting asks for it. The visibility
 		// setting is left alone so IDE layout can restore whatever the user had configured.
 		const agentHides = this.mainContainer.classList.contains('volt-layout-agent') && this.configurationService.getValue<boolean>(AGENT_STATUS_BAR_VISIBLE_KEY) !== true;
-		const effectiveHidden = hidden || agentHides;
+		// A phone has no row to spare for it; its bottom navigation stands there.
+		const effectiveHidden = hidden || agentHides || isVoltCompact();
 		this.stateModel.setRuntimeValue(LayoutStateKeys.STATUSBAR_HIDDEN, effectiveHidden);
 
 		// Adjust CSS
@@ -2418,6 +2431,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 
 			this.updateAgentDrawerMode();
 			this.updateSideBarPageMode();
+			this.syncPhoneStatusBar();
 
 			size(this.mainContainer, this._mainContainerDimension.width, this._mainContainerDimension.height);
 
@@ -2433,6 +2447,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			if (isVoltCompact()) {
 				this.layoutAgentDrawer();
 			}
+			this.alignAgentListToFold();
 			if (this.agentColumnRestore !== undefined) {
 				const width = this.agentColumnRestore;
 				this.agentColumnRestore = undefined;
@@ -3278,7 +3293,10 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		const edgeWidth = edge ? (edge.offsetWidth || 300) : 0;
 		// The rail is narrow enough to stay a column in any window.
 		const rail = root.classList.contains(AGENT_SIDEBAR_RAIL_CLASS);
-		const drawer = agent && !rail && agentNeedsSidebarDrawer(this._mainContainerDimension.width, AuxiliaryBarPart.AGENT_DEFAULT_WIDTH, toolsOpen, edgeWidth);
+		// On a bent foldable the list has a half of its own. Once the tools open, the chat and the tools
+		// take a half each and the list is a drawer, however wide the window is.
+		const bent = !!getVoltVerticalFold();
+		const drawer = agent && !rail && (bent ? toolsOpen : agentNeedsSidebarDrawer(this._mainContainerDimension.width, AuxiliaryBarPart.AGENT_DEFAULT_WIDTH, toolsOpen, edgeWidth));
 		if (drawer === this.agentDrawerMode) {
 			return false;
 		}
@@ -3288,9 +3306,11 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			// Closed until asked for. The saved choice comes back when there is room again.
 			if (this.isVisible(Parts.AUXILIARYBAR_PART)) {
 				// Before the first layout the grid has not sized the view; the saved width is the one to keep.
-				const width = this.initialized
+				// Stretched to a fold, its own width is the one from before that.
+				const width = this.agentFold?.width ?? (this.initialized
 					? this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).width
-					: this.agentColumnWidth ?? this.stateModel.getInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE);
+					: this.agentColumnWidth ?? this.stateModel.getInitializationValue(LayoutStateKeys.AUXILIARYBAR_SIZE));
+				this.agentFold = undefined;
 				this.agentColumnWidth = width >= AuxiliaryBarPart.AGENT_MIN_WIDTH ? width : undefined;
 			}
 			this.setAuxiliaryBarHidden(true, true);
@@ -3305,6 +3325,34 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			}
 		}
 		return true;
+	}
+
+	/** The list ends at the fold while a foldable is bent, and takes its own width back once it is flat. The user can still drag it. */
+	private alignAgentListToFold(): void {
+		const fold = getVoltVerticalFold();
+		const start = this.agentDrawerMode || !this.mainContainer.classList.contains('volt-layout-agent') || this.mainContainer.classList.contains(AGENT_SIDEBAR_RAIL_CLASS) ? undefined : fold?.start;
+		if (start === this.agentFold?.start) {
+			return;
+		}
+		if (!this.isVisible(Parts.AUXILIARYBAR_PART)) {
+			return;
+		}
+		if (start === undefined) {
+			if (!this.agentDrawerMode) {
+				this.agentColumnRestore = this.agentFold?.width;
+			}
+			this.agentFold = undefined;
+			return;
+		}
+		// The width it has now (or is about to take back, leaving a drawer) is the one it goes back to.
+		const width = this.agentFold?.width ?? this.agentColumnRestore ?? this.workbenchGrid.getViewSize(this.auxiliaryBarPartView).width;
+		this.agentFold = { start, width };
+		this.agentColumnRestore = start - getVoltLayoutInsets().left;
+	}
+
+	/** The open drawer's width: up to the fold on a bent foldable, roomier under a finger. */
+	private agentDrawerWidth(): number {
+		return getVoltVerticalFold()?.start ?? (isVoltTouchTablet() ? 320 : AuxiliaryBarPart.AGENT_DEFAULT_WIDTH);
 	}
 
 	private setAgentDrawerOpen(open: boolean): void {
@@ -3350,7 +3398,9 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			return;
 		}
 		const height = this._mainContainerDimension.height - Math.max(0, this.getSize(Parts.TITLEBAR_PART).height);
-		this.auxiliaryBarPartView.layout(AuxiliaryBarPart.AGENT_DEFAULT_WIDTH, Math.max(0, height), 0, 0);
+		const width = this.agentDrawerWidth();
+		this.mainContainer.style.setProperty('--volt-agent-drawer-width', `${width}px`);
+		this.auxiliaryBarPartView.layout(width, Math.max(0, height), 0, 0);
 	}
 
 	//#endregion

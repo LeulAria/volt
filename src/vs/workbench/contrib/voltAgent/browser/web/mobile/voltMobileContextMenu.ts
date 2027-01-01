@@ -3,13 +3,14 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// Every VS Code context menu (a file's, a tab's, an editor's, a toolbar's "…") on a phone: the same
-// actions, run the same way, in a bottom sheet instead of a small menu at the finger. Submenus slide
+// Every VS Code context menu (a file's, a tab's, an editor's, a toolbar's "…") under a finger: the same
+// actions, run the same way, in a bottom sheet on a phone and in Volt's finger-sized menu at the finger
+// on a tablet. Submenus slide
 // over their parent. The actions and their runners are the menu's own; only the presentation changes.
 
-import { isHTMLElement } from '../../../../../../base/browser/dom.js';
+import { addDisposableListener, isHTMLElement } from '../../../../../../base/browser/dom.js';
 import { IContextMenuDelegate } from '../../../../../../base/browser/contextmenu.js';
-import { isVoltCompact } from '../../../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { getVoltViewport, isVoltCompact, isVoltTouchTablet } from '../../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { ActionRunner, IAction } from '../../../../../../base/common/actions.js';
 import { IDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../../nls.js';
@@ -21,11 +22,17 @@ import { toSections } from './voltMobileActions.js';
 
 /** Shows context menus as bottom sheets while the window is phone-sized; the anchored menu otherwise. */
 export function installMobileContextMenus(container: HTMLElement, contextViewService: IContextViewService, notificationService: INotificationService): IDisposable {
-	setContextMenuPresenter(delegate => isVoltCompact() && presentAsSheet(delegate, container, contextViewService, notificationService));
-	return toDisposable(() => setContextMenuPresenter(undefined));
+	// The last press decides on a tablet: a trackpad's click there gets the desktop's own small menu.
+	let finger = true;
+	const presses = addDisposableListener(container, 'pointerdown', (e: PointerEvent) => finger = e.pointerType !== 'mouse', true);
+	setContextMenuPresenter(delegate => (isVoltCompact() || (isVoltTouchTablet() && finger && !!getVoltViewport()?.state.touch)) && presentWithVoltMenu(delegate, container, contextViewService, notificationService));
+	return toDisposable(() => {
+		presses.dispose();
+		setContextMenuPresenter(undefined);
+	});
 }
 
-function presentAsSheet(delegate: IContextMenuDelegate, container: HTMLElement, contextViewService: IContextViewService, notificationService: INotificationService): boolean {
+function presentWithVoltMenu(delegate: IContextMenuDelegate, container: HTMLElement, contextViewService: IContextViewService, notificationService: INotificationService): boolean {
 	const actions = delegate.getActions();
 	const sections = toSections(actions, '');
 	if (!sections.length) {
@@ -39,7 +46,9 @@ function presentAsSheet(delegate: IContextMenuDelegate, container: HTMLElement, 
 		anchor = given;
 	} else {
 		anchor = standIn = container.ownerDocument.createElement('div');
-		standIn.style.display = 'none';
+		// Where the finger is: a tablet's menu opens there (a phone's rises from the bottom edge).
+		const point = given as { readonly x?: number; readonly y?: number; readonly posx?: number; readonly posy?: number };
+		standIn.style.cssText = `position:fixed;left:${point.x ?? point.posx ?? 0}px;top:${point.y ?? point.posy ?? 0}px;width:1px;height:1px;pointer-events:none;`;
 		container.appendChild(standIn);
 	}
 	const ownRunner = delegate.actionRunner ? undefined : new ActionRunner();

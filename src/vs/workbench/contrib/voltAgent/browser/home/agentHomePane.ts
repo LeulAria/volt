@@ -1688,6 +1688,8 @@ const AGENT_INBOX_SCROLL_STORAGE_KEY = 'volt.agent.inbox.scroll';
 /** Which place the agent list shows ('inbox', 'chats', 'automations', 'library', ...). */
 export const VOLT_AGENT_PLACE_CONTEXT = new RawContextKey<string>('voltAgentPlace', 'chats', localize('voltAgentPlace', "The place the agent sidebar shows, such as inbox, chats or library."));
 export const OPEN_INBOX_COMMAND_ID = 'volt.inbox.open';
+/** Opens the agent list on every chat (the rail's Tasks), from wherever it was. */
+export const OPEN_CHATS_COMMAND_ID = 'volt.chats.open';
 export const OPEN_LIBRARY_COMMAND_ID = 'volt.library.open';
 
 /** The command an icon runs, for the shortcut in its tooltip; footer actions name their own. */
@@ -7142,6 +7144,16 @@ registerAction2(class OpenInboxAction extends Action2 {
 
 	override run(accessor: ServicesAccessor): Promise<void> {
 		return showAgentPlace(accessor, 'inbox');
+	}
+});
+
+registerAction2(class OpenChatsAction extends Action2 {
+	constructor() {
+		super({ id: OPEN_CHATS_COMMAND_ID, visibility: 'internal', title: localize2('voltAgent.chats.open', "Show Chats"), category: localize2('volt', "Volt"), f1: false });
+	}
+
+	override run(accessor: ServicesAccessor): Promise<void> {
+		return showAgentPlace(accessor, 'chats');
 	}
 });
 

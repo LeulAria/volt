@@ -42,6 +42,7 @@ import { IToolBarResponsiveBehaviorOptions } from '../../../../base/browser/ui/t
 import { Delayer } from '../../../../base/common/async.js';
 import { onUnexpectedError } from '../../../../base/common/errors.js';
 import { MicrotaskDelay } from '../../../../base/common/symbols.js';
+import { getVoltVerticalFold } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 
 /**
  * A title action view item that knows the width it needs because it does not shrink, such as a split button with a label.
@@ -110,7 +111,8 @@ export class AuxiliaryBarPart extends AbstractPaneCompositePart {
 		if (this.isAgentRail) {
 			return AGENT_SIDEBAR_RAIL_WIDTH;
 		}
-		return Math.max(this.minimumWidth, AuxiliaryBarPart.agentMaxWidth(this.layoutService.mainContainerDimension?.width ?? 0));
+		// On a bent foldable the list may take the whole half before the fold.
+		return Math.max(this.minimumWidth, AuxiliaryBarPart.agentMaxWidth(this.layoutService.mainContainerDimension?.width ?? 0), getVoltVerticalFold()?.start ?? 0);
 	}
 
 	get preferredHeight(): number | undefined {

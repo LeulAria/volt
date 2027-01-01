@@ -1883,6 +1883,8 @@
 		"--volt-accessory",
 		"--volt-bottom-bar",
 		"--volt-exit",
+		"--volt-fold-end",
+		"--volt-fold-start",
 		"--volt-inset-bottom",
 		"--volt-keyboard",
 		"--volt-mobile-nav-count",
