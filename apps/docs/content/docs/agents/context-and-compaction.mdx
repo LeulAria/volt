@@ -42,6 +42,32 @@ chat.
 Next to the meter, **Session usage** shows the chat's total tokens, and its cost when Volt has a price for the model. With
 a budget set, it reads as spent out of the budget.
 
+### On a phone
+
+On a phone both cards open as bottom sheets instead of cards over the chat.
+
+Tap the meter for **Context Usage**. It leads with how full the window is and the tokens behind that share, then a thin bar
+of what fills the window.
+
+| Tile | What it does |
+| --- | --- |
+| **Compact now** | Compacts the conversation. The tile shows a spinner while the agent works, then a check once the window is smaller. While a run is going it is greyed out and the line under the tiles says why. |
+| **New chat** | Opens a new chat and closes the sheet. |
+| **Details** | Opens **Session Usage** over this sheet. The back arrow returns here. |
+
+Under the tiles are the model, the window's size, the tokens used and free, and one row per part of the window.
+
+Tap **Session usage** for the chat's cost, or its tokens when Volt has no price for the model.
+
+| Tile | What it does |
+| --- | --- |
+| **Show tokens** / **Show cost** | Swaps the figure the sheet leads with. |
+| **Details** | Opens the full card: the chart of every turn, the agents and the tools. |
+| **Copy** | Copies the totals, the token types and the models as text. |
+
+Under the tiles are the budget when one is set, a row per token type, a row per model, and the latest 20 turns. Tap a turn
+to jump to it in the chat.
+
 ## Compaction
 
 Compaction replaces the older part of a conversation with a summary. While it runs, the meter reads
@@ -49,8 +75,8 @@ Compaction replaces the older part of a conversation with a summary. While it ru
 
 ### Compact by hand
 
-Click **Compact context** on the meter, or run **Compact Context** from the command palette (category **Volt Agent**). Volt
-uses the agent's own `/compact` when it has one. Otherwise it writes a handoff summary and continues in a fresh session.
+Click **Compact context** on the meter (on a phone: **Compact now** in the meter's sheet), or run **Compact Context** from
+the command palette (category **Volt Agent**). Volt uses the agent's own `/compact` when it has one. Otherwise it writes a handoff summary and continues in a fresh session.
 
 ### Compact first
 

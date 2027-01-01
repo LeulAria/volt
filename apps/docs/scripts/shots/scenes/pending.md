@@ -660,3 +660,15 @@ No scene. `remote/web-and-phone-2.webp` still shows the desktop's list as the ph
 | Tag | Page and heading |
 | --- | --- |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-2.webp" alt="Volt on a phone: a new chat with the bottom bar, the Chats page, Settings with the account row and a grid of tools, and the account sheet with Switch computer, Manage devices, Clear kept files and Sign out" caption="A chat, Chats, Settings, and the account sheet on a phone." />` | `remote/web-and-phone.mdx`, The bottom bar (replaces the current capture) |
+
+## Phone sheets for the composer's chips and the Effort ruler
+
+No scene. They need a phone-sized browser window (390 wide) on a seeded profile: a chat with several turns and a price for its model, uncommitted changes and a linked pull request.
+
+| Tag | Page and heading |
+| --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-5.webp" alt="Volt on a phone: the Context Usage sheet with 49% as its figure, 98K of 200K tokens under it, a thin bar of what fills the window, the Compact now, New chat and Details tiles, and rows for the model, the window and each part" caption="Tap the context meter for what fills the window." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-6.webp" alt="Volt on a phone: the Changes sheet with lines added and removed as its figure and the Review, Commit & Push and More tiles, and the Pull Request sheet with its number, state, checks and the Open, Merge and Refresh tiles" caption="Changes and the chat's pull request as sheets." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-7.webp" alt="A model's options sheet on a phone with the Effort ruler: thin ticks, the High tick taller and in the accent colour, the level names under the ticks and the list of levels below" caption="Effort as a ruler to drag along." />` | `remote/web-and-phone.mdx`, Example: set a model's effort on a phone |
+| `<Screenshot src="/docs/shots/agents/context-and-compaction-3.webp" alt="The Session Usage sheet on a phone: the chat's cost as its figure, tokens and turns under it, a bar by token type, the Show tokens, Details and Copy tiles, rows per token type and per model, and the latest turns" caption="Session usage on a phone." />` | `agents/context-and-compaction.mdx`, On a phone |
+

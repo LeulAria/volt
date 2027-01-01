@@ -8,6 +8,7 @@ import { StandardKeyboardEvent } from '../../../../../base/browser/keyboardEvent
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { InputBox } from '../../../../../base/browser/ui/inputbox/inputBox.js';
 import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
+import { VoltTickRuler } from '../../../../../base/browser/ui/voltMobile/voltTickRuler.js';
 import { presentContextViewAsSheet } from '../../../../../base/browser/ui/voltMobile/voltContextSheet.js';
 import { isVoltCompact, isVoltTouch } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { GestureEvent } from '../../../../../base/browser/touch.js';
@@ -172,6 +173,8 @@ export class AgentModelPicker extends Disposable {
 	currentModel = '';
 	modelAuto = false;
 	private pickerProviderId: string | undefined;
+	/** The option whose ruler (a phone's Effort) had focus when a pick redrew its sheet: the new ruler takes it. */
+	private rulerFocus: string | undefined;
 	private pickerDetail: { mode: 'preview' | 'edit'; ref: string } | undefined;
 	private pickerDetailAnchor: HTMLElement | undefined;
 	private favorites = new Set<string>();
@@ -1250,7 +1253,27 @@ export class AgentModelPicker extends Disposable {
 					continue;
 				}
 				const active = String(optionValue(descriptor, options) ?? '');
-				for (const choice of descriptor.options ?? []) {
+				// A phone: effort is an ordered scale, so it is a ruler to drag along. The list under it
+				// stays, for a screen reader's rotor and for anyone who would rather tap a name.
+				const choices = descriptor.options ?? [];
+				if (section.id === 'effort' && isVoltCompact() && choices.length > 1) {
+					const ruler = store.add(new VoltTickRuler({
+						choices: choices.map(choice => ({ value: choice.value, label: choice.label })),
+						value: active,
+						ariaLabel: descriptor.label || section.label,
+						onDidPick: value => {
+							// The panel is drawn again for the new value: the ruler that had focus gets it back.
+							this.rulerFocus = ruler.element.ownerDocument.activeElement === ruler.element ? descriptor.id : undefined;
+							apply(descriptor.id, value);
+						},
+					}));
+					block.appendChild(ruler.element);
+					if (this.rulerFocus === descriptor.id) {
+						this.rulerFocus = undefined;
+						ruler.element.focus({ preventScroll: true });
+					}
+				}
+				for (const choice of choices) {
 					const row = append(block, $('button.volt-agent-picker-row.choice')) as HTMLButtonElement;
 					row.type = 'button';
 					row.setAttribute('role', 'menuitemradio');

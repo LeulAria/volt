@@ -1,0 +1,394 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * A detail view in a phone's bottom sheet (voltDetailSheet.ts): one big figure and the line under
+ * it, a thin bar of what makes it up, a row of equal action tiles, then label and value rows under
+ * full-width hairlines. The sheet's own surface is the background; tiles are the theme's foreground
+ * at a low share, like the phone's chips. Opaque throughout (see volt-transparent-window).
+ */
+
+.volt-detail {
+	display: flex;
+	flex-direction: column;
+	padding: 4px 0 12px;
+	color: var(--vscode-foreground);
+	font-size: 14px;
+}
+
+/* ---- The figure ---------------------------------------------------------------------------- */
+
+.volt-detail-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 20px 18px;
+	text-align: center;
+}
+
+.volt-detail-hero-value {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: 44px;
+	font-weight: 600;
+	line-height: 52px;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A name, not a figure (a branch): smaller, and a long one wraps onto a second line. */
+.volt-detail-hero-value.text {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	font-size: 24px;
+	line-height: 30px;
+	letter-spacing: -0.01em;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.volt-detail-hero-value.warn {
+	color: var(--vscode-editorWarning-foreground, #cca700);
+}
+
+.volt-detail-hero-value.critical {
+	color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.volt-detail-hero-caption {
+	max-width: 100%;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	line-height: 18px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---- What makes it up ---------------------------------------------------------------------- */
+
+.volt-detail-bar {
+	display: flex;
+	gap: 2px;
+	height: 6px;
+	margin: 0 20px 18px;
+	border-radius: 3px;
+	overflow: hidden;
+}
+
+.volt-detail-bar[hidden] {
+	display: none;
+}
+
+.volt-detail-bar-segment {
+	flex: 1 1 0;
+	min-width: 2px;
+	border-radius: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+.volt-detail-bar-segment.rest {
+	min-width: 0;
+	background: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+}
+
+/* ---- Action tiles -------------------------------------------------------------------------- */
+
+.volt-detail-tiles {
+	display: grid;
+	gap: 8px;
+	padding: 0 20px;
+}
+
+.volt-detail-tiles[hidden] {
+	display: none;
+}
+
+.volt-detail-tile {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	min-width: 0;
+	height: 76px;
+	margin: 0;
+	padding: 0 6px;
+	box-sizing: border-box;
+	border: 0;
+	border-radius: 14px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: var(--vscode-foreground);
+	font: inherit;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.volt-detail-tile:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-detail-tile.active {
+	background: color-mix(in srgb, var(--vscode-button-background, var(--vscode-focusBorder)) 24%, transparent);
+}
+
+.volt-detail-tile.disabled {
+	cursor: default;
+}
+
+.volt-detail-tile.disabled > :is(.volt-detail-tile-icon, .volt-detail-tile-label) {
+	opacity: 0.4;
+}
+
+.volt-detail-tile-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+}
+
+.volt-detail-tile-icon > svg {
+	width: 20px;
+	height: 20px;
+}
+
+.volt-detail-sheet .volt-detail-tile .volt-detail-tile-icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+.volt-detail-tile-label {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: 12px;
+	font-weight: 500;
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The error a tile reports has the whole tile to say it in: two lines, not one. */
+.volt-detail-tile .volt-async-button-message {
+	white-space: normal;
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	text-align: center;
+	font-size: 11px;
+	line-height: 14px;
+}
+
+.volt-detail-sheet .volt-detail-tile .volt-async-button-check .codicon[class*='codicon-'] {
+	font-size: 22px;
+}
+
+.volt-detail-tile .volt-async-button-spinner {
+	width: 20px;
+	height: 20px;
+}
+
+.volt-detail-tile-note {
+	padding: 10px 20px 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	line-height: 16px;
+	text-align: center;
+}
+
+.volt-detail-tile-note[hidden] {
+	display: none;
+}
+
+/* ---- Label and value rows ------------------------------------------------------------------ */
+
+.volt-detail-sections {
+	display: flex;
+	flex-direction: column;
+	margin-top: 8px;
+}
+
+.volt-detail-section-title {
+	padding: 14px 20px 4px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+
+.volt-detail-rows {
+	margin: 0;
+	padding: 0;
+}
+
+/* The hairline runs the sheet's full width; the side padding is inside the row. */
+.volt-detail-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	min-height: 44px;
+	padding: 0 20px;
+	box-sizing: border-box;
+	border-bottom: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+.volt-detail-rows > .volt-detail-row:last-child {
+	border-bottom: 0;
+}
+
+.volt-detail-row > dt {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	margin: 0;
+	color: var(--vscode-descriptionForeground);
+	white-space: nowrap;
+}
+
+.volt-detail-row > dt > span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-detail-row > dd {
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-detail-swatch {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--vscode-foreground) 40%, transparent);
+}
+
+.volt-detail-extra:empty {
+	display: none;
+}
+
+.volt-detail-footnote {
+	padding: 12px 20px 0;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	line-height: 17px;
+}
+
+.volt-detail-footnote[hidden] {
+	display: none;
+}
+
+/* ---- A list of rows inside a detail sheet (turns): edge to edge, square, the theme's colours -- */
+
+.volt-detail-list .monaco-list-row {
+	border-radius: 0;
+}
+
+.volt-detail-list-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 100%;
+	padding: 0 20px;
+	box-sizing: border-box;
+}
+
+.volt-detail-list-row > .lead {
+	flex: none;
+	min-width: 26px;
+	color: var(--vscode-descriptionForeground);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-detail-list-row > .text {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.volt-detail-list-row > .text > .title,
+.volt-detail-list-row > .text > .meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-detail-list-row > .text > .title {
+	font-size: 14px;
+	line-height: 19px;
+}
+
+.volt-detail-list-row > .text > .meta {
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.volt-detail-list-row > .value {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---- The full Session Usage card, as a page of the sheet ------------------------------------ */
+
+/* The card's own frame and header go: the sheet is the surface and its header carries the title. */
+.volt-sheet.volt-session-usage-details-sheet .volt-sheet-body > .volt-agent-context-panel {
+	/* What the card paints behind its own sticky parts is the sheet's surface here. */
+	--volt-context-panel-bg: var(--vscode-editorWidget-background, var(--vscode-menu-background, #252526));
+	width: auto;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0 20px 16px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	overflow: visible;
+}
+
+.volt-sheet.volt-session-usage-details-sheet .volt-sheet-body > .volt-agent-context-panel > .volt-agent-context-header {
+	display: none;
+}
+
+/* ---- The composer's chips that did not fit, as a sheet ---------------------------------------- */
+
+.volt-composer-overflow-sheet .volt-sheet-body > .volt-agent-composer-chips-overflow {
+	position: static;
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-start;
+	gap: 8px;
+	width: auto;
+	max-width: none;
+	margin: 0;
+	padding: 4px 20px 16px;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+	transform: none;
+	opacity: 1;
+	visibility: visible;
+	pointer-events: auto;
+}
+
+/* ---- Effort as a ruler in a model's options sheet -------------------------------------------- */
+
+.volt-sheet.volt-agent-model-options-sheet .volt-tick-ruler {
+	margin: 2px 2px 6px;
+	color: var(--vscode-foreground);
+}

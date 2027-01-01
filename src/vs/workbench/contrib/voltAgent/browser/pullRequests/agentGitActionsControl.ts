@@ -14,7 +14,9 @@ import { localize } from '../../../../../nls.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IContextViewService } from '../../../../../platform/contextview/browser/contextView.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
-import { AgentGitAction, IAgentGitMenuItem, SHOW_AGENT_SCM_COMMAND_ID } from '../../common/agentGitActions.js';
+import { VoltAsyncButton } from '../../../../../base/browser/ui/voltMobile/voltAsyncButton.js';
+import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { AgentGitAction, IAgentGitMenuItem, IAgentGitQuickAction, SHOW_AGENT_SCM_COMMAND_ID } from '../../common/agentGitActions.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { AgentChangesIconName, createAgentChangesIcon } from '../review/agentChangesIcons.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
@@ -51,6 +53,8 @@ export class AgentGitActionsControl extends Disposable {
 	private folder: string | undefined;
 	private gen = 0;
 	private visible = false;
+	/** On a phone the chip carries its action's progress in itself (a spinner, then a check); made on the first tap there. */
+	private asyncMain: VoltAsyncButton | undefined;
 
 	constructor(
 		parent: HTMLElement,
@@ -78,6 +82,11 @@ export class AgentGitActionsControl extends Disposable {
 
 		this._register(addDisposableListener(this.main, 'click', e => {
 			EventHelper.stop(e, true);
+			if (chip && isVoltCompact()) {
+				this.asyncMain ??= this._register(new VoltAsyncButton(this.main, { bindClick: false, run: () => this.runQuickAndReport() }));
+				void this.asyncMain.trigger();
+				return;
+			}
 			this.runQuick();
 		}));
 		this._register(addDisposableListener(this.chevron, 'click', e => {
@@ -163,6 +172,37 @@ export class AgentGitActionsControl extends Disposable {
 		void this.service.runQuick(folder, sessionId);
 	}
 
+	/** What the button runs next, for a surface that offers the same step elsewhere (the phone's Changes sheet). */
+	get quick(): IAgentGitQuickAction | undefined {
+		return this.state?.context.status ? this.state.quick : undefined;
+	}
+
+	/** The branch the folder is on, when its status was read. */
+	get branch(): string | undefined {
+		return this.state?.context.status?.branch;
+	}
+
+	/**
+	 * Runs the quick action and resolves when it ended: true when the repository moved (its changes
+	 * were committed, or the step the button offers next changed), false when nothing visibly did
+	 * (the chat's agent was asked to do it, the step was only a hint, or it failed and the service
+	 * already said so). A button waiting on it shows a check only for true.
+	 */
+	async runQuickAndReport(): Promise<boolean> {
+		const { sessionId, folder } = this.options.target();
+		const service = this.service;
+		if (!service || !folder || this.state?.progress) {
+			return false;
+		}
+		const before = gitStateKey(service.cachedState(folder) ?? this.state);
+		await service.runQuick(folder, sessionId);
+		if (this._store.isDisposed) {
+			return false;
+		}
+		const after = await service.state(folder, sessionId, true);
+		return gitStateKey(after) !== before;
+	}
+
 	/** The same menu from another chip's arrow (Changes, which takes this chip's place): read first if never read. */
 	async showMenuAt(anchor: HTMLElement): Promise<void> {
 		if (!this.state) {
@@ -212,6 +252,12 @@ export class AgentGitActionsControl extends Disposable {
 			},
 		});
 	}
+}
+
+/** What of a folder's git state a finished action would have changed: the files waiting, and the step offered next. */
+function gitStateKey(state: IAgentGitControlState | undefined): string {
+	const quick = state?.quick;
+	return `${state?.context.status?.files.length ?? ''}|${quick?.kind ?? ''}|${quick?.action ?? ''}|${quick?.disabled ?? ''}|${quick?.label ?? ''}`;
 }
 
 function iconFor(action: AgentGitAction | 'pull' | undefined): ThemeIcon {
