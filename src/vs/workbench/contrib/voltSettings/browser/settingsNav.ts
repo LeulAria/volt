@@ -10,7 +10,7 @@ import { RenderIndentGuides } from '../../../../base/browser/ui/tree/abstractTre
 import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { ITreeElement, ITreeNode, ITreeRenderer } from '../../../../base/browser/ui/tree/tree.js';
 import { Emitter } from '../../../../base/common/event.js';
-import { Disposable, toDisposable } from '../../../../base/common/lifecycle.js';
+import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
 import { localize } from '../../../../nls.js';
 import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
@@ -28,6 +28,8 @@ export interface ISettingsNavNode {
 	readonly count?: string;
 	readonly children?: readonly ISettingsNavNode[];
 	readonly collapsed?: boolean;
+	/** Draws the row itself, this tall (a phone's profile); it takes no selection. */
+	readonly custom?: { readonly height: number; render(container: HTMLElement): IDisposable };
 }
 
 const ROW_HEIGHT = 28;
@@ -39,10 +41,13 @@ const NAV_INDENT = 12;
 class NavDelegate implements IListVirtualDelegate<ISettingsNavNode> {
 	getHeight(node: ISettingsNavNode): number {
 		const phone = isVoltCompact();
+		if (node.custom) {
+			return node.custom.height;
+		}
 		return node.heading ? (phone ? 36 : 40) : phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT;
 	}
-	getTemplateId(): string {
-		return NavRenderer.ID;
+	getTemplateId(node: ISettingsNavNode): string {
+		return node.custom ? CustomRowRenderer.ID : NavRenderer.ID;
 	}
 }
 
@@ -82,6 +87,32 @@ class NavRenderer implements ITreeRenderer<ISettingsNavNode, void, INavTemplate>
 	disposeTemplate(): void { }
 }
 
+interface ICustomRowTemplate {
+	readonly container: HTMLElement;
+	readonly content: MutableDisposable<IDisposable>;
+}
+
+class CustomRowRenderer implements ITreeRenderer<ISettingsNavNode, void, ICustomRowTemplate> {
+	static readonly ID = 'voltSettingsNavCustom';
+	readonly templateId = CustomRowRenderer.ID;
+
+	renderTemplate(container: HTMLElement): ICustomRowTemplate {
+		const row = append(container, $('.volt-settings-nav-custom'));
+		row.closest('.monaco-list-row')?.classList.add('volt-settings-nav-static', 'volt-settings-nav-custom-row');
+		return { container: row, content: new MutableDisposable() };
+	}
+
+	renderElement(element: ITreeNode<ISettingsNavNode, void>, _index: number, template: ICustomRowTemplate): void {
+		template.content.clear();
+		template.container.replaceChildren();
+		template.content.value = element.element.custom?.render(template.container);
+	}
+
+	disposeTemplate(template: ICustomRowTemplate): void {
+		template.content.dispose();
+	}
+}
+
 /**
  * The settings nav: a workbench tree with square rows that run edge to edge. Volt's pages fold
  * under Volt, extensions under Extensions; headings split the groups.
@@ -101,12 +132,12 @@ export class SettingsNav extends Disposable {
 	constructor(container: HTMLElement, @IInstantiationService instantiationService: IInstantiationService) {
 		super();
 		const host = append(container, $('.volt-settings-nav'));
-		this.tree = this._register(instantiationService.createInstance(WorkbenchObjectTree<ISettingsNavNode>, 'VoltSettingsNav', host, new NavDelegate(), [new NavRenderer()], {
+		this.tree = this._register(instantiationService.createInstance(WorkbenchObjectTree<ISettingsNavNode>, 'VoltSettingsNav', host, new NavDelegate(), [new NavRenderer(), new CustomRowRenderer()], {
 			identityProvider: { getId: (node: ISettingsNavNode) => node.id },
 			accessibilityProvider: {
 				getWidgetAriaLabel: () => localize('voltSettings.nav', "Settings sections"),
 				getAriaLabel: (node: ISettingsNavNode) => node.label,
-				getRole: (node: ISettingsNavNode) => node.heading ? 'presentation' : 'treeitem',
+				getRole: (node: ISettingsNavNode) => node.heading || node.custom ? 'presentation' : 'treeitem',
 			},
 			multipleSelectionSupport: false,
 			horizontalScrolling: false,
@@ -128,7 +159,7 @@ export class SettingsNav extends Disposable {
 		}));
 		this._register(this.tree.onDidOpen(e => {
 			const node = e.element;
-			if (!node || node.heading || node.folder) {
+			if (!node || node.heading || node.folder || node.custom) {
 				this.syncSelection();
 				return;
 			}
@@ -184,7 +215,10 @@ export class SettingsNav extends Disposable {
 		}
 		this.tree.setSelection([hit.node]);
 		this.tree.setFocus([hit.node]);
-		this.tree.reveal(hit.node);
+		// A phone's list is a screen of its own: it stays where it was scrolled, its profile on top at first.
+		if (!isVoltCompact()) {
+			this.tree.reveal(hit.node);
+		}
 	}
 
 	focus(): void {

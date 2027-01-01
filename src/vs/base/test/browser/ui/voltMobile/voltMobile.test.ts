@@ -9,7 +9,7 @@ import { presentContextViewAsSheet } from '../../../../browser/ui/voltMobile/vol
 import { findHorizontalScroller } from '../../../../browser/ui/voltMobile/voltDragScroll.js';
 import { isIconButton } from '../../../../browser/ui/voltMobile/voltTouchFeedback.js';
 import { dismissAllVoltSurfaces, openVoltSurface, openVoltSurfaceCount, resetVoltSurfacesForTesting } from '../../../../browser/ui/voltMobile/voltSurfaces.js';
-import { getVoltLayoutInsets, getVoltViewport, isVoltCompact, voltTouchRowHeight } from '../../../../browser/ui/voltMobile/voltViewport.js';
+import { getVoltLayoutInsets, getVoltVerticalFold, getVoltViewport, isVoltCompact, isVoltTouchTablet, VoltFormFactor, voltFold, voltFormFactor, voltTouchRowHeight } from '../../../../browser/ui/voltMobile/voltViewport.js';
 import { installVoltTapClick } from '../../../../browser/ui/voltMobile/voltTapClick.js';
 import { EventType as TouchEventType, GestureEvent } from '../../../../browser/touch.js';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../common/utils.js';
@@ -24,6 +24,48 @@ suite('Volt mobile primitives', () => {
 			assert.strictEqual(isVoltCompact(), false);
 			assert.deepStrictEqual(getVoltLayoutInsets(), { top: 0, right: 0, bottom: 0, left: 0 });
 			assert.strictEqual(voltTouchRowHeight(22), 22, 'tree rows keep their desktop height off a phone');
+			assert.strictEqual(isVoltTouchTablet(), false);
+			assert.strictEqual(getVoltVerticalFold(), undefined);
+		});
+
+		test('a narrow window is a phone, whatever points at it', () => {
+			assert.strictEqual(voltFormFactor(390, 844, true), VoltFormFactor.Phone);
+			assert.strictEqual(voltFormFactor(560, 900, false), VoltFormFactor.Phone);
+		});
+
+		test('a phone on its side stays a phone', () => {
+			assert.strictEqual(voltFormFactor(844, 390, true), VoltFormFactor.Phone);
+			// A desktop window that short is still a desktop.
+			assert.strictEqual(voltFormFactor(844, 390, false), VoltFormFactor.Desktop);
+		});
+
+		test('any touch screen wider than a phone is a tablet, a 13-inch iPad on its side too', () => {
+			assert.strictEqual(voltFormFactor(820, 1180, true), VoltFormFactor.Tablet);
+			assert.strictEqual(voltFormFactor(1366, 1024, true), VoltFormFactor.Tablet);
+			assert.strictEqual(voltFormFactor(1440, 900, false), VoltFormFactor.Desktop);
+		});
+
+		test('an open foldable is a tablet, not a phone', () => {
+			// Galaxy Z Fold open: 884x1104 with a finger.
+			assert.strictEqual(voltFormFactor(884, 1104, true), VoltFormFactor.Tablet);
+		});
+	});
+
+	suite('fold', () => {
+		test('two segments side by side fold down the middle', () => {
+			const fold = voltFold([{ x: 0, y: 0, width: 540, height: 720 }, { x: 560, y: 0, width: 540, height: 720 }], 1100, 720);
+			assert.deepStrictEqual(fold, { axis: 'vertical', start: 540, end: 560 });
+		});
+
+		test('one above the other fold across, in either order', () => {
+			const fold = voltFold([{ x: 0, y: 380, width: 720, height: 340 }, { x: 0, y: 0, width: 720, height: 360 }], 720, 720);
+			assert.deepStrictEqual(fold, { axis: 'horizontal', start: 360, end: 380 });
+		});
+
+		test('a flat screen, or a half too small to use, has no fold', () => {
+			assert.strictEqual(voltFold([], 1100, 720), undefined);
+			assert.strictEqual(voltFold([{ x: 0, y: 0, width: 1100, height: 720 }], 1100, 720), undefined);
+			assert.strictEqual(voltFold([{ x: 0, y: 0, width: 100, height: 720 }, { x: 100, y: 0, width: 1000, height: 720 }], 1100, 720), undefined);
 		});
 	});
 

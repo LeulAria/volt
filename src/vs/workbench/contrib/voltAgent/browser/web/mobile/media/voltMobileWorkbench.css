@@ -67,7 +67,7 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	/* Grey at rest; the one on screen is bright, and that is the indicator (no pill, no label). */
+	/* Grey at rest; the one on screen is bright on a plate, as on the rail. */
 	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
 	font: inherit;
 	cursor: pointer;
@@ -79,9 +79,38 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
-	transition: scale 200ms cubic-bezier(0.2, 0, 0, 1);
+	position: relative;
+	width: clamp(40px, 12vw, 52px);
+	height: 36px;
+	border-radius: 9px;
+	transition: scale 200ms cubic-bezier(0.2, 0, 0, 1), background-color 180ms ease-out;
+}
+
+.volt-mobile-nav-item.active .volt-mobile-nav-indicator {
+	background: color-mix(in srgb, var(--vscode-foreground) 11%, transparent);
+}
+
+/* What waits on you, on the icon's shoulder. */
+.volt-mobile-nav-badge {
+	position: absolute;
+	top: 1px;
+	left: calc(50% + 4px);
+	min-width: 16px;
+	height: 16px;
+	padding: 0 4px;
+	box-sizing: border-box;
+	border-radius: 8px;
+	background: var(--vscode-activityBarBadge-background, var(--vscode-badge-background));
+	color: var(--vscode-activityBarBadge-foreground, var(--vscode-badge-foreground));
+	font-size: 10px;
+	font-weight: 600;
+	line-height: 16px;
+	text-align: center;
+	pointer-events: none;
+}
+
+.volt-mobile-nav-badge[hidden] {
+	display: none;
 }
 
 .volt-mobile-nav-icon {
@@ -90,7 +119,7 @@
 	height: 22px;
 	fill: none;
 	stroke: currentColor;
-	stroke-width: 1;
+	stroke-width: 1.5;
 	stroke-linecap: round;
 	stroke-linejoin: round;
 	overflow: visible;
@@ -107,10 +136,6 @@
 
 .volt-mobile-nav-item.active {
 	color: var(--vscode-foreground);
-}
-
-.volt-mobile-nav-item.active .volt-mobile-nav-icon {
-	stroke-width: 1.5;
 }
 
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-indicator {
@@ -150,7 +175,6 @@
 
 .volt-mobile-nav-item:focus-visible .volt-mobile-nav-indicator {
 	outline: 1px solid var(--vscode-focusBorder);
-	border-radius: 50%;
 }
 
 /* ---- The side bar's views as pages (layout.ts setSideBarPageOpen) ----------------------- */
@@ -839,6 +863,15 @@
 	font-size: 17px;
 	width: 17px;
 	height: 17px;
+}
+
+/* The bottom navigation has the rail's places (and Settings its tools): no second column of them here. */
+.monaco-workbench.volt-mobile-phone .part.auxiliarybar .volt-agent-activity-bar {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .part.auxiliarybar .volt-agent-home.has-activity-bar {
+	padding-left: 0;
 }
 
 /*
@@ -1904,6 +1937,219 @@
 	display: flex;
 	color: var(--vscode-descriptionForeground);
 	opacity: 0.7;
+}
+
+/* ---- Settings' profile and tools (voltMobileProfile.ts) ---------------------------------- */
+
+.volt-settings-phone-title {
+	display: none;
+}
+
+/* A tab of the bar needs no way back to the chat: the screen's name stands there instead. */
+.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-phone-title {
+	display: block;
+	margin: 4px 4px 2px;
+	font-size: 22px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+	line-height: 30px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-sidebar-head > .volt-settings-back {
+	display: none;
+}
+
+.monaco-workbench .volt-settings-sidebar .monaco-list-row.volt-settings-nav-custom-row {
+	background: none !important;
+	outline: none !important;
+}
+
+.monaco-workbench .volt-settings-sidebar .volt-settings-nav-custom-row > .monaco-tl-row > :is(.monaco-tl-twistie, .monaco-tl-indent) {
+	display: none !important;
+}
+
+/* The list sets its rows' line height to their height; this row holds more than one line. */
+.volt-settings-nav-custom {
+	line-height: normal;
+	white-space: normal;
+}
+
+/* Scrolling shows a thin thumb at the edge, as a phone's own lists do. */
+.monaco-workbench.volt-mobile-phone .monaco-list > .monaco-scrollable-element > .scrollbar.vertical > .slider {
+	left: auto !important;
+	right: 2px;
+	width: 3px !important;
+	border-radius: 2px;
+}
+
+/* A tap leaves the row it landed on hovered until the next one: only a press and a selection paint. */
+.volt-touch-input .monaco-workbench.volt-mobile-phone .monaco-list .monaco-list-row:hover:not(.selected, .focused, .volt-pressed) {
+	background-color: transparent !important;
+}
+
+.volt-mobile-profile-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	height: 60px;
+	margin: 0 0 8px;
+	padding: 0 16px;
+	border: 0;
+	background: none;
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.volt-mobile-profile-row:disabled {
+	cursor: default;
+}
+
+.volt-mobile-profile-picture {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	overflow: hidden;
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	font-size: 17px;
+	font-weight: 600;
+}
+
+.volt-mobile-profile-picture > img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.volt-mobile-profile-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.volt-mobile-profile-text > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-profile-name {
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 20px;
+}
+
+.volt-mobile-profile-detail {
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	line-height: 17px;
+}
+
+.volt-mobile-profile-row > .codicon {
+	color: var(--vscode-descriptionForeground);
+}
+
+.volt-mobile-tools {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	grid-auto-rows: 64px;
+	gap: 8px;
+	height: 144px;
+	box-sizing: border-box;
+	padding: 0 16px 8px;
+}
+
+.volt-mobile-tool {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-width: 0;
+	padding: 0 4px;
+	border: 0;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	color: var(--vscode-foreground);
+	font: inherit;
+	cursor: pointer;
+}
+
+.monaco-workbench .volt-mobile-tool .volt-mobile-tool-icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+.volt-mobile-tool-icon {
+	height: 20px;
+}
+
+.volt-mobile-tool-label {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12px;
+	line-height: 15px;
+}
+
+/* ---- Tablets: the desktop's layout under a finger ---------------------------------------- */
+
+.monaco-workbench.volt-mobile-tablet.volt-layout-agent.volt-agent-drawer-mode.volt-agent-drawer-open:not(.noauxiliarybar):not(.volt-agent-left-collapsed) .monaco-grid-view .split-view-view.volt-grid-auxiliarybar {
+	width: var(--volt-agent-drawer-width, 320px) !important;
+}
+
+/* A target reaches past the icon it belongs to; the icon and the row keep their size. */
+@media (pointer: coarse) {
+	.monaco-workbench.volt-mobile-tablet :is(.volt-titlebar-control, .volt-agent-activity-item, .volt-agent-footer-btn, .volt-agent-plus, .volt-agent-send) {
+		position: relative;
+	}
+
+	.monaco-workbench.volt-mobile-tablet :is(.volt-titlebar-control, .volt-agent-activity-item, .volt-agent-footer-btn, .volt-agent-plus, .volt-agent-send)::after {
+		content: '';
+		position: absolute;
+		inset: -4px;
+	}
+
+	.monaco-workbench.volt-mobile-tablet .monaco-text-button {
+		min-height: 32px;
+	}
+
+	.monaco-workbench.volt-mobile-tablet .quick-input-widget .quick-input-box .monaco-inputbox {
+		min-height: 34px;
+	}
+}
+
+/* ---- A bent foldable: nothing that floats lies across the fold --------------------------- */
+
+.monaco-workbench.volt-mobile-fold-vertical .volt-sheet {
+	left: var(--volt-fold-end);
+}
+
+.monaco-workbench.volt-mobile-fold-horizontal .volt-sheet {
+	max-height: calc(100% - var(--volt-fold-end));
+}
+
+.monaco-workbench.volt-mobile-fold-vertical .monaco-dialog-modal-block {
+	padding-left: var(--volt-fold-end);
+	box-sizing: border-box;
+}
+
+.monaco-workbench.volt-mobile-fold-horizontal .monaco-dialog-modal-block {
+	padding-top: var(--volt-fold-end);
+	box-sizing: border-box;
+}
+
+.monaco-workbench.volt-mobile-fold-vertical .quick-input-widget:not(.volt-compact) {
+	left: calc(var(--volt-fold-end) + 12px) !important;
+	width: calc(100% - var(--volt-fold-end) - 24px) !important;
+	margin-left: 0 !important;
 }
 
 /* ---- Hover-only actions within reach of a finger (button audit) -------------------------- */

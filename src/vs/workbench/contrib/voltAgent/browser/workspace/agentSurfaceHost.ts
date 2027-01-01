@@ -77,7 +77,7 @@ import { registerAgentFileEditorRouting } from './agentFileEditorRouting.js';
 import { IAgentChatView, IAgentSurface, IAgentWorkspaceService } from './agentWorkspace.js';
 import { SHOW_AGENT_SCM_COMMAND_ID } from '../../common/agentGitActions.js';
 import { AGENT_RUN_SHOW_IN_VOLT_SETTING, isLocalPageUrl } from '../../common/agentRunSettings.js';
-import { getVoltLayoutInsets, isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { getVoltLayoutInsets, getVoltVerticalFold, isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 
 export { chooseAgentBrowserSurfaceMount, type AgentBrowserSurfaceMount } from './agentBrowserMount.js';
 export { shouldHideAgentQuickOpenRail, surfaceKindForMenuAction, agentSurfaceMenuItems } from './agentSurfaceMenu.js';
@@ -619,6 +619,8 @@ export class AgentSurfaceHost extends Disposable {
 	/** A preview is opening to float: the area has its tab before that tab is the active one. */
 	private openingFloat = false;
 	private ratio = 0.5;
+	/** The fold the chat and the tools were last split at (a bent foldable); dragging the divider still moves it. */
+	private splitFold: number | undefined;
 	/** How the files sidebar took its room at the last sync, so a change lays out the split again. */
 	private lastSidebarSplit: IFilesSidebarSplit = { mode: 'none', width: 0 };
 	private dragging = false;
@@ -1547,6 +1549,19 @@ export class AgentSurfaceHost extends Disposable {
 		this.applySplit(chat / (this.splitRoom(width, min) * this.chatShare()));
 	}
 
+	/** On a bent foldable the chat takes the half before the fold and the tools the half after it. */
+	private splitAtFold(): void {
+		const fold = this.open && !this.vertical() && !this.nested() ? getVoltVerticalFold()?.start : undefined;
+		if (fold === this.splitFold) {
+			return;
+		}
+		this.splitFold = fold;
+		const chat = fold === undefined ? 0 : fold - this.container.getBoundingClientRect().left;
+		if (chat > 0) {
+			this.applySplitAt(chat);
+		}
+	}
+
 	private applySplit(ratio: number | undefined): void {
 		if (ratio === undefined || this.toolsOverChat()) {
 			// Explicit full-size chat: clearing alone can leave a prior `0 0 Npx` gap.
@@ -1633,6 +1648,7 @@ export class AgentSurfaceHost extends Disposable {
 			}
 		}
 		this.area.classList.remove('over-chat');
+		this.splitAtFold();
 		let box = this.panel.getBoundingClientRect();
 		// The spacer was just unhidden and can still measure 0. Lay the overlay on the chat's right side anyway.
 		if (this.open && entry && (box.width <= 0 || box.height <= 0)) {

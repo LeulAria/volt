@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// The phone's bottom navigation: a row of destinations (Chats, Pull Requests, New, Projects, More)
+// The phone's bottom navigation: a row of destinations (Inbox, Chats, Pull Requests, Automations, Settings)
 // under the workbench, above the home indicator. Features add destinations through
 // `VoltMobileDestinations.register`; each says how to open itself and when it is the one on screen,
 // so the bar never needs to know about a feature to show it.
@@ -38,6 +38,8 @@ export interface IVoltMobileDestination {
 	readonly order: number;
 	/** Listed only while this holds. */
 	readonly when?: ContextKeyExpression;
+	/** How many things wait there: a count on the icon, none for 0. */
+	badge?(accessor: ServicesAccessor): number;
 	/** An action in the bar's middle rather than a place (New Chat): always bright, never the active tab. */
 	readonly primary?: boolean;
 	/** Brings the destination on screen. */
@@ -87,6 +89,7 @@ export class VoltMobileNavigationBar extends Disposable {
 	private readonly element: HTMLElement;
 	private readonly rendered = this._register(new DisposableStore());
 	private readonly buttons = new Map<string, HTMLButtonElement>();
+	private readonly badges = new Map<string, HTMLElement>();
 	private shown: IVoltMobileDestination[] = [];
 	private active: string | undefined;
 	/** A tap shows its destination as active at once; reads wait until its open has run. */
@@ -146,6 +149,7 @@ export class VoltMobileNavigationBar extends Disposable {
 	private render(): void {
 		this.rendered.clear();
 		this.buttons.clear();
+		this.badges.clear();
 		this.element.replaceChildren();
 		this.shown = VoltMobileDestinations.getAll().filter(d => !d.when || this.contextKeyService.contextMatchesRules(d.when));
 		for (const destination of this.shown) {
@@ -158,6 +162,11 @@ export class VoltMobileNavigationBar extends Disposable {
 			const indicator = append(button, $('span.volt-mobile-nav-indicator.volt-ripple-host.volt-ripple-round'));
 			indicator.dataset.rippleSize = destination.primary ? '48' : '56';
 			indicator.appendChild(destination.strokeIcon ? renderStrokeIcon(button.ownerDocument, destination.strokeIcon) : renderIcon(destination.icon));
+			if (destination.badge) {
+				const badge = append(indicator, $('span.volt-mobile-nav-badge'));
+				badge.hidden = true;
+				this.badges.set(destination.id, badge);
+			}
 			// Icons only: the tab on screen is the bright one; the name is the button's label for screen readers.
 			this.rendered.add(addDisposableListener(button, 'click', () => this.open(destination)));
 			this.buttons.set(destination.id, button);
@@ -186,6 +195,7 @@ export class VoltMobileNavigationBar extends Disposable {
 	}
 
 	private updateActive(): void {
+		this.updateBadges();
 		if (this.pending) {
 			return;
 		}
@@ -200,6 +210,19 @@ export class VoltMobileNavigationBar extends Disposable {
 			}
 		}));
 		this.setActive(active?.id);
+	}
+
+	private updateBadges(): void {
+		for (const destination of this.shown) {
+			const badge = this.badges.get(destination.id);
+			if (!badge || !destination.badge) {
+				continue;
+			}
+			const count = this.instantiationService.invokeFunction(accessor => destination.badge!(accessor));
+			badge.hidden = count <= 0;
+			badge.textContent = count > 99 ? '99+' : String(count);
+			this.buttons.get(destination.id)?.setAttribute('aria-label', count > 0 ? localize('voltMobile.nav.withCount', "{0}, {1} waiting on you", destination.label, count) : destination.label);
+		}
 	}
 
 	private setActive(id: string | undefined): void {

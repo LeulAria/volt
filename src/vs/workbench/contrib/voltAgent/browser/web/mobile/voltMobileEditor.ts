@@ -37,26 +37,38 @@ export const VOLT_PHONE_EDITOR_DEFAULTS: IConfigurationDefaults = {
 	},
 };
 
+/** A tablet keeps the whole editor; its dividers and scrollbars are wide enough to take hold of. */
+export const VOLT_TABLET_DEFAULTS: IConfigurationDefaults = {
+	overrides: {
+		'workbench.sash.size': 14,
+		'editor.showFoldingControls': 'always',
+		'editor.minimap.showSlider': 'always',
+		'editor.dragAndDrop': false,
+		'editor.scrollbar.verticalScrollbarSize': 12,
+		'editor.scrollbar.horizontalScrollbarSize': 12,
+	},
+};
+
 /** Applies the phone's editor defaults while `phone` holds. */
-export function applyPhoneEditorDefaults(phone: boolean, applied: boolean): boolean {
+export function applyPhoneEditorDefaults(phone: boolean, applied: boolean, defaults = VOLT_PHONE_EDITOR_DEFAULTS): boolean {
 	if (phone === applied) {
 		return applied;
 	}
 	const registry = Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration);
 	if (phone) {
-		registry.registerDefaultConfigurations([VOLT_PHONE_EDITOR_DEFAULTS]);
+		registry.registerDefaultConfigurations([defaults]);
 	} else {
-		registry.deregisterDefaultConfigurations([VOLT_PHONE_EDITOR_DEFAULTS]);
+		registry.deregisterDefaultConfigurations([defaults]);
 	}
 	return phone;
 }
 
 /** Keeps the phone's editor defaults in step with the window; removes them when disposed. */
-export function trackPhoneEditorDefaults(isPhone: () => boolean, onDidChange: (listener: () => void) => IDisposable): IDisposable {
-	let applied = applyPhoneEditorDefaults(isPhone(), false);
-	const listener = onDidChange(() => applied = applyPhoneEditorDefaults(isPhone(), applied));
+export function trackPhoneEditorDefaults(isPhone: () => boolean, onDidChange: (listener: () => void) => IDisposable, defaults = VOLT_PHONE_EDITOR_DEFAULTS): IDisposable {
+	let applied = applyPhoneEditorDefaults(isPhone(), false, defaults);
+	const listener = onDidChange(() => applied = applyPhoneEditorDefaults(isPhone(), applied, defaults));
 	return toDisposable(() => {
 		listener.dispose();
-		applied = applyPhoneEditorDefaults(false, applied);
+		applied = applyPhoneEditorDefaults(false, applied, defaults);
 	});
 }

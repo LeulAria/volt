@@ -6,10 +6,11 @@
 // Volt's workbench on phones and touch screens (the browser only). The window takes two classes
 // the web stylesheet keys on: `volt-web-phone` below a phone's width and `volt-web-touch` without
 // hover. On a phone the title bar keeps the chat's own controls and moves the rest into a "…"
-// menu, and the agents drawer closes with a swipe to the left.
+// menu, and the agents drawer opens and closes with a swipe.
 
 import './mobile/voltMobileWorkbench.contribution.js';
 import { $, addDisposableListener, getWindow } from '../../../../../base/browser/dom.js';
+import { findHorizontalScroller } from '../../../../../base/browser/ui/voltMobile/voltDragScroll.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { Disposable, toDisposable } from '../../../../../base/common/lifecycle.js';
@@ -26,8 +27,8 @@ import { ICommandService } from '../../../../../platform/commands/common/command
 const PHONE_QUERY = '(max-width: 600px)';
 const TOUCH_QUERY = '(hover: none)';
 
-/** How far a finger moves left on the open drawer before it closes. */
-const SWIPE_CLOSE_DISTANCE = 56;
+/** How far a finger moves before the drawer opens or closes. */
+const SWIPE_DISTANCE = 56;
 
 interface IOverflowControl {
 	readonly selector: string;
@@ -127,25 +128,37 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 		});
 	}
 
-	/** A swipe to the left over the open agents drawer closes it, as the scrim's tap does. */
+	/**
+	 * The agents list as a drawer: a swipe to the right over the chat opens it, one to the left over
+	 * the list closes it, as the scrim's tap does. Whatever scrolls sideways, and text being edited or
+	 * selected, keeps its own drag.
+	 */
 	private installDrawerSwipe(root: HTMLElement): void {
-		let start: { readonly x: number; readonly y: number } | undefined;
+		let start: { readonly x: number; readonly y: number; readonly open: boolean } | undefined;
 		this._register(addDisposableListener(root, 'touchstart', (e: TouchEvent) => {
+			start = undefined;
 			const target = e.target as HTMLElement | null;
-			start = e.touches.length === 1 && root.classList.contains('volt-agent-drawer-open') && target?.closest('.part.auxiliarybar')
-				? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-				: undefined;
+			if (e.touches.length !== 1 || !target) {
+				return;
+			}
+			const open = root.classList.contains('volt-agent-drawer-open');
+			const over = open ? target.closest('.part.auxiliarybar')
+				: root.classList.contains('volt-agent-drawer-mode') && target.closest('.part.editor') && !target.closest('.volt-agent-tools-area, .monaco-editor, .xterm, iframe, input, textarea') && !findHorizontalScroller(target, root);
+			if (over) {
+				start = { x: e.touches[0].clientX, y: e.touches[0].clientY, open };
+			}
 		}, { passive: true }));
 		this._register(addDisposableListener(root, 'touchend', (e: TouchEvent) => {
 			const touch = e.changedTouches[0];
-			if (!start || !touch) {
+			const from = start;
+			start = undefined;
+			if (!from || !touch || (!from.open && getWindow(root).getSelection()?.isCollapsed === false)) {
 				return;
 			}
-			const dx = touch.clientX - start.x;
-			const dy = touch.clientY - start.y;
-			start = undefined;
-			if (dx < -SWIPE_CLOSE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 1.5) {
-				this.layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
+			const dx = touch.clientX - from.x;
+			const dy = touch.clientY - from.y;
+			if (Math.abs(dx) > SWIPE_DISTANCE && Math.abs(dx) > Math.abs(dy) * 1.5 && (from.open ? dx < 0 : dx > 0)) {
+				this.layoutService.setPartHidden(from.open, Parts.AUXILIARYBAR_PART);
 			}
 		}, { passive: true }));
 		this._register(addDisposableListener(root, 'touchcancel', () => start = undefined, { passive: true }));

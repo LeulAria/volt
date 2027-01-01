@@ -18,6 +18,9 @@ const CONTROL = 'button, a[href], [role="button"], [role="link"], [role="tab"], 
 /** Where taps mean something else, or a VS Code widget that already answers the Tap itself. */
 const OWN_TAPS = '.monaco-editor, .xterm, input, textarea, select, [contenteditable="true"], .monaco-button, .monaco-action-bar, .monaco-custom-toggle, .monaco-list-row';
 
+/** A plain button inside one of those (Settings' profile in its list): the tap is its click all the same. */
+const CLICKS_ANYWHERE = 'volt-tap-click';
+
 interface IPendingTap {
 	readonly event: GestureEvent;
 	/** Each element the Tap was dispatched to (Gesture's targets that hold the finger's point). */
@@ -37,7 +40,7 @@ export function installVoltTapClick(root: HTMLElement, enabled: () => boolean): 
 			return;
 		}
 		const control = origin.closest(CONTROL);
-		if (!isHTMLElement(control) || !root.contains(control) || control.closest(OWN_TAPS)) {
+		if (!isHTMLElement(control) || !root.contains(control) || (!control.classList.contains(CLICKS_ANYWHERE) && control.closest(OWN_TAPS))) {
 			return;
 		}
 		// The control (or something in it) is a gesture target of its own: it answered the Tap already.
