@@ -84,7 +84,16 @@ export interface IWorkbenchView {
  * Shows the computer's workbench for `session` (its link started, or starting). `onLeave` goes
  * back to the list of computers.
  */
-export function mountWorkbench(session: RemoteSession, onLeave: () => void): IWorkbenchView {
+export interface IWorkbenchOptions {
+	/** The page shows its own progress until the workbench has loaded: no overlay before then. */
+	readonly embedded?: boolean;
+	/** The workbench's page has loaded in the frame (once). */
+	readonly onLoaded?: () => void;
+	/** The workbench could not be started (no service worker, no access): for an embedding page to show. */
+	readonly onError?: (message: string) => void;
+}
+
+export function mountWorkbench(session: RemoteSession, onLeave: () => void, options: IWorkbenchOptions = {}): IWorkbenchView {
 	const frame = h('iframe', { class: 'workbench-frame', title: `Volt on ${session.computer.name}`, allow: 'clipboard-read; clipboard-write; fullscreen', 'data-testid': 'workbench' });
 	const message = h('p', { class: 'workbench-message', role: 'status' });
 	const actions = h('div', { class: 'workbench-actions' });
@@ -372,6 +381,13 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void): IWo
 			return;
 		}
 		element.dataset.state = 'ready';
+		let loaded = false;
+		frame.addEventListener('load', () => {
+			if (!loaded && !disposed && element.dataset.state === 'ready') {
+				loaded = true;
+				options.onLoaded?.();
+			}
+		});
 		frame.src = workbenchUrl(machine);
 	}
 
@@ -381,6 +397,10 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void): IWo
 		const { link } = session;
 		if (link.state === 'ready') {
 			hide();
+			return;
+		}
+		// Embedded: until the workbench is in the frame, the page around it says how it is going.
+		if (options.embedded && element.dataset.state !== 'ready') {
 			return;
 		}
 		if (link.state === 'failed') {
@@ -402,9 +422,15 @@ export function mountWorkbench(session: RemoteSession, onLeave: () => void): IWo
 	onLink();
 
 	start().catch(err => {
-		if (!disposed) {
-			show(err instanceof Error ? err.message : String(err), [{ label: 'Try again', primary: true, run: () => location.reload() }, back]);
+		if (disposed) {
+			return;
 		}
+		const message = err instanceof Error ? err.message : String(err);
+		if (options.onError) {
+			options.onError(message);
+			return;
+		}
+		show(message, [{ label: 'Try again', primary: true, run: () => location.reload() }, back]);
 	});
 
 	return {

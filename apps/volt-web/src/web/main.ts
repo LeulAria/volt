@@ -24,6 +24,7 @@ import { ago, clear, h, replace } from './dom';
 import { API_BASE, APP_PATH, SITE } from './env';
 import { mountRemote } from './remote/index';
 import { RemoteSession, signaling, stopSignaling } from './session';
+import { startSite } from './siteApp';
 import { clearSessionData, deviceIdentity, forgetComputer, type IDeviceIdentity, type IKnownComputer, knownComputer, knownComputers, resetIdentity, saveComputer, setStorageScope } from './storage';
 import { mountWorkbench } from './workbench';
 
@@ -445,13 +446,13 @@ async function render(keepSession = false): Promise<void> {
 	}
 }
 
-addEventListener('popstate', () => void render());
 if (SITE) {
-	// A pairing link or the account page's Launch opened in this tab while it was open.
-	// (Going back fires popstate too: render once per address.)
-	addEventListener('hashchange', () => location.href !== renderedHref && void render());
+	// getvolt.dev: Volt's frame and one card that connects to your computer (siteApp.ts).
+	void startSite(root);
+} else {
+	addEventListener('popstate', () => void render());
+	void render();
 }
-void render();
 
 // For automated checks of a real page: read-only views of what the page already holds.
 if (new URLSearchParams(location.search).has('debug') || sessionStorage.getItem('volt-web.debug')) {
