@@ -1379,5 +1379,6 @@ export class AgentModelPicker extends Disposable {
 
 /** `target` is in a model's options sheet on a phone (showEditSheet), or on the dimmed page behind it. */
 function inModelOptionsSheet(target: EventTarget | null): boolean {
+	// eslint-disable-next-line eslint-js/no-restricted-syntax -- the sheet layer is VoltSheet's, not this picker's DOM
 	return isHTMLElement(target) && !!target.closest('.volt-sheet-layer')?.querySelector(':scope > .volt-agent-model-options-sheet');
 }

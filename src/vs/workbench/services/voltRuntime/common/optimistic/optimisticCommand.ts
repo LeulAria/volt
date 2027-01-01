@@ -9,10 +9,10 @@ import { generateUuid } from '../../../../../base/common/uuid.js';
 /**
  * Where a command the user gave is on its way to the server.
  *
- * created → optimistic → sent → acknowledged
- *                          ↘ failed → retrying → sent …
- *                                   ↘ rolledBack
- *                          ↘ conflict
+ * created -> optimistic -> sent -> acknowledged
+ *                           \-> failed -> retrying -> sent ...
+ *                                      \-> rolledBack
+ *                           \-> conflict
  *
  * `acknowledged`, `rolledBack` and `conflict` are final. `failed` is final until someone retries
  * the command by hand or lets it go (see RemoteCommandQueue.retry and .dismiss).

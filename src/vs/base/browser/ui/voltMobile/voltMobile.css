@@ -27,10 +27,10 @@
  * A field is the platform's: its text selects (the workbench turns selection off around it), a long
  * press brings the platform's menu, and a long field pans under a finger.
  */
-.monaco-workbench.volt-mobile-touch input,
-.monaco-workbench.volt-mobile-touch textarea:not(.inputarea):not(.xterm-helper-textarea),
-.monaco-workbench.volt-mobile-touch [contenteditable='true']:not(.native-edit-context),
-.monaco-workbench.volt-mobile-touch [contenteditable='plaintext-only'] {
+.volt-mobile-touch.volt-mobile-touch input,
+.volt-mobile-touch.volt-mobile-touch textarea:not(.inputarea):not(.xterm-helper-textarea),
+.volt-mobile-touch.volt-mobile-touch [contenteditable='true']:not(.native-edit-context),
+.volt-mobile-touch.volt-mobile-touch [contenteditable='plaintext-only'] {
 	-webkit-user-select: text;
 	user-select: text;
 	-webkit-touch-callout: default;
@@ -217,7 +217,7 @@
 	cursor: pointer;
 }
 
-.monaco-workbench .volt-sheet-header .volt-sheet-back .codicon[class*='codicon-'] {
+.volt-sheet-header .volt-sheet-back .codicon[class*='codicon-'] {
 	font-size: 20px;
 }
 
@@ -348,8 +348,8 @@
 	cursor: pointer;
 }
 
-.monaco-workbench .volt-page-header .volt-page-back .codicon[class*='codicon-'],
-.monaco-workbench .volt-page-header .volt-page-action .codicon[class*='codicon-'] {
+.volt-page-header .volt-page-back .codicon[class*='codicon-'],
+.volt-page-header .volt-page-action .codicon[class*='codicon-'] {
 	font-size: 20px;
 }
 

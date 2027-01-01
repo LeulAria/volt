@@ -23,10 +23,11 @@ class Disconnected extends Error { }
 class Refused extends Error { }
 class Stale extends Error { }
 
-/** Lets promise callbacks (and the zero timers behind them) run. */
+/** Lets promise callbacks (and the zero timers behind them) run: a fixed number of turns, no state is read. */
 async function settle(rounds = 3): Promise<void> {
-	for (let i = 0; i < rounds; i++) {
+	if (rounds > 0) {
 		await timeout(0);
+		await settle(rounds - 1);
 	}
 }
 

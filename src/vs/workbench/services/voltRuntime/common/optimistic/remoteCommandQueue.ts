@@ -5,7 +5,7 @@
 
 import { CancellationError } from '../../../../../base/common/errors.js';
 import { Emitter, Event } from '../../../../../base/common/event.js';
-import { Disposable, IDisposable } from '../../../../../base/common/lifecycle.js';
+import { Disposable, IDisposable, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { autorun, IObservable, ISettableObservable, observableValue, transaction } from '../../../../../base/common/observable.js';
 import { IOptimisticCommand, OptimisticCommand, OptimisticCommandState } from './optimisticCommand.js';
 
@@ -392,26 +392,24 @@ export class RemoteCommandQueue extends Disposable {
 			return Promise.resolve();
 		}
 		return new Promise<void>(resolve => {
-			let watch: IDisposable | undefined;
+			// The autorun can call done() before it returns: a disposed holder disposes what it is given later.
+			const watch = new MutableDisposable<IDisposable>();
 			let finished = false;
 			const done = () => {
 				if (finished) {
 					return;
 				}
 				finished = true;
-				watch?.dispose();
+				watch.dispose();
 				this.waits.delete(done);
 				resolve();
 			};
 			this.waits.add(done);
-			watch = autorun(reader => {
+			watch.value = autorun(reader => {
 				if (online.read(reader)) {
 					done();
 				}
 			});
-			if (finished) {
-				watch.dispose();
-			}
 		});
 	}
 
