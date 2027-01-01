@@ -6,7 +6,7 @@
 import assert from 'assert';
 import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/test/common/utils.js';
 import { describeExploreActivity, IAgentActivityItem, applyExploreInputToActivity } from '../../browser/blocks/agentBlocks.js';
-import { describeHostToolActivity, friendlyToolTitle, sameHostToolArgs } from '../../browser/blocks/agentHostToolActivity.js';
+import { describeHostToolActivity, friendlyToolTitle, hostToolRowDetail, parseToolBatchResult, sameHostToolArgs, toolBatchDetail, toolNameInWords } from '../../browser/blocks/agentHostToolActivity.js';
 import { buildThreadParts, mergeFileBlocks, turnFileChanges } from '../../browser/chrome/agentTimeline.js';
 import { isAgentTransportError } from '../../../../services/voltRuntime/browser/agents/acpProvider.js';
 import { COMMIT_PLAN_TOOL_NAMES, isVoltHostTool, PULL_REQUEST_TOOL_NAMES, splitMcpToolName, voltHostToolName } from '../../../../services/voltRuntime/common/hostTools.js';
@@ -126,6 +126,61 @@ suite('Agent host tool activity', () => {
 		assert.deepStrictEqual(describeExploreActivity('mcp__volt__terminal_start', 'mcp__volt__terminal_start', '{"command":"npm run dev"}'), { label: 'Started terminal', detail: 'npm run dev' });
 		assert.strictEqual(describeExploreActivity('mcp__volt__wait_tasks', 'mcp__volt__wait_tasks', '{"task_ids":["t-1"]}').label, 'Waited for tasks');
 		assert.strictEqual(friendlyToolTitle('mcp__volt__task_status'), 'Checked task');
+	});
+
+	test('a batch row names its tools in words, in new chats and in saved ones', () => {
+		const input = JSON.stringify({ calls: [{ tool: 'mcp__volt__workspace_status' }, { tool: 'mcp__volt__find_files', args: { query: 'a' } }, { tool: 'mcp__volt__instant_grep' }] });
+		assert.deepStrictEqual(describeHostToolActivity('mcp__volt__tool_batch', undefined, input), { tool: 'tool_batch', label: 'Ran 3 tools together', detail: 'Workspace status, Find files, Instant grep' });
+		// Bare names, a tool called twice, and one of Volt's own with a title.
+		assert.strictEqual(toolBatchDetail({ calls: [{ tool: 'find_files' }, { tool: 'find_files' }, { tool: 'terminal_start' }] }), 'Find files, Started terminal');
+		assert.strictEqual(toolNameInWords('diagnostics'), 'Diagnostics');
+		assert.strictEqual(toolNameInWords('Read file'), 'Read file', 'words stay as they are');
+		// More than five: the count of the rest, never a cut list that looks whole.
+		assert.strictEqual(toolBatchDetail({ calls: ['a_b', 'c_d', 'e_f', 'g_h', 'i_j', 'k_l', 'm_n'].map(tool => ({ tool })) }), 'A b, C d, E f, G h, I j, +2 more');
+		// A saved row kept the raw names as its detail and may have lost its arguments.
+		const saved = 'mcp__volt__workspace_status, mcp__volt__find_files, mcp__volt__instant_grep';
+		assert.strictEqual(hostToolRowDetail('tool_batch', undefined, saved), 'Workspace status, Find files, Instant grep');
+		assert.strictEqual(hostToolRowDetail('tool_batch', undefined, 'Workspace status, Find files'), 'Workspace status, Find files', 'already words: unchanged');
+		assert.strictEqual(hostToolRowDetail('tool_batch', undefined, 'A b, C d, +2 more'), 'A b, C d, +2 more');
+		assert.strictEqual(hostToolRowDetail('browser_navigate', undefined, 'http://a_b.test/'), 'http://a_b.test/', 'other rows keep their detail');
+		assert.strictEqual(describeHostToolActivity('tool_batch', undefined, '{}')?.detail, undefined);
+	});
+
+	test('a batch result reads as its calls, and anything else stays text', () => {
+		const none = [
+			'0 of 3 calls worked.',
+			'',
+			'## 1: mcp__volt__workspace_status',
+			'FAILED: mcp__volt__workspace_status was not run: this chat runs in Volt\'s sandbox.',
+			'',
+			'## 2: mcp__volt__find_files',
+			'FAILED: no query',
+			'',
+			'## 3: mcp__volt__instant_grep',
+			'Not run: an earlier call failed.',
+		].join('\n');
+		assert.deepStrictEqual(parseToolBatchResult(none), {
+			worked: 0, total: 3, calls: [
+				{ id: '1', tool: 'mcp__volt__workspace_status', name: 'Workspace status', state: 'failed', message: 'mcp__volt__workspace_status was not run: this chat runs in Volt\'s sandbox.' },
+				{ id: '2', tool: 'mcp__volt__find_files', name: 'Find files', state: 'failed', message: 'no query' },
+				{ id: '3', tool: 'mcp__volt__instant_grep', name: 'Instant grep', state: 'skipped', message: 'an earlier call failed.' },
+			],
+		});
+		// What a call returned keeps its lines, its own headings included; a picture's note is no part of the name.
+		const some = '2 of 2 calls worked.\n\n## status: workspace_status (its picture is shown if it is the first)\nBranch main\n\n# Open tabs\n- a.ts\n\n## 2: find_files\nsrc/a.ts\nsrc/b.ts\n';
+		const parsed = parseToolBatchResult(some);
+		assert.deepStrictEqual(parsed?.calls.map(call => [call.id, call.tool, call.state, call.message]), [
+			['status', 'workspace_status', 'ok', 'Branch main\n\n# Open tabs\n- a.ts'],
+			['2', 'find_files', 'ok', 'src/a.ts\nsrc/b.ts'],
+		]);
+		assert.strictEqual(parseToolBatchResult('1 of 1 calls worked.\r\n\r\n## 1: find_files\r\nsrc/a.ts')?.calls[0].message, 'src/a.ts');
+		// Not that shape: no header, a call missing, a result whose own line reads like a call, a count that is off.
+		assert.strictEqual(parseToolBatchResult(undefined), undefined);
+		assert.strictEqual(parseToolBatchResult('Clicked the button'), undefined);
+		assert.strictEqual(parseToolBatchResult('2 of 2 calls worked.\n\n## 1: find_files\nsrc/a.ts'), undefined);
+		assert.strictEqual(parseToolBatchResult('1 of 1 calls worked.\n\n## 1: find_files\nsrc/a.ts\n## 2: notes\nmore'), undefined);
+		assert.strictEqual(parseToolBatchResult('1 of 2 calls worked.\n\n## 1: find_files\nsrc/a.ts\n\n## 2: find_files\nsrc/b.ts'), undefined);
+		assert.strictEqual(parseToolBatchResult('1 of 1 calls worked.\n\nstray text\n\n## 1: find_files\nsrc/a.ts'), undefined);
 	});
 
 	test('every agent\'s spelling of a tool name reads as words', () => {
