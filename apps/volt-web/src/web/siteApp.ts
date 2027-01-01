@@ -11,6 +11,7 @@
 //   /connect#v=1&d=…     a QR code's link: pair, then open it (kept in this tab, then `#pair`)
 //   /connect#d=<id>      one computer (the account page's Launch)
 
+import { IHostAction, installHost } from './hostPage';
 import { b64u } from '../shared/bytes.mjs';
 import { parsePairingFragment } from '../shared/handshake.mjs';
 import { controlPlaneProof, sign } from '../shared/identity.mjs';
@@ -86,6 +87,27 @@ function megabytes(bytes: number): string {
 
 //#region Icons
 
+/** A phone's window, as the workbench decides it (voltViewport.ts). */
+const PHONE = '(max-width: 600px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px)';
+
+/** The rail's own icons, path for path (agentHomeIcons.ts, agentUsageIcons.ts, agentFilesSidebar.ts), so the frame reads as the Volt that replaces it. */
+const RAIL_PATHS = {
+	fleet: ['M22 12h-6l-2 3h-4l-2-3H2', 'M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z'],
+	tasks: ['m8.87 6.133l5.863-1.938c3.3-1.09 4.95-1.636 5.825-.76c.875.874.33 2.524-.761 5.825l-1.937 5.862c-1.236 3.74-1.854 5.61-2.98 5.838a2 2 0 0 1-.725.013c-1.136-.19-1.842-2.037-3.253-5.732c-.27-.703-.404-1.055-.645-1.328a2 2 0 0 0-.178-.178c-.273-.241-.624-.376-1.328-.644c-3.695-1.412-5.542-2.118-5.732-3.254c-.04-.24-.035-.486.013-.724c.228-1.126 2.098-1.744 5.838-2.98m3.93 5.054l2.698-2.698'],
+	pullRequests: ['M8 6a3 3 0 1 1-6 0a3 3 0 0 1 6 0', 'M5 9v12', 'M22 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0', 'm15 9-3-3 3-3', 'M12 6h5a2 2 0 0 1 2 2v7'],
+	automations: ['M12 2C12.3375 2 12.6711 2.01672 13 2.04938M12 2C11.6625 2 11.3289 2.01672 11 2.04938M12 2C17.5228 2 22 6.47715 22 12M2.04938 11C2.01672 11.3289 2 11.6625 2 12C2 12.3375 2.01672 12.6711 2.04938 13M12 22C11.6625 22 11.3289 21.9833 11 21.9506M12 22C12.3375 22 12.6711 21.9833 13 21.9506M12 22C17.5228 22 22 17.5228 22 12M22 12C22 12.3375 21.9833 12.6711 21.9506 13M22 12C22 11.6625 21.9833 11.3289 21.9506 11M17.8413 3.88251C17.5728 3.68977 17.2923 3.5085 17 3.33975C16.7077 3.171 16.4105 3.01868 16.1093 2.88251M3.88251 6.15866C3.68977 6.42717 3.5085 6.70772 3.33975 7C3.171 7.29228 3.01868 7.58954 2.88251 7.89071M6.15866 20.1175C6.42718 20.3102 6.70772 20.4915 7 20.6603C7.29228 20.829 7.58954 20.9813 7.89071 21.1175M20.1175 17.8413C20.3102 17.5728 20.4915 17.2923 20.6603 17C20.829 16.7077 20.9813 16.4105 21.1175 16.1093M21.1175 7.89081C20.9813 7.58964 20.829 7.29238 20.6603 7.0001C20.4915 6.70781 20.3102 6.42727 20.1175 6.15876M7.89072 2.8826C7.58955 3.01878 7.29229 3.17109 7.00001 3.33984C6.70772 3.50859 6.42718 3.68987 6.15867 3.8826M2.88251 16.1094C3.01868 16.4106 3.171 16.7078 3.33975 17.0001C3.5085 17.2924 3.68978 17.5729 3.88251 17.8414M16.1093 21.1176C16.4105 20.9814 16.7077 20.8291 17 20.6604C17.2923 20.4916 17.5728 20.3103 17.8413 20.1176M12 6V12L16 16'],
+	library: ['m16 6 4 14', 'M12 6v14', 'M8 8v12', 'M4 4v16'],
+	usage: ['M7 17v-4m5 4V7m5 10v-6', 'M2.5 12c0-4.478 0-6.718 1.391-8.109S7.521 2.5 12 2.5c4.478 0 6.718 0 8.109 1.391S21.5 7.521 21.5 12c0 4.478 0 6.718-1.391 8.109S16.479 21.5 12 21.5c-4.478 0-6.718 0-8.109-1.391S2.5 16.479 2.5 12Z'],
+	extensions: ['M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1z', 'M10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3'],
+	settings: ['M14 21h-4l-.551-2.48a6.991 6.991 0 0 1-1.819-1.05l-2.424.763-2-3.464 1.872-1.718a7.055 7.055 0 0 1 0-2.1L3.206 9.232l2-3.464 2.424.763A6.992 6.992 0 0 1 9.45 5.48L10 3h4l.551 2.48a6.992 6.992 0 0 1 1.819 1.05l2.424-.763 2 3.464-1.872 1.718a7.05 7.05 0 0 1 0 2.1l1.872 1.718-2 3.464-2.424-.763a6.99 6.99 0 0 1-1.819 1.052L14 21z', 'M15 12a3 3 0 1 1-6 0a3 3 0 0 1 6 0'],
+} as const;
+
+function railIcon(name: keyof typeof RAIL_PATHS, active = false): HTMLElement {
+	const span = h('span', { class: active ? 'rail-ico active' : 'rail-ico' });
+	span.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${RAIL_PATHS[name].map(d => `<path d="${d}"/>`).join('')}</svg>`;
+	return span;
+}
+
 const ICONS = {
 	bolt: '<svg viewBox="332 236 360 552" aria-hidden="true"><path fill="currentColor" d="M561.9,243.1 L336.4,525.2 A13,13 0 0 0 345.0,546.2 L476.0,561.9 A8,8 0 0 1 482.9,571.6 L439.2,770.0 A13,13 0 0 0 462.1,780.9 L687.6,498.8 A13,13 0 0 0 679.0,477.8 L548.0,462.1 A8,8 0 0 1 541.1,452.4 L584.8,254.0 A13,13 0 0 0 561.9,243.1 Z"/></svg>',
 	chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>',
@@ -139,8 +161,8 @@ function frame(): IFrame {
 	const sidebarStatus = h('div', { class: 'sb-empty' });
 	const avatar = h('button', { class: 'rail-avatar', type: 'button', 'aria-label': 'Account', 'aria-haspopup': 'menu' });
 	const rail = h('nav', { class: 'rail', 'aria-hidden': 'true' },
-		h('div', { class: 'rail-top' }, icon('inbox', 'rail-ico'), icon('chat', 'rail-ico active'), icon('branch', 'rail-ico'), icon('clock', 'rail-ico'), icon('library', 'rail-ico'), icon('chart', 'rail-ico'), icon('extensions', 'rail-ico')),
-		h('div', { class: 'rail-bottom' }, icon('refresh', 'rail-ico'), icon('gear', 'rail-ico')));
+		h('div', { class: 'rail-top' }, railIcon('fleet'), railIcon('tasks', true), railIcon('pullRequests'), railIcon('automations'), railIcon('library'), railIcon('usage'), railIcon('extensions')),
+		h('div', { class: 'rail-bottom' }, railIcon('settings')));
 	const sidebar = h('aside', { class: 'sb', 'aria-hidden': 'true' },
 		h('div', { class: 'sb-head' }, icon('bolt', 'sb-bolt'), h('span', null, 'VOLT'), h('span', { class: 'sb-nav' }, '←  →')),
 		h('div', { class: 'sb-search' }, icon('search', 'ico'), h('span', null, 'Search'), h('span', { class: 'sb-tools' }, h('i'), h('i'), h('i'), h('i'))),
@@ -165,11 +187,13 @@ function frame(): IFrame {
 			h('div', { class: 'sk-pills' }, h('span', { class: 'sk-pill' }, 'Plan New Idea'), h('span', { class: 'sk-pill' }, 'Multitask')),
 			h('div', { class: 'sk-recent' }, h('span', { class: 'sk-label' }, 'Recent projects'), h('span', { class: 'sk-line sk' }), h('span', { class: 'sk-line short sk' }))),
 		h('div', { class: 'wb-status' }, h('span', { class: 'sk-line tiny sk' }), h('span', { class: 'sk-grow' }), h('span', { class: 'sk-line tiny sk' })));
+	// A phone's Volt has its places along the bottom (the workbench's own bar stands here once it is up).
+	const tabs = h('nav', { class: 'wb-tabs', 'aria-hidden': 'true' }, railIcon('fleet'), railIcon('tasks', true), railIcon('pullRequests'), railIcon('automations'), railIcon('settings'));
 	const boot = h('div', { class: 'boot', role: 'status', hidden: true });
 	const toast = h('div', { class: 'toast', role: 'status', hidden: true });
 	const stage = h('div', { class: 'stage' });
 	const root = h('div', { class: 'site' },
-		h('div', { class: 'wb' }, h('div', { class: 'rail-col' }, rail, avatar), sidebar, main),
+		h('div', { class: 'wb' }, h('div', { class: 'rail-col' }, rail, avatar), sidebar, main, tabs),
 		h('div', { class: 'boot-bar', 'aria-hidden': 'true' }),
 		boot,
 		h('div', { class: 'scrim' }, card),
@@ -243,7 +267,24 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			? h('img', { src: user.image, alt: '', referrerpolicy: 'no-referrer' })
 			: h('span', null, (user?.name || user?.email || '?').slice(0, 1).toUpperCase()));
 		ui.avatar.hidden = !user;
+		host.accountChanged();
 	};
+	/** What the account can do from here: this page's menu and the workbench's Settings (on a phone) both list it. */
+	const accountActions = (): IHostAction[] => {
+		const storage = navigator.storage;
+		const list: (IHostAction | undefined | false)[] = [
+			session && { id: 'switch', label: 'Switch computer', icon: 'device-desktop', run: () => { history.replaceState(null, '', APP_PATH); void home(true); } },
+			{ id: 'devices', label: 'Manage devices', icon: 'device-mobile', run: () => location.assign('/account') },
+			!standalone() && installPrompt ? { id: 'install', label: 'Install Volt', icon: 'desktop-download', run: () => { void installPrompt?.prompt().catch(() => undefined); installPrompt = undefined; } }
+				// Safari has no install prompt to open: say where its own is.
+				: !standalone() && /iP(?:hone|ad|od)/.test(navigator.userAgent) && { id: 'install', label: 'Install Volt', icon: 'desktop-download', run: () => notify('In Safari, tap Share, then Add to Home Screen.') },
+			typeof storage?.persist === 'function' && !standalone() && { id: 'keep', label: 'Keep Volt\'s files in this browser', icon: 'save', run: () => void keepStorage() },
+			{ id: 'clear', label: 'Clear kept files', icon: 'clear-all', run: () => void clearKept() },
+			{ id: 'signout', label: 'Sign out', icon: 'sign-out', danger: true, run: () => void signOut() },
+		];
+		return list.filter((action): action is IHostAction => !!action);
+	};
+	const host = installHost(ui.root, () => user && { name: user.name, email: user.email, image: user.image ?? undefined, computer: session?.computer.name }, accountActions);
 	let menu: HTMLElement | undefined;
 	const closeMenu = () => { menu?.remove(); menu = undefined; };
 	/** The account menu, beside a button at `anchor` (page coordinates): the frame's avatar or the workbench's. */
@@ -252,7 +293,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			closeMenu();
 			return;
 		}
-		const item = (label: string, run: () => void) => h('button', { class: 'acct-item', type: 'button', role: 'menuitem', onclick: () => { closeMenu(); run(); } }, label);
+		const item = ({ label, run }: IHostAction) => h('button', { class: 'acct-item', type: 'button', role: 'menuitem', onclick: () => { closeMenu(); run(); } }, label);
 		// What this browser keeps of Volt, where it can say.
 		const kept = h('div', { class: 'acct-kept', hidden: true });
 		const storage = navigator.storage;
@@ -269,15 +310,28 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		}
 		menu = h('div', { class: 'acct-menu', role: 'menu' },
 			h('div', { class: 'acct-who' }, h('strong', null, user?.name ?? ''), h('span', null, user?.email ?? '')),
-			session ? item('Switch computer', () => { history.replaceState(null, '', APP_PATH); void home(true); }) : null,
-			item('Manage devices', () => location.assign('/account')),
-			installPrompt && !standalone() ? item('Install Volt', () => { void installPrompt?.prompt().catch(() => undefined); installPrompt = undefined; }) : null,
+			...accountActions().filter(action => !action.danger).map(item),
 			kept,
-			typeof storage?.persist === 'function' && !standalone() ? item('Keep Volt\'s files in this browser', () => void keepStorage()) : null,
-			item('Clear kept files', () => void clearKept()),
-			item('Sign out', () => void signOut()));
+			...accountActions().filter(action => action.danger).map(item));
 		menu.style.left = `${Math.round(anchor.right + 8)}px`;
 		menu.style.bottom = `${Math.max(8, Math.round(innerHeight - anchor.bottom))}px`;
+		// On a phone the style sheet makes it a sheet at the bottom edge; a drag down puts it away.
+		const sheet = menu;
+		let from: number | undefined;
+		sheet.addEventListener('touchstart', event => { from = event.touches[0].clientY; }, { passive: true });
+		sheet.addEventListener('touchmove', event => {
+			if (from !== undefined && matchMedia(PHONE).matches) {
+				sheet.style.transform = `translateY(${Math.max(0, event.touches[0].clientY - from)}px)`;
+			}
+		}, { passive: true });
+		sheet.addEventListener('touchend', event => {
+			const moved = from === undefined ? 0 : event.changedTouches[0].clientY - from;
+			from = undefined;
+			sheet.style.transform = '';
+			if (moved > 72 && matchMedia(PHONE).matches) {
+				closeMenu();
+			}
+		});
 		ui.root.append(menu);
 		(menu.querySelector('.acct-item') as HTMLElement | null)?.focus();
 	};
@@ -530,6 +584,8 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		session?.dispose();
 		session = undefined;
 		replace(ui.stage);
+		host.reset();
+		host.accountChanged();
 		ui.root.classList.remove('live');
 	}
 
@@ -637,6 +693,11 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			document.title = `${computer.name} · Volt`;
 			const frameElement = view?.element.querySelector('iframe');
 			if (frameElement) {
+				// The browser's own bars take the workbench's color, whatever its theme.
+				const color = frameElement.contentDocument?.querySelector<HTMLMetaElement>('#monaco-workbench-meta-theme-color')?.content;
+				if (color) {
+					document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach(meta => { meta.content = color; });
+				}
 				addWorkbenchAvatar(frameElement, () => mine === turn);
 			}
 			// Let the workbench paint its first frame, then hand it the window.

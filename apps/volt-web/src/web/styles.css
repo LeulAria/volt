@@ -173,13 +173,14 @@ html.site-doc body { background: #141414; }
    (viewport-fit=cover): Volt's frame and the workbench stay inside the safe area. The insets are
    zero in a browser tab. */
 .site .wb { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); display: grid; grid-template-columns: 48px 280px 1fr; transition: opacity .3s ease; }
-.site .rail-col { display: flex; flex-direction: column; align-items: center; background: var(--s-rail); padding: 44px 0 10px; }
+.site .rail-col { display: flex; flex-direction: column; align-items: center; background: var(--s-rail); padding: 39px 0 8px; }
 .site .rail { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: center; width: 100%; }
-.site .rail-top, .site .rail-bottom { display: flex; flex-direction: column; gap: 4px; align-items: center; }
-.site .rail-bottom { margin-bottom: 8px; }
-.site .rail-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 6px; color: #7a7a7a; }
-.site .rail-ico svg { width: 20px; height: 20px; }
-.site .rail-ico.active { color: var(--s-strong); background: #1e1e1e; }
+.site .rail-top, .site .rail-bottom { display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.site .rail-bottom { margin-bottom: 6px; }
+.site .rail-ico { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--s-text); }
+.site .rail-ico svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.site .rail-ico svg path { stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.site .rail-ico.active { color: var(--s-strong); background: rgba(204, 204, 204, .07); }
 .site .rail-avatar { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 0; background: #2a2a2a; color: var(--s-strong); font-size: 11px; font-weight: 600; overflow: hidden; display: grid; place-items: center; }
 .site .rail-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .site .rail-avatar:focus-visible { outline: 1px solid var(--s-focus); outline-offset: 2px; }
@@ -198,7 +199,7 @@ html.site-doc body { background: #141414; }
 .site .wb-bolt svg { width: 100%; height: 100%; }
 
 /* The dialog */
-.site .scrim { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .1); -webkit-backdrop-filter: blur(1px); backdrop-filter: blur(1px); transition: opacity .3s ease; overflow-y: auto; }
+.site .scrim { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .04); transition: opacity .3s ease; overflow-y: auto; }
 .site .connect-card {
 	position: relative; width: 100%; max-width: 460px; padding: 16px 18px 18px; border-radius: 8px; background: var(--s-widget);
 	border: 1px solid var(--s-widget-line); box-shadow: 0 8px 28px rgba(0, 0, 0, .55); overflow: hidden;
@@ -295,6 +296,11 @@ html.site-doc body { background: #141414; }
 .site .stage:empty { display: none; }
 .site.live .stage { opacity: 1; pointer-events: auto; }
 .site.live .wb, .site.live .scrim { opacity: 0; pointer-events: none; }
+.site .stage { bottom: var(--keyboard, 0px); }
+/* A workbench that lays itself out inside the safe areas gets the whole screen (hostPage.ts). */
+.site.edge .stage .workbench { inset: 0 !important; }
+/* While the keyboard is up it covers the home indicator. */
+.site.keyboard .stage .workbench { bottom: 0; }
 .site .stage .workbench { position: absolute; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
 
 @media (max-width: 760px) {
@@ -390,4 +396,97 @@ html.site-doc body { background: #141414; }
 }
 @media (prefers-reduced-motion: reduce) {
 	.site .sk, .site .boot-bar::before, .site .boot-spin, .site .btn.loading::after { animation: none; }
+}
+
+/* ---- Phones, tablets and fingers ----
+ * The same page, arranged for a hand: Volt's phone screen with its bar behind, and the card and the
+ * account menu as sheets at the bottom edge. Sizes are fluid; the breakpoint is the workbench's. */
+.site { --gutter: clamp(14px, 4.4vw, 22px); --ease: cubic-bezier(.32, .72, 0, 1); --s-bottom: env(safe-area-inset-bottom, 0px); }
+.site .wb-tabs { display: none; }
+/* Over the card's scrim: signing out must work without a computer too. */
+.site .rail-avatar { position: relative; z-index: 2; }
+.site .scrim { bottom: var(--keyboard, 0px); }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+
+@media (pointer: coarse) {
+	.site .btn { height: 44px; padding: 0 18px; border-radius: 10px; font-size: 15px; touch-action: manipulation; transition: scale .15s var(--ease); }
+	.site .btn:active, .site .acct-item:active, .site .rail-avatar:active { scale: .97; }
+	.site .btn.wide { height: 48px; }
+	.site .btn.small { height: 36px; padding: 0 14px; font-size: 14px; }
+	/* 16px: below it Safari zooms into the field. */
+	.site .cc-input { height: 44px; padding: 0 14px; border-radius: 10px; font-size: 16px; }
+	.site .pc { height: 60px; }
+	.site .pc-text strong { font-size: 15px; line-height: 20px; }
+	.site .pc-text span { font-size: 13px; }
+	.site .cc-title { font-size: 17px; line-height: 24px; }
+	.site .cc-lede, .site .cc-note, .site .howto, .site .cc-more, .site .cc-download { font-size: 14px; line-height: 20px; }
+	.site .cc-more summary, .site .cc-download { min-height: 44px; display: flex; align-items: center; }
+	.site .step { height: 32px; font-size: 14px; }
+	.site .rail-avatar { width: 32px; height: 32px; }
+	.site .acct-item { height: 44px; padding: 0 12px; font-size: 15px; border-radius: 8px; }
+	.site .acct-menu { min-width: 270px; border-radius: 12px; }
+	.site .toast { min-height: 52px; font-size: 14px; }
+	.site .toast-x { width: 40px; height: 40px; font-size: 20px; }
+}
+/* A tap leaves no hover behind. */
+@media (hover: none) {
+	.site .btn.white:hover { background: #e7e7e7; }
+	.site .btn.ghost:hover, .site .pc:hover, .site .toast-x:hover { background: transparent; }
+	.site .acct-item:hover { background: none; color: var(--s-text); }
+	.site .acct-item:active { background: var(--s-hover); }
+	.site .pc:active { background: var(--s-hover); }
+}
+
+@media (max-width: 600px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+	.site .wb { grid-template-columns: 1fr; grid-template-rows: 1fr auto; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+	.site .sb, .site .rail { display: none; }
+	/* No rail: the picture sits at the end of the title bar. */
+	.site .rail-col { display: contents; }
+	.site .rail-avatar { position: absolute; top: 6px; right: var(--gutter); }
+	.site .wb-title { height: 44px; padding: 0 var(--gutter); font-size: 15px; color: var(--s-strong); }
+	.site .wb-title-tools, .site .wb-status { display: none; }
+	.site .sk-center { width: calc(100% - 2 * var(--gutter)); justify-content: flex-end; padding-bottom: 12px; }
+	.site .sk-chips { flex-wrap: nowrap; overflow: hidden; padding-left: 0; }
+	.site .sk-chip { white-space: nowrap; }
+	.site .sk-pills { order: -1; }
+	.site .wb-bolt { width: min(44vw, 24vh); height: auto; aspect-ratio: 360 / 552; }
+	.site .wb-tabs { display: grid; grid-template-columns: repeat(5, 1fr); place-items: center; height: 48px; padding-bottom: var(--s-bottom); box-sizing: content-box; border-top: 1px solid var(--s-line); }
+	.site .wb-tabs .rail-ico { width: clamp(40px, 12vw, 52px); height: 36px; border-radius: 9px; color: #7a7a7a; }
+.site .wb-tabs .rail-ico svg { width: 22px; height: 22px; }
+.site .wb-tabs .rail-ico svg path { stroke-width: 1.5px; }
+.site .wb-tabs .rail-ico.active { color: var(--s-strong); background: #262626; }
+.site .tab-ico { display: grid; place-items: center; width: clamp(40px, 12vw, 52px); height: 36px; border-radius: 9px; color: #7a7a7a; }
+	.site .tab-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+	.site .tab-ico.active { color: var(--s-strong); background: #262626; }
+
+	.site .scrim { padding: 0; place-items: end center; }
+	.site .connect-card { max-width: 640px; max-height: 92%; overflow-y: auto; overscroll-behavior: contain; padding: 22px var(--gutter) calc(18px + var(--s-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
+	.site .connect-card.enter { animation: sheet-in .42s var(--ease) both; }
+	.site .pcs { margin: 16px calc(-1 * var(--gutter)) 0; }
+	.site .pc { padding: 0 var(--gutter); }
+	.site .cc-actions { flex-direction: column; align-items: stretch; }
+	.site .cc-row { flex-wrap: wrap; }
+	.site .cc-row .cc-input { flex-basis: 100%; }
+	.site .cc-row .btn { flex: 1; }
+
+	.site .acct-menu { position: fixed; left: 0 !important; right: 0; bottom: 0 !important; z-index: 9; max-width: 640px; margin: 0 auto; padding: 22px 8px calc(8px + var(--s-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .42); animation: sheet-in .36s var(--ease) both; }
+	.site .acct-menu::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(128, 128, 128, .4); }
+	.site .acct-who { padding: 6px 12px 12px; }
+	.site .acct-who strong { font-size: 16px; line-height: 22px; }
+	.site .acct-kept { max-width: none; padding: 10px 12px; }
+	.site .boot { bottom: calc(64px + var(--s-bottom)); height: 36px; font-size: 13.5px; }
+	.site .toast { left: 12px; right: 12px; max-width: none; bottom: calc(60px + var(--s-bottom)); border-radius: 12px; }
+	.site .toast > span:first-child { flex: 1; }
+}
+
+/* A bent foldable: the card stands on one half, clear of the fold. */
+@media (horizontal-viewport-segments: 2) {
+	.site .scrim { left: env(viewport-segment-left 1 0, 50%); }
+}
+@media (vertical-viewport-segments: 2) {
+	.site .scrim { top: env(viewport-segment-top 0 1, 50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.site .connect-card.enter, .site .acct-menu { animation: none; }
+	.site .btn, .site .stage, .site .scrim, .site .wb { transition: none; }
 }
