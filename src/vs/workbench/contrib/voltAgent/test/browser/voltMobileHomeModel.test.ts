@@ -8,8 +8,8 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { AgentHomeWorkState } from '../../browser/home/agentHomeModel.js';
 import {
-	chatMatchesQuery, chatPreview, chatRowHeight, chatsRows, chatsTabCounts, inboxBadge, inboxTabChats, inboxTabCounts, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats,
-	mobileHomeRowHeight, mobileProjects, runGroupSummary, VOLT_MOBILE_PROJECT_HEIGHT, VOLT_MOBILE_SECTION_HEIGHT, VoltMobileHomeRow,
+	chatMatchesQuery, chatPreview, chatRowHeight, chatsRows, chatsTabCounts, chatWaitingCount, chatWhereLine, inboxBadge, inboxTabChats, inboxTabCounts, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats,
+	mobileAvatar, mobileHomeRowHeight, mobileProjects, runGroupSummary, VOLT_MOBILE_CHAT_ROW_HEIGHT, VOLT_MOBILE_CHAT_ROW_TALL, VOLT_MOBILE_PROJECT_HEIGHT, VOLT_MOBILE_SECTION_HEIGHT, VoltMobileHomeRow,
 } from '../../browser/web/mobile/voltMobileHomeModel.js';
 import { buildInbox } from '../../common/agentInbox.js';
 
@@ -162,16 +162,46 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 
 	test('every row\'s height is known from what it shows', () => {
 		const view = (extra: Partial<IVoltMobileChatView>): IVoltMobileChatView => ({ title: 't', age: '1m', unread: false, pinned: false, dim: false, tags: [], ...extra });
+		// A 48px avatar with the title and one quiet line; a chat with a preview gets a second line.
 		const bare = chatRowHeight(view({}));
-		assert.strictEqual(bare, 70);
-		assert.strictEqual(chatRowHeight(view({ preview: { text: 'x', error: false } })), bare + 21);
-		assert.strictEqual(chatRowHeight(view({ tags: [{ text: 'Fable' }] })), bare + 23);
-		assert.strictEqual(chatRowHeight(view({ preview: { text: 'x', error: true }, tags: [{ text: 'Fable' }] })), bare + 44);
+		assert.strictEqual(bare, VOLT_MOBILE_CHAT_ROW_HEIGHT);
+		assert.strictEqual(bare, 72);
+		assert.strictEqual(chatRowHeight(view({ preview: { text: 'x', error: false } })), VOLT_MOBILE_CHAT_ROW_TALL);
+		assert.strictEqual(VOLT_MOBILE_CHAT_ROW_TALL, 88);
+		// Its labels ride on the quiet line: they add no height.
+		assert.strictEqual(chatRowHeight(view({ tags: [{ text: 'Fable' }] })), bare);
+		assert.strictEqual(chatRowHeight(view({ preview: { text: 'x', error: true }, tags: [{ text: 'Fable' }] })), VOLT_MOBILE_CHAT_ROW_TALL);
 		const group: IVoltMobileRunGroup = { id: 'g', title: 'Compare', createdAt: 5, models: 1, status: 'done', live: 0, done: 1, failed: 0 };
 		assert.strictEqual(mobileHomeRowHeight({ type: 'section', id: 's', label: 'Pinned' }), VOLT_MOBILE_SECTION_HEIGHT);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'project', id: 'p', project: { key: 'k', name: 'n', chats: 1, working: 0, lastActiveAt: 1 } }), VOLT_MOBILE_PROJECT_HEIGHT);
-		assert.strictEqual(mobileHomeRowHeight({ type: 'runGroup', id: 'g', group, age: '1m' }), bare + 21);
-		assert.strictEqual(mobileHomeRowHeight({ type: 'chat', id: 'c', session: chat('c'), view: view({ preview: { text: 'x', error: false } }) }), bare + 21);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'runGroup', id: 'g', group, age: '1m' }), bare);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'chat', id: 'c', session: chat('c'), view: view({ preview: { text: 'x', error: false } }) }), VOLT_MOBILE_CHAT_ROW_TALL);
+	});
+
+	test('a row\'s avatar, its quiet line and its count', () => {
+		// The same name always gets the same picture; its first letter or digit, whatever leads it.
+		assert.deepStrictEqual(mobileAvatar('shopfront'), mobileAvatar('shopfront'));
+		assert.strictEqual(mobileAvatar('shopfront').initial, 'S');
+		assert.strictEqual(mobileAvatar('  @volt/web').initial, 'V');
+		assert.strictEqual(mobileAvatar('42-things').initial, '4');
+		assert.notStrictEqual(mobileAvatar('shopfront').hue, mobileAvatar('volt').hue);
+		const hue = mobileAvatar('shopfront').hue;
+		assert.ok(Number.isInteger(hue) && hue >= 0 && hue < 360);
+		assert.deepStrictEqual(mobileAvatar(undefined), mobileAvatar(''));
+		assert.strictEqual(mobileAvatar('').initial, 'V');
+
+		const tags = [{ icon: 'queue' as const, text: '2 queued' }, { icon: 'model' as const, text: 'Fable 5.2' }];
+		// allow-any-unicode-next-line
+		assert.strictEqual(chatWhereLine({ project: 'shopfront', branch: 'main', tags, preview: undefined }), 'shopfront · main · 2 queued · Fable 5.2');
+		// The model gives way to the preview it would crowd.
+		// allow-any-unicode-next-line
+		assert.strictEqual(chatWhereLine({ project: 'shopfront', branch: undefined, tags, preview: { text: 'Done', error: false } }), 'shopfront · 2 queued');
+		assert.strictEqual(chatWhereLine({ project: undefined, branch: undefined, tags: [], preview: undefined }), '');
+
+		assert.strictEqual(chatWaitingCount({ attention: undefined }, false), 0);
+		assert.strictEqual(chatWaitingCount({ attention: undefined }, true), 1);
+		assert.strictEqual(chatWaitingCount({ attention: 'question' }, false), 1);
+		assert.strictEqual(chatWaitingCount({ attention: 'approval' }, true), 2);
 	});
 
 	test('a comparison says how far its runs got', () => {

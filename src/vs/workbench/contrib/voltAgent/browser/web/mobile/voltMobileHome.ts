@@ -13,6 +13,7 @@ import './media/voltMobileHome.css';
 import { $, addDisposableListener, append, getWindow, isHTMLElement } from '../../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../../base/browser/ui/list/list.js';
+import { voltFocusForUser } from '../../../../../../base/browser/ui/voltMobile/voltFocusGuard.js';
 import { voltHaptic } from '../../../../../../base/browser/ui/voltMobile/voltTouchFeedback.js';
 import { getVoltViewport, VoltFormFactor } from '../../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { RunOnceScheduler } from '../../../../../../base/common/async.js';
@@ -42,10 +43,12 @@ import { isScratchSession } from '../../home/agentHomeWorkspace.js';
 import { IAgentInboxService } from '../../home/agentInboxService.js';
 import { IAgentThreadLifecycleService } from '../../home/agentThreadLifecycle.js';
 import { OPEN_RUN_GROUP_COMMAND_ID } from '../../runGroups/agentRunGroupCommands.js';
+import { avatarToneOf, createMobileAvatar, IVoltMobileAvatarElement } from './voltMobileAvatar.js';
 import {
-	chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, inboxBadge, inboxEmptyText, inboxTabChats, inboxTabCounts, inboxTabLabel, isWorkingChat, IVoltMobileChatProject, IVoltMobileChatView,
-	IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileHomeRowHeight, runGroupSummary, VOLT_MOBILE_CHATS_TABS, VOLT_MOBILE_INBOX_TABS, VoltMobileChatsTab, VoltMobileHomeRow, VoltMobileInboxTab,
+	chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, chatWaitingCount, chatWhereLine, inboxBadge, inboxEmptyText, inboxTabChats, inboxTabCounts, inboxTabLabel, isWorkingChat, IVoltMobileChatProject, IVoltMobileChatView,
+	IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, runGroupSummary, VOLT_MOBILE_CHATS_TABS, VOLT_MOBILE_INBOX_TABS, VoltMobileChatsTab, VoltMobileHomeRow, VoltMobileInboxTab,
 } from './voltMobileHomeModel.js';
+import { VOLT_MOBILE_STATUS_PILL_ROOM } from './voltMobilePresenceModel.js';
 
 /** The two places of the agent list the phone draws itself. */
 type VoltMobileHomePlace = 'inbox' | 'chats';
@@ -62,34 +65,6 @@ type SectionRow = Extract<VoltMobileHomeRow, { type: 'section' }>;
 type ProjectRow = Extract<VoltMobileHomeRow, { type: 'project' }>;
 type RunGroupRow = Extract<VoltMobileHomeRow, { type: 'runGroup' }>;
 
-/** The glyph before a chat, by what its status badge says; a plain bubble for a chat at rest. */
-function statusIcon(kind: AgentHomeStatusBadgeKind | undefined): ThemeIcon {
-	switch (kind) {
-		case 'input': return Codicon.bellDot;
-		case 'working': return ThemeIcon.modify(Codicon.loading, 'spin');
-		case 'done': return Codicon.passFilled;
-		case 'failed': return Codicon.error;
-		case 'interrupted': return Codicon.warning;
-		case 'limited': return Codicon.clock;
-		case 'stopped': return Codicon.debugStop;
-		case 'draft': return Codicon.edit;
-		case 'woke': return Codicon.bell;
-		case 'imported': return Codicon.cloudDownload;
-		case undefined: return Codicon.comment;
-	}
-}
-
-function tagIcon(icon: IVoltMobileChatView['tags'][number]['icon']): ThemeIcon | undefined {
-	switch (icon) {
-		case 'draft': return Codicon.edit;
-		case 'queue': return Codicon.history;
-		case 'agents': return Codicon.watch;
-		case 'compare': return Codicon.layers;
-		case 'model':
-		case undefined: return undefined;
-	}
-}
-
 function setIcon(slot: HTMLElement, icon: ThemeIcon): void {
 	slot.replaceChildren(renderIcon(icon));
 }
@@ -105,35 +80,45 @@ class HomeDelegate implements IListVirtualDelegate<VoltMobileHomeRow> {
 
 interface IChatTemplate {
 	readonly row: HTMLElement;
-	readonly status: HTMLElement;
-	readonly project: HTMLElement;
-	readonly branch: HTMLElement;
+	readonly avatar: IVoltMobileAvatarElement;
+	readonly title: HTMLElement;
 	readonly pin: HTMLElement;
 	readonly state: HTMLElement;
-	readonly dot: HTMLElement;
-	readonly title: HTMLElement;
+	readonly where: HTMLElement;
 	readonly preview: HTMLElement;
-	readonly tags: HTMLElement;
+	readonly count: HTMLElement;
 }
 
-/** Every row kind shares the chat row's frame: a glyph, then the lines. The list's own row element is left alone. */
+/**
+ * Every row kind shares the chat row's frame: a round avatar, the title with its time at the row's
+ * end, then the quiet lines and a count. The list's own row element is left alone.
+ */
 function chatTemplate(container: HTMLElement): IChatTemplate {
 	const row = append(container, $('.volt-mobile-home-row'));
-	const status = append(row, $('span.status'));
+	const avatar = createMobileAvatar(row);
 	const body = append(row, $('.body'));
-	const meta = append(body, $('.meta'));
-	const where = append(meta, $('span.where'));
-	const project = append(where, $('span.project'));
-	const branch = append(where, $('span.branch'));
-	const pin = append(meta, $('span.pin'));
+	const top = append(body, $('.top'));
+	const title = append(top, $('span.title'));
+	const pin = append(top, $('span.pin'));
 	pin.appendChild(renderIcon(Codicon.pinned));
-	append(meta, $('span.gap'));
-	const state = append(meta, $('span.state'));
-	const dot = append(meta, $('span.unread'));
-	const title = append(body, $('.title'));
-	const preview = append(body, $('.preview'));
-	const tags = append(body, $('.tags'));
-	return { row, status, project, branch, pin, state, dot, title, preview, tags };
+	const state = append(top, $('span.state'));
+	const bottom = append(body, $('.bottom'));
+	const sub = append(bottom, $('.sub'));
+	const where = append(sub, $('span.where'));
+	const preview = append(sub, $('span.preview'));
+	const count = append(bottom, $('span.count'));
+	return { row, avatar, title, pin, state, where, preview, count };
+}
+
+/** The dot on a comparison's avatar, by how far its runs got. */
+function runGroupKind(status: IVoltMobileRunGroup['status']): AgentHomeStatusBadgeKind {
+	switch (status) {
+		case 'needsInput': return 'input';
+		case 'running': return 'working';
+		case 'failed': return 'failed';
+		case 'stopped': return 'stopped';
+		case 'done': return 'done';
+	}
 }
 
 class ChatRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate> {
@@ -146,28 +131,22 @@ class ChatRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate> {
 	renderElement(element: VoltMobileHomeRow, _index: number, template: IChatTemplate): void {
 		const { view } = element as ChatRow;
 		const kind = view.badge?.kind;
-		template.row.className = `volt-mobile-home-row chat${kind ? ` kind-${kind}` : ''}${view.dim ? ' dim' : ''}${view.unread ? ' is-unread' : ''}`;
-		setIcon(template.status, statusIcon(kind));
-		template.project.textContent = view.project ?? localize('voltMobile.home.noProject', "No project");
-		template.branch.textContent = view.branch ?? '';
+		template.row.className = `volt-mobile-home-row chat${kind ? ` kind-${kind}` : ''}${view.dim ? ' dim' : ''}${view.unread ? ' is-unread' : ''}${view.preview ? ' has-preview' : ''}`;
+		template.avatar.set(view.avatar ?? mobileAvatar(view.project || view.title), avatarToneOf(kind, view.unread));
+		template.title.textContent = view.title;
 		template.pin.hidden = !view.pinned;
 		template.state.textContent = view.badge?.label ?? view.age;
 		template.state.classList.toggle('is-status', !!view.badge);
-		template.dot.hidden = !view.unread;
-		template.title.textContent = view.title;
-		template.preview.hidden = !view.preview;
+		// Where the chat works leads its latest lines, quieter than them; alone, it is the whole line.
+		const where = chatWhereLine(view);
+		// allow-any-unicode-next-line
+		template.where.textContent = view.preview ? (where ? `${where} · ` : '') : where || localize('voltMobile.home.noProject', "No project");
 		template.preview.textContent = view.preview?.text ?? '';
 		template.preview.classList.toggle('error', !!view.preview?.error);
-		template.tags.hidden = !view.tags.length;
-		template.tags.replaceChildren(...view.tags.map(tag => {
-			const chip = $(tag.icon === 'model' ? 'span.tag.model' : 'span.tag');
-			const icon = tagIcon(tag.icon);
-			if (icon) {
-				chip.appendChild(renderIcon(icon));
-			}
-			append(chip, $('span.text')).textContent = tag.text;
-			return chip;
-		}));
+		const count = view.count ?? 0;
+		template.count.hidden = count <= 0;
+		template.count.textContent = count > 99 ? '99+' : String(count);
+		template.count.classList.toggle('attention', kind === 'input');
 	}
 
 	disposeTemplate(): void { }
@@ -180,23 +159,21 @@ class RunGroupRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate
 		const template = chatTemplate(container);
 		append(template.row, $('span.chevron')).appendChild(renderIcon(Codicon.chevronRight));
 		template.pin.hidden = true;
-		template.dot.hidden = true;
-		template.tags.hidden = true;
+		template.count.hidden = true;
 		return template;
 	}
 
 	renderElement(element: VoltMobileHomeRow, _index: number, template: IChatTemplate): void {
 		const { group, age } = element as RunGroupRow;
-		const kind: AgentHomeStatusBadgeKind | undefined = group.status === 'needsInput' ? 'input' : group.status === 'running' ? 'working' : group.status === 'failed' ? 'failed' : group.status === 'stopped' ? 'stopped' : 'done';
+		const kind = runGroupKind(group.status);
 		template.row.className = `volt-mobile-home-row run-group kind-${kind}`;
-		setIcon(template.status, statusIcon(kind));
-		template.project.textContent = localize('voltMobile.home.runGroup.kind', "Compare models");
-		template.branch.textContent = '';
+		// A comparison is several chats: the stack stands where one chat's initial would.
+		template.avatar.set(mobileAvatar(group.title), avatarToneOf(kind, false), Codicon.layers);
+		template.title.textContent = group.title;
 		template.state.textContent = age;
 		template.state.classList.remove('is-status');
-		template.title.textContent = group.title;
-		template.preview.hidden = false;
-		template.preview.textContent = runGroupSummary(group);
+		template.where.textContent = runGroupSummary(group);
+		template.preview.textContent = '';
 	}
 
 	disposeTemplate(): void { }
@@ -227,6 +204,7 @@ class SectionRenderer implements IListRenderer<VoltMobileHomeRow, ISectionTempla
 }
 
 interface IProjectTemplate {
+	readonly avatar: IVoltMobileAvatarElement;
 	readonly name: HTMLElement;
 	readonly path: HTMLElement;
 	readonly count: HTMLElement;
@@ -237,17 +215,19 @@ class ProjectRenderer implements IListRenderer<VoltMobileHomeRow, IProjectTempla
 
 	renderTemplate(container: HTMLElement): IProjectTemplate {
 		const row = append(container, $('.volt-mobile-home-row.project'));
-		append(row, $('span.avatar')).appendChild(renderIcon(Codicon.folder));
+		const avatar = createMobileAvatar(row);
 		const body = append(row, $('.body'));
 		const name = append(body, $('.title'));
-		const path = append(body, $('.preview'));
-		const count = append(row, $('span.count'));
+		const path = append(body, $('.path'));
+		const count = append(row, $('span.tally'));
 		append(row, $('span.chevron')).appendChild(renderIcon(Codicon.chevronRight));
-		return { name, path, count };
+		return { avatar, name, path, count };
 	}
 
 	renderElement(element: VoltMobileHomeRow, _index: number, template: IProjectTemplate): void {
 		const { project } = element as ProjectRow;
+		// The same picture its chats carry in the other tabs.
+		template.avatar.set(mobileAvatar(project.name), project.working ? 'working' : undefined);
 		template.name.textContent = project.name;
 		template.path.textContent = project.path ?? '';
 		template.count.textContent = project.working
@@ -293,6 +273,8 @@ export class VoltMobileHome extends Disposable {
 	private readonly searchInput: HTMLInputElement;
 	private readonly searchClear: HTMLButtonElement;
 	private readonly tabsBar: HTMLElement;
+	/** The pill the tabs sit in: one control, the picked tab a lighter pill inside it. */
+	private readonly tabsTrack: HTMLElement;
 	private readonly crumb: HTMLElement;
 	private readonly crumbName: HTMLElement;
 	private readonly listHost: HTMLElement;
@@ -306,6 +288,9 @@ export class VoltMobileHome extends Disposable {
 	private readonly placeStore = this._register(new DisposableStore());
 	private tabs: ITab[] = [];
 	private markRead: HTMLButtonElement | undefined;
+	/** The header's magnifier: the search field is on the page only after a tap on it. */
+	private searchButton: HTMLButtonElement | undefined;
+	private searchOpen = false;
 
 	private place: VoltMobileHomePlace | undefined;
 	private inboxTab: VoltMobileInboxTab = 'all';
@@ -353,8 +338,10 @@ export class VoltMobileHome extends Disposable {
 		this.title = append(header, $('h1.title'));
 		this.actions = append(header, $('.actions'));
 
-		// The search field: a pill, never focused for the user (the keyboard opens only on a tap in it).
+		// The search field: a pill under the title, there only once the header's magnifier is tapped.
+		// That tap is the user asking to type, so it alone gives the field the keyboard.
 		this.search = append(this.element, $('.volt-mobile-home-search'));
+		this.search.hidden = true;
 		append(this.search, $('span.glass')).appendChild(renderIcon(Codicon.search));
 		this.searchInput = append(this.search, $('input')) as HTMLInputElement;
 		this.searchInput.type = 'search';
@@ -365,12 +352,10 @@ export class VoltMobileHome extends Disposable {
 		this.searchInput.setAttribute('autocorrect', 'off');
 		this.searchClear = append(this.search, $('button.clear')) as HTMLButtonElement;
 		this.searchClear.type = 'button';
-		this.searchClear.hidden = true;
-		this.searchClear.setAttribute('aria-label', localize('voltMobile.home.search.clear', "Clear Search"));
 		this.searchClear.appendChild(renderIcon(Codicon.close));
 		this._register(addDisposableListener(this.searchInput, 'input', () => {
 			this.query = this.searchInput.value;
-			this.searchClear.hidden = !this.query;
+			this.syncSearchClear();
 			this.searchSoon.schedule();
 		}));
 		this._register(addDisposableListener(this.searchInput, 'keydown', e => {
@@ -379,10 +364,19 @@ export class VoltMobileHome extends Disposable {
 				this.searchInput.blur();
 			}
 		}));
-		this._register(addDisposableListener(this.searchClear, 'click', () => this.setQuery('')));
+		// The cross empties the field first; on an empty field it puts the search away.
+		this._register(addDisposableListener(this.searchClear, 'click', () => {
+			if (this.query) {
+				this.setQuery('');
+			} else {
+				this.setSearchOpen(false);
+			}
+		}));
+		this.syncSearchClear();
 
 		this.tabsBar = append(this.element, $('.volt-mobile-home-tabs'));
-		this.tabsBar.setAttribute('role', 'tablist');
+		this.tabsTrack = append(this.tabsBar, $('.track'));
+		this.tabsTrack.setAttribute('role', 'tablist');
 
 		// One project's chats, opened from Projects: back to the projects from here.
 		this.crumb = append(this.element, $('.volt-mobile-home-crumb'));
@@ -399,6 +393,8 @@ export class VoltMobileHome extends Disposable {
 			identityProvider: { getId: (row: VoltMobileHomeRow) => row.id },
 			multipleSelectionSupport: false,
 			horizontalScrolling: false,
+			// The status pill floats over the list's foot: the last row scrolls clear of it.
+			paddingBottom: VOLT_MOBILE_STATUS_PILL_ROOM,
 			accessibilityProvider: {
 				getWidgetAriaLabel: () => this.place === 'inbox' ? localize('voltMobile.nav.inbox', "Inbox") : localize('voltMobile.nav.chats', "Chats"),
 				getAriaLabel: rowAriaLabel,
@@ -466,7 +462,7 @@ export class VoltMobileHome extends Disposable {
 		if (place !== this.place) {
 			this.place = place;
 			this.project = undefined;
-			this.setQuery('', false);
+			this.setSearchOpen(false, false);
 			this.renderPlace();
 			this.list.scrollTop = 0;
 		}
@@ -497,14 +493,22 @@ export class VoltMobileHome extends Disposable {
 	private renderPlace(): void {
 		this.placeStore.clear();
 		this.actions.replaceChildren();
-		this.tabsBar.replaceChildren();
+		this.tabsTrack.replaceChildren();
 		this.tabs = [];
 		this.markRead = undefined;
+		this.searchButton = undefined;
 		const inbox = this.place === 'inbox';
 		this.element.dataset.place = this.place;
 		this.title.textContent = inbox ? localize('voltMobile.nav.inbox', "Inbox") : localize('voltMobile.nav.chats', "Chats");
-		this.search.hidden = inbox;
 
+		if (!inbox) {
+			const search = this.searchButton = this.action(Codicon.search, localize('voltMobile.home.search', "Search"));
+			search.setAttribute('aria-expanded', String(this.searchOpen));
+			this.placeStore.add(addDisposableListener(search, 'click', () => {
+				voltHaptic('tick');
+				this.setSearchOpen(!this.searchOpen);
+			}));
+		}
 		if (inbox) {
 			const label = localize('voltMobile.inbox.markAllRead', "Mark All as Read");
 			const button = this.markRead = this.action(Codicon.checkAll, label);
@@ -516,13 +520,13 @@ export class VoltMobileHome extends Disposable {
 				void this.lifecycle.markAllRead();
 			}));
 		} else {
-			const button = this.action(Codicon.edit, localize('voltMobile.home.newChat', "New Chat"));
+			const button = this.action(Codicon.add, localize('voltMobile.home.newChat', "New Chat"));
 			this.placeStore.add(addDisposableListener(button, 'click', () => this.newChat()));
 		}
 
 		const ids: readonly string[] = inbox ? VOLT_MOBILE_INBOX_TABS : VOLT_MOBILE_CHATS_TABS;
 		for (const id of ids) {
-			const button = append(this.tabsBar, $('button.volt-mobile-home-tab')) as HTMLButtonElement;
+			const button = append(this.tabsTrack, $('button.volt-mobile-home-tab')) as HTMLButtonElement;
 			button.type = 'button';
 			button.setAttribute('role', 'tab');
 			button.dataset.tab = id;
@@ -605,10 +609,34 @@ export class VoltMobileHome extends Disposable {
 	private setQuery(query: string, refresh = true): void {
 		this.query = query;
 		this.searchInput.value = query;
-		this.searchClear.hidden = !query;
+		this.syncSearchClear();
 		if (refresh) {
 			this.refresh(true);
 		}
+	}
+
+	private syncSearchClear(): void {
+		this.searchClear.setAttribute('aria-label', this.query
+			? localize('voltMobile.home.search.clear', "Clear Search")
+			: localize('voltMobile.home.search.close', "Close Search"));
+	}
+
+	/**
+	 * Shows the search field under the title, or puts it away with what was typed in it. Opened by
+	 * the magnifier, the field takes the keyboard: that tap asked for it. Nothing else focuses it.
+	 */
+	private setSearchOpen(open: boolean, refresh = true): void {
+		const had = this.query;
+		this.searchOpen = open;
+		this.search.hidden = !open;
+		this.searchButton?.classList.toggle('active', open);
+		this.searchButton?.setAttribute('aria-expanded', String(open));
+		if (open) {
+			voltFocusForUser(this.searchInput);
+			return;
+		}
+		this.searchInput.blur();
+		this.setQuery('', refresh && !!had);
 	}
 
 	private openProject(project: IVoltMobileChatProject | undefined): void {
@@ -707,6 +735,8 @@ export class VoltMobileHome extends Disposable {
 			dim: !!session.settled || !!session.snoozed || !!session.archived,
 			preview: chatPreview(session, title),
 			tags,
+			avatar: mobileAvatar(where?.project || session.workspaceLabel || title),
+			count: chatWaitingCount(session, unread),
 		};
 	}
 

@@ -216,22 +216,60 @@ export function runGroupSummary(group: IVoltMobileRunGroup): string {
 	return parts.join(' · ');
 }
 
+/** A chat's round picture: its project's initial on a circle tinted by the project's name. */
+export interface IVoltMobileAvatar {
+	readonly initial: string;
+	/** 0 to 359: the same name always gets the same hue. */
+	readonly hue: number;
+}
+
+/** The avatar of `name` (a project, else a chat's title): its first letter or digit, and a hue of its own. */
+export function mobileAvatar(name: string | undefined): IVoltMobileAvatar {
+	const text = (name ?? '').trim();
+	const first = /[\p{L}\p{N}]/u.exec(text)?.[0] ?? '';
+	let hash = 0;
+	for (let i = 0; i < text.length; i++) {
+		hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+	}
+	return { initial: first ? first.toUpperCase() : 'V', hue: text ? hash % 360 : 210 };
+}
+
 /** What a chat's row draws. Worked out once per refresh, so drawing and measuring a row reads nothing else. */
 export interface IVoltMobileChatView {
 	readonly title: string;
 	readonly project?: string;
 	readonly branch?: string;
-	/** The status after the project ("Working 2m", "Failed"); its age takes the place when there is none. */
+	/** The status beside the title ("Working 2m", "Failed"); its age takes the place when there is none. */
 	readonly badge?: IAgentHomeStatusBadge;
 	readonly age: string;
 	readonly unread: boolean;
 	readonly pinned: boolean;
 	/** Put away (settled, snoozed, archived): drawn quieter. */
 	readonly dim: boolean;
-	/** The line under the title: the latest reply, or why the run failed. */
+	/** The lines under the title: the latest reply, or why the run failed. */
 	readonly preview?: { readonly text: string; readonly error: boolean };
-	/** Small labels under that: a draft, queued prompts, subagents, a comparison, the model. */
+	/** Small labels: a draft, queued prompts, subagents, a comparison, the model. */
 	readonly tags: readonly { readonly icon?: 'draft' | 'queue' | 'agents' | 'compare' | 'model'; readonly text: string }[];
+	/** The round picture before the row; the project's when the row gives none. */
+	readonly avatar?: IVoltMobileAvatar;
+	/** How many things in the chat wait on the user (a reply not read, a question): the count at the row's end. */
+	readonly count?: number;
+}
+
+/** What waits on the user in a chat: a finished reply not read yet, and an approval or a question. */
+export function chatWaitingCount(session: Pick<IAgentSessionMeta, 'attention'>, unread: boolean): number {
+	return (unread ? 1 : 0) + (session.attention ? 1 : 0);
+}
+
+/**
+ * The quiet words before a row's preview: where the chat works and what it carries (the project,
+ * the branch, "2 queued"), with a middle dot between them. The model closes the line only when the
+ * chat has no preview to make room for.
+ */
+export function chatWhereLine(view: Pick<IVoltMobileChatView, 'project' | 'branch' | 'tags' | 'preview'>): string {
+	const parts = [view.project, view.branch, ...view.tags.filter(tag => tag.icon !== 'model' || !view.preview).map(tag => tag.text)].filter(Boolean);
+	// allow-any-unicode-next-line
+	return parts.join(' · ');
 }
 
 export type VoltMobileHomeRow =
@@ -344,24 +382,21 @@ export function chatsRows(input: IVoltMobileChatsInput): VoltMobileHomeRow[] {
 
 //#region Row heights (the list is virtual: every row's height is known before it is drawn)
 
-/** The phone app's chat row: 14px above and below, the project line, the title, then what the chat has. */
-const ROW_PAD = 14;
-const META_LINE = 18;
-const TITLE_LINE = 22;
-const PREVIEW_LINE = 21;
-const TAGS_LINE = 23;
+/** A chat's row: a 48px avatar, the title, then one line (where it works) or two (its latest lines). */
+export const VOLT_MOBILE_CHAT_ROW_HEIGHT = 72;
+export const VOLT_MOBILE_CHAT_ROW_TALL = 88;
 export const VOLT_MOBILE_SECTION_HEIGHT = 44;
-export const VOLT_MOBILE_PROJECT_HEIGHT = 64;
+export const VOLT_MOBILE_PROJECT_HEIGHT = 72;
 
-export function chatRowHeight(view: Pick<IVoltMobileChatView, 'preview' | 'tags'>): number {
-	return ROW_PAD + META_LINE + 2 + TITLE_LINE + (view.preview ? PREVIEW_LINE : 0) + (view.tags.length ? TAGS_LINE : 0) + ROW_PAD;
+export function chatRowHeight(view: Pick<IVoltMobileChatView, 'preview'>): number {
+	return view.preview ? VOLT_MOBILE_CHAT_ROW_TALL : VOLT_MOBILE_CHAT_ROW_HEIGHT;
 }
 
 export function mobileHomeRowHeight(row: VoltMobileHomeRow): number {
 	switch (row.type) {
 		case 'section': return VOLT_MOBILE_SECTION_HEIGHT;
 		case 'project': return VOLT_MOBILE_PROJECT_HEIGHT;
-		case 'runGroup': return chatRowHeight({ preview: { text: '', error: false }, tags: [] });
+		case 'runGroup': return VOLT_MOBILE_CHAT_ROW_HEIGHT;
 		case 'chat': return chatRowHeight(row.view);
 	}
 }

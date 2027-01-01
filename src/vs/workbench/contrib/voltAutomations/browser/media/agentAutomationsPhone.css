@@ -1,0 +1,144 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The automations on a phone (automationPhoneGrid.ts): two columns of cards where the desktop has
+ * its table. Colours are the page's own (`--volt-auto-*`, agentAutomations.css).
+ */
+
+/* One class more than the phone's sideways-scrolling table (voltMobileWorkbench.css), whichever loads last. */
+.monaco-workbench .volt-auto-page .volt-auto-card.volt-auto-table.phone-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 10px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	overflow: visible;
+}
+
+.volt-auto-phone-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	min-height: 138px;
+	padding: 14px;
+	box-sizing: border-box;
+	border: 1px solid var(--volt-auto-hair);
+	border-radius: 20px;
+	background: var(--volt-auto-fill);
+	color: var(--volt-auto-fg);
+	cursor: pointer;
+	transition: scale 160ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 160ms ease-out;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.volt-auto-phone-card:is(.volt-pressed, :active) {
+	scale: 0.97;
+	background: var(--volt-auto-line);
+}
+
+.volt-auto-phone-card:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.volt-auto-phone-card > .top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: auto;
+	padding-bottom: 12px;
+}
+
+/* What starts it, on a round plate. */
+.volt-auto-phone-card .icon {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	color: var(--volt-auto-fg);
+}
+
+.volt-auto-phone-card .icon > svg {
+	width: 18px;
+	height: 18px;
+}
+
+.monaco-workbench .volt-auto-phone-card .icon .codicon[class*='codicon-'] {
+	font-size: 18px;
+	color: inherit;
+}
+
+/* The page's own switch, a finger wide. */
+.volt-auto-phone-card .volt-auto-switch {
+	width: 48px;
+	height: 28px;
+	transition: background-color 160ms ease-out;
+}
+
+.volt-auto-phone-card .volt-auto-switch .thumb {
+	width: 24px;
+	height: 24px;
+	left: 0;
+	translate: 2px 0;
+	transition: translate 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.volt-auto-phone-card .volt-auto-switch.on .thumb {
+	left: 0;
+	translate: 22px 0;
+}
+
+.volt-auto-phone-card > .name {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	font-size: 15px;
+	line-height: 20px;
+	font-weight: 600;
+	letter-spacing: -0.1px;
+}
+
+.volt-auto-phone-card > .next {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--volt-auto-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-auto-phone-card > .next > .when {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Off: the card stays, quieter. */
+.volt-auto-phone-card.off .icon,
+.volt-auto-phone-card.off > .name {
+	opacity: 0.55;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-auto-phone-card,
+.monaco-workbench.volt-mobile-reduced-motion .volt-auto-phone-card .volt-auto-switch,
+.monaco-workbench.volt-mobile-reduced-motion .volt-auto-phone-card .volt-auto-switch .thumb {
+	transition: none;
+	scale: none;
+}

@@ -6,6 +6,7 @@
 import { $, addDisposableListener, append, clearNode, getWindow, isHTMLElement } from '../../../../base/browser/dom.js';
 import { status } from '../../../../base/browser/ui/aria/aria.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { getVoltViewport } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { IntervalTimer, RunOnceScheduler } from '../../../../base/common/async.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { toErrorMessage } from '../../../../base/common/errorMessage.js';
@@ -31,6 +32,8 @@ import { showVoltMenu } from '../../voltAgent/browser/ui/menu/voltMenu.js';
 import { AutomationCalendarView, CalendarView } from './automationCalendarView.js';
 import { AutomationComposer } from './automationComposer.js';
 import { automationJson } from './automationDetailView.js';
+import { automationPhoneCards } from './automationPhoneCardsModel.js';
+import { renderAutomationPhoneGrid, showsAutomationPhoneGrid } from './automationPhoneGrid.js';
 import { OPEN_AGENT_CUSTOMIZE_COMMAND_ID } from '../../voltAgent/browser/editor/agentEditorInput.js';
 import { formatAge, formatNextShort, formatScheduleWhen } from '../../voltAgent/browser/automations/automationFormat.js';
 import { arrowUpRightIcon, clockIcon, providerIcon, templateIcon, toolKindIcon } from '../../voltAgent/browser/automations/automationIcons.js';
@@ -187,6 +190,17 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		this.renderWorkflowsPromo(templates);
 
 		this._register(automations.onDidChange(() => this.redraw.schedule()));
+		// A window that becomes a phone's size (or stops being one) swaps the table and the cards.
+		const viewport = getVoltViewport();
+		if (viewport) {
+			let phone = showsAutomationPhoneGrid();
+			this._register(viewport.onDidChange(() => {
+				if (showsAutomationPhoneGrid() !== phone) {
+					phone = !phone;
+					this.redraw.schedule();
+				}
+			}));
+		}
 		this.renderDynamic();
 	}
 
@@ -543,7 +557,35 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		const focused = isHTMLElement(active) && active.parentElement === this.table ? active.dataset.automation : undefined;
 		this.tableStore.clear();
 		clearNode(this.table);
+		// A phone gets the automations as cards, two to a row (automationPhoneGrid.ts); the views' tabs
+		// over them still lead to the calendar.
+		const phone = showsAutomationPhoneGrid();
+		this.table.classList.toggle('phone-grid', phone);
+		this.table.setAttribute('role', phone ? 'list' : 'grid');
 		if (this.view !== 'list' || this.state !== 'list') {
+			this.host.relayout();
+			return;
+		}
+		if (phone) {
+			const shown = this.visible();
+			renderAutomationPhoneGrid(this.table, automationPhoneCards(shown), Date.now(), this.tableStore, {
+				open: id => this.host.navigate({ page: 'detail', id, tab: 'runs' }),
+				setEnabled: (id, enabled) => this.automations.setEnabled(id, enabled),
+				failed: (_id, error) => this.notifications.error(localize('voltAutomations.phone.toggleFailed', "The automation could not be changed: {0}", toErrorMessage(error))),
+				menu: (anchor, id) => {
+					const automation = this.automations.get(id);
+					if (automation) {
+						this.showRowMenu(anchor, automation);
+					}
+				},
+			});
+			if (focused) {
+				for (const card of this.table.children) {
+					if (isHTMLElement(card) && card.dataset.automation === focused) {
+						card.focus({ preventScroll: true });
+					}
+				}
+			}
 			this.host.relayout();
 			return;
 		}

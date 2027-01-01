@@ -4,10 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 /*
- * The phone's Inbox and Chats (voltMobileHome.ts): the phone app's page over the agent list. A
- * large title, a search pill, filter chips with counts, and rows that read project, status, title,
- * latest line. Sizes and weights are the phone app's (apps/mobile/src/theme, ui); colours are the
- * workbench theme's, so every Volt theme gets the page.
+ * The phone's Inbox and Chats (voltMobileHome.ts): a page over the agent list. A large title with
+ * round actions beside it, a search pill that opens from the magnifier, the tabs as one segmented
+ * pill, and rows that read avatar, title, time, latest lines, count. Colours are the workbench
+ * theme's, so every Volt theme gets the page.
  */
 
 /* The part the agent list lives in becomes the page's box (only where it is not positioned already). */
@@ -57,10 +57,10 @@
 .volt-mobile-home-header {
 	flex: none;
 	display: flex;
-	align-items: flex-end;
-	gap: 4px;
-	min-height: 52px;
-	padding: 8px 8px 6px 20px;
+	align-items: center;
+	gap: 8px;
+	min-height: 60px;
+	padding: 10px 16px 6px 20px;
 	box-sizing: border-box;
 }
 
@@ -71,34 +71,43 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 28px;
-	line-height: 34px;
+	font-size: 32px;
+	line-height: 40px;
 	font-weight: 700;
-	letter-spacing: -0.6px;
+	letter-spacing: -0.8px;
 }
 
 .volt-mobile-home-header > .actions {
 	flex: none;
 	display: flex;
 	align-items: center;
+	gap: 8px;
 }
 
+/* Round, a finger wide, in the lists' fill: search and New Chat beside the title. */
 .volt-mobile-home-action {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 40px;
-	height: 40px;
+	width: 44px;
+	height: 44px;
 	padding: 0;
 	border: 0;
-	border-radius: 20px;
-	background: transparent;
+	border-radius: 22px;
+	background: var(--vmh-fill);
 	color: var(--vmh-fg);
 	cursor: pointer;
+	transition: scale var(--volt-motion-short, 160ms) cubic-bezier(0.2, 0.8, 0.2, 1), background-color var(--volt-motion-short, 160ms) ease-out;
 }
 
 .volt-mobile-home-action:is(.volt-pressed, :active) {
-	background: var(--vmh-fill);
+	background: var(--vmh-stroke);
+	scale: 0.92;
+}
+
+/* The magnifier while its field is open. */
+.volt-mobile-home-action.active {
+	background: var(--vmh-tonal);
 }
 
 .volt-mobile-home-action:focus-visible {
@@ -124,6 +133,16 @@
 	box-sizing: border-box;
 	border-radius: 22px;
 	background: var(--vmh-fill);
+	/* It is put on the page by the magnifier: it comes in from under the title. */
+	animation: volt-mobile-home-search-in var(--volt-motion-short, 160ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes volt-mobile-home-search-in {
+	from { opacity: 0; translate: 0 -6px; }
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-search {
+	animation: none;
 }
 
 .volt-mobile-home-search:focus-within {
@@ -187,15 +206,14 @@
 	background: var(--vmh-fill);
 }
 
-/* ---- Tabs: filter chips with counts, in a row that scrolls sideways ------------------------- */
+/* ---- Tabs: one segmented pill, the picked tab a lighter pill in it; it scrolls sideways ------ */
 
 .volt-mobile-home-tabs {
 	position: relative;
 	flex: none;
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	padding: 8px 16px;
+	padding: 8px 16px 10px;
 	overflow-x: auto;
 	overflow-y: hidden;
 	scrollbar-width: none;
@@ -207,23 +225,34 @@
 	display: none;
 }
 
+.volt-mobile-home-tabs > .track {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 21px;
+	background: var(--vmh-fill);
+}
+
 .volt-mobile-home-tab {
 	flex: none;
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 34px;
+	height: 36px;
 	padding: 0 14px;
 	box-sizing: border-box;
-	border: 1px solid var(--vmh-stroke);
-	border-radius: 17px;
+	border: 0;
+	border-radius: 18px;
 	background: transparent;
-	color: var(--vmh-fg);
+	color: var(--vmh-fg-secondary);
 	font: inherit;
 	font-size: 14px;
 	font-weight: 500;
 	white-space: nowrap;
 	cursor: pointer;
+	transition: background-color var(--volt-motion-short, 160ms) ease-out, color var(--volt-motion-short, 160ms) ease-out;
 }
 
 .volt-mobile-home-tab:is(.volt-pressed, :active) {
@@ -231,8 +260,8 @@
 }
 
 .volt-mobile-home-tab.selected {
-	border-color: var(--vmh-tonal);
-	background: var(--vmh-tonal);
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, var(--vmh-surface));
+	color: var(--vmh-fg);
 	font-weight: 600;
 }
 
@@ -354,17 +383,35 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/*
+ * A row: a round avatar, the title with its time at the row's end, then the quiet lines and a
+ * count. The padding is inside the row, so its hover and press reach both edges of the page.
+ */
 .volt-mobile-home-row {
+	position: relative;
 	display: flex;
+	align-items: center;
 	gap: 14px;
 	height: 100%;
-	padding: 14px 16px;
+	padding: 0 16px 0 18px;
 	box-sizing: border-box;
 	color: var(--vmh-fg);
 	--vmh-tone: var(--vmh-fg-tertiary);
 }
 
-.volt-mobile-home-row.dim > :is(.status, .body) {
+/* The hairline under a row starts where its text does, past the avatar. */
+.volt-mobile-home-row::after {
+	content: '';
+	position: absolute;
+	left: 80px;
+	right: 0;
+	bottom: 0;
+	height: 1px;
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	pointer-events: none;
+}
+
+.volt-mobile-home-row.dim > :is(.volt-mobile-avatar, .body) {
 	opacity: 0.62;
 }
 
@@ -374,90 +421,25 @@
 .volt-mobile-home-row.kind-failed { --vmh-tone: var(--vmh-danger); }
 .volt-mobile-home-row:is(.kind-interrupted, .kind-limited) { --vmh-tone: var(--vmh-warning); }
 
-.volt-mobile-home-row > .status {
-	flex: none;
-	display: flex;
-	justify-content: center;
-	width: 24px;
-	padding-top: 1px;
-	color: var(--vmh-tone);
-}
-
-.monaco-workbench .volt-mobile-home .volt-mobile-home-row > .status .codicon[class*='codicon-'] {
-	font-size: 18px;
-	color: inherit;
-}
-
 .volt-mobile-home-row > .body {
 	flex: 1;
 	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 2px;
 }
 
-.volt-mobile-home-row .meta {
+.volt-mobile-home-row .top {
 	display: flex;
-	align-items: center;
+	align-items: baseline;
 	gap: 6px;
-	height: 18px;
-	font-size: 13px;
-	line-height: 18px;
-	color: var(--vmh-fg-tertiary);
-}
-
-.volt-mobile-home-row .meta > .where {
-	flex: 0 1 auto;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-.volt-mobile-home-row .meta .branch {
-	color: var(--vmh-fg-quaternary);
-}
-
-.volt-mobile-home-row .meta .branch:not(:empty) {
-	margin-left: 8px;
-}
-
-.volt-mobile-home-row .meta > .pin {
-	flex: none;
-	display: flex;
-	color: var(--vmh-fg-quaternary);
-}
-
-.monaco-workbench .volt-mobile-home .volt-mobile-home-row .meta > .pin .codicon[class*='codicon-'] {
-	font-size: 11px;
-	color: inherit;
-}
-
-.volt-mobile-home-row .meta > .gap {
-	flex: 1;
-}
-
-.volt-mobile-home-row .meta > .state {
-	flex: none;
-	color: var(--vmh-fg-quaternary);
-	font-variant-numeric: tabular-nums;
-	white-space: nowrap;
-}
-
-.volt-mobile-home-row .meta > .state.is-status {
-	color: var(--vmh-tone);
-	font-weight: 600;
-}
-
-.volt-mobile-home-row .meta > .unread {
-	flex: none;
-	width: 8px;
-	height: 8px;
-	margin-left: 2px;
-	border-radius: 4px;
-	background: var(--vmh-accent);
+	height: 22px;
 }
 
 .volt-mobile-home-row .title {
-	margin-top: 2px;
-	height: 22px;
+	flex: 0 1 auto;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -471,63 +453,87 @@
 	font-weight: 700;
 }
 
-.volt-mobile-home-row .preview {
-	margin-top: 2px;
-	height: 19px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 14px;
-	line-height: 19px;
-	color: var(--vmh-fg-tertiary);
-}
-
-.volt-mobile-home-row .preview.error {
-	color: var(--vmh-danger);
-}
-
-.volt-mobile-home-row .tags {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 18px;
-	margin-top: 5px;
-	overflow: hidden;
-}
-
-.volt-mobile-home-row .tags > .tag {
+.volt-mobile-home-row .top > .pin {
 	flex: none;
 	display: flex;
-	align-items: center;
-	gap: 3px;
-	height: 18px;
-	padding: 0 6px;
-	box-sizing: border-box;
-	border-radius: 6px;
-	background: var(--vmh-fill);
-	color: var(--vmh-fg-tertiary);
-	font-size: 12px;
-	line-height: 18px;
-	white-space: nowrap;
-}
-
-/* The model: its name alone, after the labels, cut short when the row runs out. */
-.volt-mobile-home-row .tags > .tag.model {
-	flex: 0 1 auto;
-	min-width: 0;
-	padding: 0;
-	background: transparent;
+	align-self: center;
 	color: var(--vmh-fg-quaternary);
 }
 
-.volt-mobile-home-row .tags > .tag.model > .text {
-	overflow: hidden;
-	text-overflow: ellipsis;
+.monaco-workbench .volt-mobile-home .volt-mobile-home-row .top > .pin .codicon[class*='codicon-'] {
+	font-size: 11px;
+	color: inherit;
 }
 
-.monaco-workbench .volt-mobile-home .volt-mobile-home-row .tags .codicon[class*='codicon-'] {
-	font-size: 10px;
-	color: inherit;
+/* The time, or what the chat is doing in its status' colour, at the row's end. */
+.volt-mobile-home-row .top > .state {
+	flex: none;
+	margin-left: auto;
+	padding-left: 6px;
+	font-size: 13px;
+	line-height: 22px;
+	color: var(--vmh-fg-quaternary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.volt-mobile-home-row .top > .state.is-status {
+	color: var(--vmh-tone);
+	font-weight: 600;
+}
+
+.volt-mobile-home-row .bottom {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+}
+
+/* One line; a chat with a preview gets two, cut with an ellipsis. */
+.volt-mobile-home-row .sub {
+	flex: 1;
+	min-width: 0;
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+	overflow: hidden;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-tertiary);
+	overflow-wrap: anywhere;
+}
+
+.volt-mobile-home-row.has-preview .sub {
+	-webkit-line-clamp: 2;
+}
+
+.volt-mobile-home-row.has-preview .sub > .where {
+	color: var(--vmh-fg-quaternary);
+}
+
+.volt-mobile-home-row .sub > .preview.error {
+	color: var(--vmh-danger);
+}
+
+/* What waits on you in the chat, at the end of its lines. */
+.volt-mobile-home-row .bottom > .count {
+	flex: none;
+	min-width: 20px;
+	height: 20px;
+	padding: 0 6px;
+	box-sizing: border-box;
+	border-radius: 10px;
+	background: var(--vmh-accent);
+	color: var(--vscode-button-foreground, #fff);
+	font-size: 12px;
+	line-height: 20px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.volt-mobile-home-row .bottom > .count.attention {
+	background: var(--vmh-warning);
+	color: #111;
 }
 
 .volt-mobile-home-row > .chevron {
@@ -542,50 +548,36 @@
 	color: inherit;
 }
 
-/* A project: its folder in a rounded square, the name, where it is, how many chats. */
-.volt-mobile-home-row.project {
-	align-items: center;
-	gap: 12px;
-	padding: 12px 16px;
-}
-
-.volt-mobile-home-row.project > .avatar {
+/* A project: its initial, the name, where it is, how many chats. */
+.volt-mobile-home-row.project > .body > .title {
 	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 40px;
-	height: 40px;
-	border-radius: 12px;
-	background: var(--vmh-fill);
-	color: var(--vmh-fg-secondary);
 }
 
-.monaco-workbench .volt-mobile-home .volt-mobile-home-row.project > .avatar .codicon[class*='codicon-'] {
-	font-size: 20px;
-	color: inherit;
+.volt-mobile-home-row.project .path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-tertiary);
 }
 
-.volt-mobile-home-row.project .title {
-	margin-top: 0;
-	height: 21px;
-	line-height: 21px;
-}
-
-.volt-mobile-home-row.project .preview {
-	margin-top: 0;
-}
-
-.volt-mobile-home-row.project > .count {
+.volt-mobile-home-row.project > .tally {
 	flex: none;
 	font-size: 14px;
 	color: var(--vmh-fg-tertiary);
 	font-variant-numeric: tabular-nums;
 }
 
-.volt-mobile-home-row.project > .count.working {
+.volt-mobile-home-row.project > .tally.working {
 	color: var(--vmh-info);
 	font-weight: 600;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-action,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-tab {
+	transition: none;
+	scale: none;
 }
 
 /* ---- Nothing to list ------------------------------------------------------------------------ */

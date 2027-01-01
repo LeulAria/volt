@@ -44,23 +44,27 @@
 
 /* ---- Bottom navigation ------------------------------------------------------------------ */
 
+/*
+ * A pill that floats over the bottom edge (voltMobileNavigation.ts). The strip it floats in is the
+ * workbench's own: the grid ends above it, so no page, composer or list is ever under the bar.
+ * Every place is an icon; the one on screen opens into a lighter pill with its name.
+ */
 .volt-mobile-nav {
 	display: none;
 }
 
 .monaco-workbench.volt-mobile-phone > .volt-mobile-nav {
-	display: grid;
-	grid-template-columns: repeat(var(--volt-mobile-nav-count, 5), minmax(0, 1fr));
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
 	position: absolute;
 	left: 0;
 	right: 0;
 	bottom: 0;
 	z-index: 80;
-	height: var(--volt-mobile-nav-height, 48px);
-	padding: 0 var(--volt-safe-right, 0px) var(--volt-safe-bottom, 0px) var(--volt-safe-left, 0px);
-	box-sizing: content-box;
+	padding: 0 calc(var(--volt-safe-right, 0px) + 12px) 0 calc(var(--volt-safe-left, 0px) + 12px);
+	box-sizing: border-box;
 	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
-	border-top: 1px solid color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
 	-webkit-user-select: none;
 	user-select: none;
 }
@@ -69,22 +73,54 @@
 	display: none;
 }
 
-.volt-mobile-nav-item {
+.volt-mobile-nav-pill {
 	display: flex;
-	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	max-width: 100%;
+	height: var(--volt-mobile-nav-height, 48px);
+	padding: 4px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
+	border-radius: calc(var(--volt-mobile-nav-height, 48px) / 2);
+	/* Opaque: a little lighter than the window it floats over. */
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, var(--volt-agent-window-bg-base, var(--vscode-editor-background)));
+	box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.volt-mobile-nav-item {
+	position: relative;
+	flex: none;
+	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: 3px;
-	min-width: 0;
-	padding: 0;
+	height: 100%;
+	min-width: 48px;
+	padding: 0 6px;
 	border: 0;
-	background: none;
-	/* Grey at rest; the one on screen is bright on a plate, as on the rail. */
-	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
+	border-radius: 20px;
+	background: transparent;
+	/* Grey at rest; the one on screen is bright on a lighter pill. */
+	color: color-mix(in srgb, var(--vscode-foreground) 50%, transparent);
 	font: inherit;
 	cursor: pointer;
 	-webkit-tap-highlight-color: transparent;
-	transition: color 180ms ease-out;
+	transition: background-color 180ms ease-out, color 180ms ease-out, padding 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* A finger lands on the whole height of the bar's strip, not only on the pill. */
+.volt-mobile-nav-item::before {
+	content: '';
+	position: absolute;
+	inset: -10px 0;
+}
+
+.volt-mobile-nav-item.active {
+	flex: 0 1 auto;
+	min-width: 48px;
+	padding: 0 14px 0 6px;
+	background: color-mix(in srgb, var(--vscode-foreground) 15%, transparent);
+	color: var(--vscode-foreground);
 }
 
 .volt-mobile-nav-indicator {
@@ -92,14 +128,34 @@
 	align-items: center;
 	justify-content: center;
 	position: relative;
-	width: clamp(40px, 12vw, 52px);
-	height: 36px;
-	border-radius: 9px;
-	transition: scale 200ms cubic-bezier(0.2, 0, 0, 1), background-color 180ms ease-out;
+	flex: none;
+	width: 36px;
+	height: min(36px, 100%);
+	border-radius: 18px;
+	transition: scale 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.volt-mobile-nav-item.active .volt-mobile-nav-indicator {
-	background: color-mix(in srgb, var(--vscode-foreground) 11%, transparent);
+/*
+ * The place's name: nothing wide at rest, its text's own width on the tab on screen (set by the
+ * bar). Only this small box changes size, and it takes 180ms.
+ */
+.volt-mobile-nav-label {
+	display: block;
+	max-width: 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	opacity: 0;
+	font-size: 13px;
+	line-height: 18px;
+	font-weight: 600;
+	letter-spacing: -0.1px;
+	transition: max-width 180ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 140ms ease-out;
+}
+
+.volt-mobile-nav-item.active .volt-mobile-nav-label {
+	opacity: 1;
 }
 
 /* What waits on you, on the icon's shoulder. */
@@ -146,11 +202,9 @@
 	font-size: 19px;
 }
 
-.volt-mobile-nav-item.active {
-	color: var(--vscode-foreground);
-}
-
-.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-indicator {
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-item,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-indicator,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-label {
 	transition: none;
 	scale: none;
 }
@@ -164,6 +218,12 @@
 	width: 22px;
 	height: 22px;
 	stroke-width: 1.3;
+}
+
+/* One class more than the rule below that drops the box a tap leaves: a keyboard still gets its ring. */
+.monaco-workbench.volt-mobile-phone .volt-mobile-nav .volt-mobile-nav-item:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
 }
 
 /* Beats style.css's `.monaco-workbench button:focus` box; the indicator ring below marks keyboard focus. */
@@ -185,9 +245,6 @@
 	outline: none !important;
 }
 
-.volt-mobile-nav-item:focus-visible .volt-mobile-nav-indicator {
-	outline: 1px solid var(--vscode-focusBorder);
-}
 
 /* ---- The side bar's views as pages (layout.ts setSideBarPageOpen) ----------------------- */
 
