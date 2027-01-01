@@ -154,7 +154,7 @@ function GoogleSignIn() {
     setBusy(true);
     setError("");
     try {
-      await signInWithGoogle("/account");
+      await signInWithGoogle("/connect");
     } catch (reason) {
       setError(
         reason instanceof Error

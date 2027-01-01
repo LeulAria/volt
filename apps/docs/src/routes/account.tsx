@@ -1,10 +1,9 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   ArrowUpRight,
   LogOut,
   Plus,
-  QrCode,
   Server,
   Trash2,
 } from "lucide-react";
@@ -128,66 +127,21 @@ function Account({ user }: { user: SiteUser }) {
         </button>
       </div>
 
+      {/* A plain link: /connect is its own page (the connect app), not a route of this one. */}
+      <a
+        href="/connect"
+        className={`mt-8 inline-flex h-11 items-center justify-center gap-2 rounded-[8px] bg-white px-5 text-[14px] font-medium text-black transition-colors hover:bg-white/85 ${focusRing}`}
+      >
+        Open Volt
+        <ArrowRight className="size-4" />
+      </a>
+
       <YourDevices />
 
       <YourVolts />
-
-      <h2 className="mt-16 text-[22px] font-medium tracking-[-0.02em] text-white">
-        Connect this browser to your Volt
-      </h2>
-      <div className="mt-5 grid grid-cols-1 gap-px border border-white/[0.08] bg-white/[0.08] md:grid-cols-3">
-        {STEPS.map((step, index) => (
-          <div key={step.title} className="bg-[#0a0d0c] p-5 md:p-6">
-            <p className="font-mono text-[11px] text-white/35">
-              {String(index + 1).padStart(2, "0")}
-            </p>
-            <h3 className="mt-2 flex items-center gap-2 text-[15px] font-semibold text-white">
-              {step.icon}
-              {step.title}
-            </h3>
-            <p className="mt-2 text-pretty text-[14px] leading-[1.65] text-white/55">
-              {step.body}
-            </p>
-          </div>
-        ))}
-      </div>
-      <Link
-        to="/docs/$"
-        params={{ _splat: "remote/web-and-phone" }}
-        className={`mt-6 inline-flex items-center gap-1.5 rounded-md text-[14px] text-white/60 underline underline-offset-4 transition-colors hover:text-white ${focusRing}`}
-      >
-        Volt on the web and your phone
-        <ArrowRight className="size-3.5" />
-      </Link>
     </>
   );
 }
-
-const STEPS = [
-  {
-    title: "Get a code",
-    icon: <QrCode className="size-4 text-white/60" />,
-    body: (
-      <>
-        In Volt on your computer, open{" "}
-        <strong className="font-medium text-white/85">
-          Settings &gt; Devices &gt; Add Device
-        </strong>
-        . It shows a code and a QR code, valid for 10 minutes.
-      </>
-    ),
-  },
-  {
-    title: "Open your Volt",
-    icon: <ArrowUpRight className="size-4 text-white/60" />,
-    body: "Choose Open next to one of your Volts above. That takes this browser to its sign-in page.",
-  },
-  {
-    title: "Enter the code",
-    icon: <Server className="size-4 text-white/60" />,
-    body: "Type the code there, or scan the QR code with the Volt phone app. The browser is then paired with your Volt.",
-  },
-];
 
 function YourVolts() {
   const [volts, setVolts] = useState<SavedVolt[] | undefined>();
@@ -258,6 +212,11 @@ function YourVolts() {
       method: "DELETE",
     });
     setRemoving("");
+  }
+
+  // Saved relay addresses are the older way in: shown only to accounts that already have some.
+  if (!volts?.length) {
+    return null;
   }
 
   return (
