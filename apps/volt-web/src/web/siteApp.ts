@@ -67,30 +67,57 @@ interface IFrame {
 	readonly stage: HTMLElement;
 	readonly sidebarStatus: HTMLElement;
 	readonly avatar: HTMLElement;
+	/** The quiet "Connecting…" status of a reload (no card). */
+	readonly boot: HTMLElement;
+	readonly toast: HTMLElement;
 }
 
-/** Volt's own frame, empty, in the colors of the workbench that replaces it. */
+/**
+ * Volt's agent window, drawn in CSS: rail, sidebar with a draft, the empty chat with its composer,
+ * the status bar. It stands where the computer's workbench will be, in its colors, until it loads.
+ */
 function frame(): IFrame {
 	const card = h('section', { class: 'connect-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'connect-title' });
 	const sidebarStatus = h('div', { class: 'sb-empty' });
-	const avatar = h('button', { class: 'rail-avatar', type: 'button', 'aria-label': 'Account' });
+	const avatar = h('button', { class: 'rail-avatar', type: 'button', 'aria-label': 'Account', 'aria-haspopup': 'menu' });
 	const rail = h('nav', { class: 'rail', 'aria-hidden': 'true' },
 		h('div', { class: 'rail-top' }, icon('inbox', 'rail-ico'), icon('chat', 'rail-ico active'), icon('branch', 'rail-ico'), icon('clock', 'rail-ico'), icon('library', 'rail-ico'), icon('chart', 'rail-ico'), icon('extensions', 'rail-ico')),
 		h('div', { class: 'rail-bottom' }, icon('refresh', 'rail-ico'), icon('gear', 'rail-ico')));
-	const sidebar = h('aside', { class: 'sb' },
-		h('div', { class: 'sb-head' }, icon('bolt', 'sb-bolt'), h('span', null, 'VOLT')),
-		h('div', { class: 'sb-search' }, icon('search', 'ico'), h('span', null, 'Search')),
-		h('div', { class: 'sb-section' }, 'Agents'),
+	const sidebar = h('aside', { class: 'sb', 'aria-hidden': 'true' },
+		h('div', { class: 'sb-head' }, icon('bolt', 'sb-bolt'), h('span', null, 'VOLT'), h('span', { class: 'sb-nav' }, '←  →')),
+		h('div', { class: 'sb-search' }, icon('search', 'ico'), h('span', null, 'Search'), h('span', { class: 'sb-tools' }, h('i'), h('i'), h('i'), h('i'))),
+		h('div', { class: 'sb-section' }, h('span', { class: 'sb-chev' }, '⌄'), 'Draft'),
+		h('div', { class: 'sb-row' }, icon('chat', 'ico'), h('span', null, 'New Agent'), h('span', { class: 'sb-chip' }, 'Draft')),
 		sidebarStatus);
+	const chips = ['Select project', 'No branch', 'This machine', 'Full access'].map(text => h('span', { class: 'sk-chip' }, text, h('span', { class: 'sk-caret' }, '⌄')));
+	const composer = h('div', { class: 'sk-composer' },
+		h('div', { class: 'sk-placeholder' }, 'Plan, Build, / for skills, @ for context'),
+		h('div', { class: 'sk-composer-row' },
+			h('span', { class: 'sk-round' }, '+'),
+			h('span', { class: 'sk-model sk' }),
+			h('span', { class: 'sk-grow' }),
+			h('span', { class: 'sk-dot' }), h('span', { class: 'sk-dot' }),
+			h('span', { class: 'sk-send' })));
+	const main = h('main', { class: 'wb-main', 'aria-hidden': 'true' },
+		h('div', { class: 'wb-title' }, h('span', null, 'New Agent'), h('span', { class: 'wb-title-tools' }, h('i'), h('i'), h('i'), h('i'))),
+		h('div', { class: 'wb-watermark' }, icon('bolt', 'wb-bolt')),
+		h('div', { class: 'sk-center' },
+			h('div', { class: 'sk-chips' }, ...chips),
+			composer,
+			h('div', { class: 'sk-pills' }, h('span', { class: 'sk-pill' }, 'Plan New Idea'), h('span', { class: 'sk-pill' }, 'Multitask')),
+			h('div', { class: 'sk-recent' }, h('span', { class: 'sk-label' }, 'Recent projects'), h('span', { class: 'sk-line sk' }), h('span', { class: 'sk-line short sk' }))),
+		h('div', { class: 'wb-status' }, h('span', { class: 'sk-line tiny sk' }), h('span', { class: 'sk-grow' }), h('span', { class: 'sk-line tiny sk' })));
+	const boot = h('div', { class: 'boot', role: 'status', hidden: true });
+	const toast = h('div', { class: 'toast', role: 'status', hidden: true });
 	const stage = h('div', { class: 'stage' });
-	const main = h('main', { class: 'wb-main' },
-		h('div', { class: 'wb-title' }, h('span', null, 'Volt')),
-		h('div', { class: 'wb-watermark' }, icon('bolt', 'wb-bolt')));
 	const root = h('div', { class: 'site' },
 		h('div', { class: 'wb' }, h('div', { class: 'rail-col' }, rail, avatar), sidebar, main),
+		h('div', { class: 'boot-bar', 'aria-hidden': 'true' }),
+		boot,
 		h('div', { class: 'scrim' }, card),
-		stage);
-	return { root, card, stage, sidebarStatus, avatar };
+		stage,
+		toast);
+	return { root, card, stage, sidebarStatus, avatar, boot, toast };
 }
 
 //#endregion
@@ -111,7 +138,8 @@ export async function startSite(root: HTMLElement): Promise<void> {
 
 	const setCard = (...children: (Node | null)[]) => {
 		replace(ui.card, ...children);
-		ui.root.classList.remove('live');
+		ui.root.classList.remove('live', 'quiet');
+		ui.boot.hidden = true;
 		ui.card.classList.remove('enter', 'busy');
 		void ui.card.offsetWidth;
 		ui.card.classList.add('enter');
@@ -134,20 +162,75 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		ui.avatar.hidden = !user;
 	};
 	let menu: HTMLElement | undefined;
-	ui.avatar.addEventListener('click', event => {
-		event.stopPropagation();
+	const closeMenu = () => { menu?.remove(); menu = undefined; };
+	/** The account menu, beside a button at `anchor` (page coordinates): the frame's avatar or the workbench's. */
+	const openAccountMenu = (anchor: DOMRect) => {
 		if (menu) {
-			menu.remove();
-			menu = undefined;
+			closeMenu();
 			return;
 		}
+		const item = (label: string, run: () => void) => h('button', { class: 'acct-item', type: 'button', role: 'menuitem', onclick: () => { closeMenu(); run(); } }, label);
 		menu = h('div', { class: 'acct-menu', role: 'menu' },
 			h('div', { class: 'acct-who' }, h('strong', null, user?.name ?? ''), h('span', null, user?.email ?? '')),
-			h('a', { class: 'acct-item', href: '/account', role: 'menuitem' }, 'Manage devices'),
-			h('button', { class: 'acct-item', type: 'button', role: 'menuitem', onclick: () => void signOut() }, 'Sign out'));
+			session ? item('Switch computer', () => { history.replaceState(null, '', APP_PATH); void home(true); }) : null,
+			item('Manage devices', () => location.assign('/account')),
+			item('Sign out', () => void signOut()));
+		menu.style.left = `${Math.round(anchor.right + 8)}px`;
+		menu.style.bottom = `${Math.max(8, Math.round(innerHeight - anchor.bottom))}px`;
 		ui.root.append(menu);
+		(menu.querySelector('.acct-item') as HTMLElement | null)?.focus();
+	};
+	ui.avatar.addEventListener('click', event => {
+		event.stopPropagation();
+		openAccountMenu(ui.avatar.getBoundingClientRect());
 	});
-	document.addEventListener('click', () => { menu?.remove(); menu = undefined; });
+	document.addEventListener('click', closeMenu);
+	document.addEventListener('keydown', event => { if (event.key === 'Escape') { closeMenu(); } });
+
+	/** A button that is doing what it was asked: disabled, with a spinner, until `done()`. */
+	const busy = (button: HTMLButtonElement) => {
+		button.disabled = true;
+		button.classList.add('loading');
+		button.setAttribute('aria-busy', 'true');
+		return () => {
+			button.disabled = false;
+			button.classList.remove('loading');
+			button.removeAttribute('aria-busy');
+		};
+	};
+
+	//#region Updates
+
+	/** "A new version is ready": one alert, whichever worker has the update. */
+	const offerUpdate = (apply: () => void) => {
+		replace(ui.toast,
+			h('span', null, 'A new version of Volt is ready.'),
+			h('button', { class: 'btn white small', type: 'button', onclick: (event: Event) => { busy(event.currentTarget as HTMLButtonElement); apply(); } }, 'Reload'),
+			h('button', { class: 'toast-x', type: 'button', 'aria-label': 'Later', onclick: () => { ui.toast.hidden = true; } }, '×'));
+		ui.toast.hidden = false;
+	};
+	// /connect's own worker keeps the page (offline too); a deploy installs a new one, which waits.
+	if ('serviceWorker' in navigator) {
+		void navigator.serviceWorker.register('/connect-sw.js', { scope: APP_PATH }).then(registration => {
+			const offer = (worker: ServiceWorker | null) => {
+				if (worker && navigator.serviceWorker.controller) {
+					offerUpdate(() => {
+						navigator.serviceWorker.addEventListener('controllerchange', () => location.reload(), { once: true });
+						worker.postMessage({ type: 'skip-waiting' });
+					});
+				}
+			};
+			offer(registration.waiting);
+			registration.addEventListener('updatefound', () => {
+				const next = registration.installing;
+				next?.addEventListener('statechange', () => { if (next.state === 'installed') { offer(next); } });
+			});
+			// A tab left open still hears about deploys.
+			setInterval(() => void registration.update().catch(() => undefined), 30 * 60_000);
+		}, () => undefined);
+	}
+
+	//#endregion
 
 	async function signOut(): Promise<void> {
 		leave();
@@ -171,7 +254,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		sidebar('Not signed in');
 		const button = h('button', {
 			class: 'btn white wide', type: 'button', onclick: () => {
-				button.disabled = true;
+				busy(button);
 				if (location.hash) {
 					sessionStorage.setItem(RETURN_KEY, location.hash);
 				}
@@ -191,10 +274,10 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			}
 			const devButton = h('button', {
 				class: 'btn ghost wide', type: 'button', onclick: async () => {
-					devButton.disabled = true;
+					const done = busy(devButton);
 					const answer = await fetch(`${API_BASE}/api/auth/dev`, { method: 'POST', credentials: 'same-origin' }).catch(() => undefined);
 					if (!answer?.ok) {
-						devButton.disabled = false;
+						done();
 						return;
 					}
 					void render();
@@ -225,8 +308,20 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		? 'This browser does not let getvolt.dev run Volt (service workers are off, as in some private windows and in-app browsers). Open getvolt.dev in Safari, Chrome or Edge.'
 		: message;
 
-	/** Connects to a computer this browser trusts (or is pairing with) and shows its workbench. */
-	function connect(computer: IKnownComputer, pairing?: { pairId: string; secret: string }): void {
+	/** The quiet status of a reload: a line under the frame and the thin bar on top, no card. */
+	const bootStatus = (text: string | undefined) => {
+		ui.boot.hidden = !text;
+		if (text) {
+			replace(ui.boot, h('span', { class: 'boot-spin' }), h('span', null, text));
+		}
+	};
+
+	/**
+	 * Connects to a computer this browser trusts (or is pairing with) and shows its workbench.
+	 * `quiet`: a computer this browser already opened (a reload, Launch): Volt's frame with a status
+	 * line instead of the card, which comes up only if something goes wrong.
+	 */
+	function connect(computer: IKnownComputer, pairing?: { pairId: string; secret: string }, quiet = false): void {
 		const mine = ++turn;
 		leave();
 		localStorage.setItem(LAST_KEY, computer.id);
@@ -246,6 +341,10 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		const stepTo = (index: number) => !failed && steps.forEach((step, i) => { step.dataset.state = i < index ? 'done' : i === index ? 'active' : 'todo'; });
 		stepTo(0);
 		ui.card.classList.add('busy');
+		if (quiet) {
+			ui.root.classList.add('quiet');
+			bootStatus(`Connecting to ${computer.name}…`);
+		}
 
 		const identityNow = identity!;
 		const active = session = new RemoteSession({ identity: identityNow, computer, pairing, client: false });
@@ -256,6 +355,9 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			}
 			failed = true;
 			ui.card.classList.remove('busy');
+			// A quiet reload that went wrong shows the card after all, with what happened.
+			ui.root.classList.remove('quiet');
+			bootStatus(undefined);
 			steps.forEach((step, i) => {
 				if (at === undefined ? step.dataset.state === 'active' : i === at) {
 					step.dataset.state = 'failed';
@@ -280,6 +382,9 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				stepTo(1);
 			} else if (state === 'ready') {
 				stepTo(2);
+				if (quiet) {
+					bootStatus('Opening Volt…');
+				}
 				if (pairing && !saved) {
 					saved = true;
 					sessionStorage.removeItem(TICKET_KEY);
@@ -312,13 +417,71 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				steps.forEach(step => { step.dataset.state = 'done'; });
 				ui.card.classList.remove('busy');
 				document.title = `${computer.name} · Volt`;
+				const frameElement = view?.element.querySelector('iframe');
+				if (frameElement) {
+					addWorkbenchAvatar(frameElement, () => mine === turn);
+				}
 				// Let the workbench paint its first frame, then hand it the window.
-				setTimeout(() => { if (mine === turn) { ui.root.classList.add('live'); } }, 450);
+				setTimeout(() => {
+					if (mine === turn) {
+						ui.root.classList.add('live');
+						ui.root.classList.remove('quiet');
+						bootStatus(undefined);
+					}
+				}, 300);
 			},
 			onError: message => fail(message, !/ServiceWorker|service worker/i.test(message), STEPS.length - 1),
+			onUpdateReady: offerUpdate,
 		});
 		replace(ui.stage, view.element);
 		active.start();
+	}
+
+	/**
+	 * The account button at the bottom of the loaded workbench's rail, as Volt shows it on the
+	 * desktop: the page is this site's (same origin), so the button goes into it, and comes back
+	 * when the workbench redraws its rail. It opens this page's account menu.
+	 */
+	function addWorkbenchAvatar(frameElement: HTMLIFrameElement, current: () => boolean): void {
+		const place = () => {
+			const doc = frameElement.contentDocument;
+			const bottom = doc?.querySelector('.volt-agent-activity-bar-bottom');
+			if (!doc || !bottom || bottom.querySelector('.volt-web-account')) {
+				return;
+			}
+			const button = doc.createElement('button');
+			button.className = 'volt-agent-activity-item volt-web-account';
+			button.type = 'button';
+			const label = `${user?.name || user?.email || 'Account'} (getvolt.dev)`;
+			button.setAttribute('aria-label', label);
+			button.title = label;
+			button.setAttribute('aria-haspopup', 'menu');
+			button.style.cssText = 'display:grid;place-items:center;padding:0;border:0;background:none;cursor:pointer';
+			if (user?.image) {
+				const img = doc.createElement('img');
+				img.src = user.image;
+				img.alt = '';
+				img.referrerPolicy = 'no-referrer';
+				img.style.cssText = 'width:22px;height:22px;border-radius:50%;object-fit:cover';
+				button.append(img);
+			} else {
+				const letter = doc.createElement('span');
+				letter.textContent = (user?.name || user?.email || '?').slice(0, 1).toUpperCase();
+				letter.style.cssText = 'width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:#2a2a2a;color:#e7e7e7;font:600 11px/1 system-ui';
+				button.append(letter);
+			}
+			button.addEventListener('click', event => {
+				event.stopPropagation();
+				const inner = button.getBoundingClientRect();
+				const outer = frameElement.getBoundingClientRect();
+				openAccountMenu(new DOMRect(outer.left + inner.left, outer.top + inner.top, inner.width, inner.height));
+			});
+			doc.addEventListener('click', closeMenu);
+			bottom.append(button);
+		};
+		place();
+		// The workbench redraws its rail now and then (layout changes, a reload of the window's parts).
+		const timer = setInterval(() => (current() ? place() : clearInterval(timer)), 2000);
 	}
 
 	//#endregion
@@ -336,17 +499,21 @@ export async function startSite(root: HTMLElement): Promise<void> {
 				linkError.textContent = 'That is not a Volt pairing link. Copy it again from Volt on your computer.';
 				return;
 			}
+			// Working on it: the button spins and takes no second click until the pairing card is up.
+			busy(openButton);
+			input.disabled = true;
 			sessionStorage.setItem(TICKET_KEY, fragment);
 			history.replaceState(null, '', `${APP_PATH}${PAIR_HASH}`);
 			void render();
 		};
-		input.addEventListener('keydown', event => { if (event.key === 'Enter') { open(); } });
+		const openButton = h('button', { class: 'btn white', type: 'button', onclick: open }, 'Open');
+		input.addEventListener('keydown', event => { if (event.key === 'Enter' && !openButton.disabled) { open(); } });
 		const scan = 'BarcodeDetector' in window ? h('button', { class: 'btn ghost', type: 'button', onclick: () => void scanQr() }, icon('qr', 'ico'), 'Scan QR') : null;
 		return h('div', { class: 'cc-pair' },
 			h('ol', { class: 'howto' },
 				h('li', null, h('span', { class: 'num' }, '1'), h('div', null, h('strong', null, 'Open Volt on your computer'), h('span', null, 'Sign in with ', h('b', null, user?.email ?? 'this Google account'), '. ', h('a', { href: '/download' }, 'Download Volt')))),
 				h('li', null, h('span', { class: 'num' }, '2'), h('div', null, h('strong', null, 'Click your picture, then Connect a device'), h('span', null, 'Scan the QR code with this device’s camera.')))),
-			h('div', { class: 'cc-row' }, input, h('button', { class: 'btn white', type: 'button', onclick: open }, 'Open'), scan),
+			h('div', { class: 'cc-row' }, input, openButton, scan),
 			linkError);
 	}
 
@@ -386,7 +553,8 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		}
 	}
 
-	async function home(): Promise<void> {
+	/** `list`: show the computers even when one could be opened at once (Switch computer). */
+	async function home(list = false): Promise<void> {
 		const mine = ++turn;
 		leave();
 		document.title = 'Volt';
@@ -399,9 +567,9 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		const ready = desktops.filter(device => device.online && trusted(device));
 		const last = localStorage.getItem(LAST_KEY);
 		// One computer this browser can open, and it is on: open it.
-		const pick = ready.find(device => device.id === last) ?? (ready.length === 1 ? ready[0] : undefined);
+		const pick = list ? undefined : ready.find(device => device.id === last) ?? (ready.length === 1 ? ready[0] : undefined);
 		if (pick) {
-			connect(trusted(pick)!);
+			connect(trusted(pick)!, undefined, true);
 			return;
 		}
 		const rows = desktops.map(device => {
@@ -410,7 +578,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			return h('li', { class: `pc ${device.online ? 'on' : ''}` },
 				h('span', { class: 'pc-ico' }, icon('laptop', 'ico'), h('span', { class: 'pc-dot' })),
 				h('span', { class: 'pc-text' }, h('strong', null, device.name), h('span', null, state)),
-				computer && device.online ? h('button', { class: 'btn white small', type: 'button', onclick: () => connect(computer) }, 'Connect', icon('arrow', 'ico')) : null);
+				computer && device.online ? h('button', { class: 'btn white small', type: 'button', onclick: (event: Event) => { busy(event.currentTarget as HTMLButtonElement); connect(computer); } }, 'Connect', icon('arrow', 'ico')) : null);
 		});
 		const anyTrusted = desktops.some(device => trusted(device));
 		sidebar(desktops.length ? 'No computer connected' : 'No computer yet');
@@ -504,7 +672,7 @@ export async function startSite(root: HTMLElement): Promise<void> {
 			if (chosen) {
 				const computer = (await knownComputers()).find(known => known.id === chosen);
 				if (computer) {
-					connect(computer);
+					connect(computer, undefined, true);
 					return;
 				}
 				history.replaceState(null, '', APP_PATH);

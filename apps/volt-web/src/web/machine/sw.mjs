@@ -16,21 +16,38 @@
 //   request-> host     pull | cancel
 //   worker -> windows  { type: 'volt-machine-need-host', machine }    (after the worker restarted)
 
-import { MACHINE_ID, machineRequest } from '../../client/machine.mjs';
+import { CACHE_PREFIX, cacheableRequest, cacheName, MACHINE_ID, machineRequest } from '../../client/machine.mjs';
 
 const ACCEPT_TIMEOUT_MS = 4_000;
 const HOST_WAIT_MS = 10_000;
+/** A dev build's kept files are checked again once the page has been quiet this long. */
+const REVALIDATE_IDLE_MS = 4_000;
+const REVALIDATE_CONCURRENCY = 6;
 
 /** The host page's port, by machine. @type {Map<string, MessagePort>} */
 const hosts = new Map();
 /** Requests waiting for a host. @type {Map<string, Set<(port: MessagePort) => void>>} */
 const waiting = new Map();
+/** The Volt build each machine's workbench is, as its page said (the host tells). @type {Map<string, { id: string, immutable: boolean }>} */
+const builds = new Map();
 
-self.addEventListener('install', () => { self.skipWaiting(); });
+// A first install takes over at once. A newer version waits: the page offers Reload, and asks for it.
+self.addEventListener('install', () => {
+	if (!self.registration.active) {
+		void self.skipWaiting();
+	}
+});
 self.addEventListener('activate', event => { event.waitUntil(self.clients.claim()); });
 
 self.addEventListener('message', event => {
 	const data = event.data;
+	if (data?.type === 'skip-waiting') {
+		void self.skipWaiting();
+		return;
+	}
+	if ((data?.type === 'volt-machine-build' || data?.type === 'volt-machine-host') && MACHINE_ID.test(String(data.machine)) && data.build?.id) {
+		void setBuild(data.machine, { id: String(data.build.id), immutable: !!data.build.immutable });
+	}
 	if (data?.type === 'volt-machine-host' && MACHINE_ID.test(String(data.machine)) && event.ports[0]) {
 		const port = event.ports[0];
 		hosts.set(data.machine, port);
@@ -42,6 +59,20 @@ self.addEventListener('message', event => {
 	}
 });
 
+/** A machine's build is known: older builds' files go. */
+async function setBuild(machine, build) {
+	if (builds.get(machine)?.id === build.id) {
+		return;
+	}
+	builds.set(machine, build);
+	const keep = cacheName(machine, build.id);
+	for (const name of await caches.keys()) {
+		if (name.startsWith(`${CACHE_PREFIX}${machine}-`) && name !== keep) {
+			await caches.delete(name);
+		}
+	}
+}
+
 self.addEventListener('fetch', event => {
 	const url = new URL(event.request.url);
 	if (url.origin !== self.location.origin) {
@@ -52,8 +83,89 @@ self.addEventListener('fetch', event => {
 		// `/machine/sw.js`, `/machine/ws-shim.js` and anything else of the site's own.
 		return;
 	}
+	const build = builds.get(target.machine);
+	if (build && cacheableRequest(event.request.method, target.path, event.request.headers)) {
+		event.respondWith(fromCache(event, target.machine, target.path, build));
+		return;
+	}
 	event.respondWith(forward(event.request, target.machine, target.path));
 });
+
+/**
+ * The workbench's static files: from the browser's cache when they are there (no trip over the
+ * connection at all), else through the computer, kept for next time.
+ * @param {FetchEvent} event @param {string} machine @param {string} path @param {{ id: string, immutable: boolean }} build
+ */
+async function fromCache(event, machine, path, build) {
+	const request = event.request;
+	const cache = await caches.open(cacheName(machine, build.id));
+	const hit = await cache.match(request.url);
+	if (hit) {
+		if (!build.immutable) {
+			queueRevalidation(machine, path, request.url, build, hit);
+		}
+		return hit;
+	}
+	const answer = await forward(request, machine, path);
+	if (answer.status === 200 && !answer.headers.get('content-range')) {
+		event.waitUntil(cache.put(request.url, answer.clone()).catch(() => undefined));
+	}
+	return answer;
+}
+
+//#region Checking a dev build's kept files again
+
+/** @type {{ machine: string, path: string, url: string, build: { id: string }, etag: string | null, modified: string | null }[]} */
+const revalidations = [];
+/** Files checked since this worker started: once each. @type {Set<string>} */
+const revalidated = new Set();
+let revalidateTimer;
+let revalidating = 0;
+
+function queueRevalidation(machine, path, url, build, hit) {
+	const key = `${build.id}|${url}`;
+	if (revalidated.has(key)) {
+		return;
+	}
+	revalidated.add(key);
+	revalidations.push({ machine, path, url, build, etag: hit.headers.get('etag'), modified: hit.headers.get('last-modified') });
+	// Only once the page has settled: checking competes with loading it.
+	clearTimeout(revalidateTimer);
+	revalidateTimer = setTimeout(drainRevalidations, REVALIDATE_IDLE_MS);
+}
+
+function drainRevalidations() {
+	while (revalidating < REVALIDATE_CONCURRENCY && revalidations.length) {
+		const item = revalidations.shift();
+		revalidating++;
+		void revalidate(item).finally(() => {
+			revalidating--;
+			drainRevalidations();
+		});
+	}
+}
+
+async function revalidate(item) {
+	if (builds.get(item.machine)?.id !== item.build.id) {
+		return;
+	}
+	const headers = new Headers();
+	if (item.etag) {
+		headers.set('If-None-Match', item.etag);
+	}
+	if (item.modified) {
+		headers.set('If-Modified-Since', item.modified);
+	}
+	const answer = await forward(new Request(item.url, { headers }), item.machine, item.path).catch(() => undefined);
+	if (answer?.status === 200) {
+		const cache = await caches.open(cacheName(item.machine, item.build.id));
+		await cache.put(item.url, answer).catch(() => undefined);
+	} else {
+		await answer?.body?.cancel().catch(() => undefined);
+	}
+}
+
+//#endregion
 
 /** A host page for the machine: the one that said so, or one that answers the call. @param {string} machine @param {boolean} fresh */
 async function hostFor(machine, fresh) {

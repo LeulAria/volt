@@ -89,6 +89,12 @@ const P2P_ROUTES: Array<{
     },
     continue: true,
   },
+  {
+    // /connect's own service worker: asked again on every check, so a deploy shows "Reload" soon.
+    src: "^/connect-sw\\.js$",
+    headers: { "Cache-Control": "no-cache" },
+    continue: true,
+  },
 ];
 
 function p2pStatic(): Plugin {
@@ -105,6 +111,8 @@ function p2pStatic(): Plugin {
           path === "/machine/ws-shim.js"
         ) {
           res.setHeader("Service-Worker-Allowed", "/machine/");
+          res.setHeader("Cache-Control", "no-cache");
+        } else if (path === "/connect-sw.js") {
           res.setHeader("Cache-Control", "no-cache");
         }
         next();
