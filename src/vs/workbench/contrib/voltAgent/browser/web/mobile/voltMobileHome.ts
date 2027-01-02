@@ -53,7 +53,7 @@ import { isScratchSession } from '../../home/agentHomeWorkspace.js';
 import { IAgentInboxService } from '../../home/agentInboxService.js';
 import { IAgentThreadLifecycleService } from '../../home/agentThreadLifecycle.js';
 import { OPEN_RUN_GROUP_COMMAND_ID } from '../../runGroups/agentRunGroupCommands.js';
-import { avatarToneOf, createMobileAvatar, IVoltMobileAvatarElement } from './voltMobileAvatar.js';
+import { avatarToneOf, createMobileAvatar, createNewChatMark, IVoltMobileAvatarElement } from './voltMobileAvatar.js';
 import {
 	chatCarriesLine, chatModelName, chatPlaceLine, chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, chatWaitingCount, chatWhereLine, homeRows, homeRowSegments, homeUsage, inboxBadge, inboxEmptyText, inboxPreview, inboxRowMatches, inboxStatus, inboxTabChats,
 	inboxTabCounts, inboxTabLabel, inboxTitleLines, isWorkingChat, IVoltMobileChatProject, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, modelHue, reconnectNotice,
@@ -203,7 +203,8 @@ class ChatRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate> {
 		const kind = view.badge?.kind;
 		template.row.className = `volt-mobile-home-row chat${kind ? ` kind-${kind}` : ''}${view.dim ? ' dim' : ''}${view.unread ? ' is-unread' : ''}${view.preview ? ' has-preview' : ''}`;
 		setVoltSegment(template.row, this.segmentOf(element));
-		template.avatar.set(view.avatar ?? mobileAvatar(view.project || view.title), avatarToneOf(kind, view.unread));
+		// The chat's model leads the row, as on the desktop; the project is in the line under the title.
+		template.avatar.setModel(view.provider, avatarToneOf(kind, view.unread));
 		template.title.textContent = view.title;
 		template.pin.hidden = !view.pinned;
 		template.state.textContent = view.badge?.label ?? view.age;
@@ -357,9 +358,40 @@ function detailTemplate(container: HTMLElement): IDetailTemplate {
 	return { row, lead, where, pin, state, title, preview, model, dot, modelName, carries, leadIcon: '' };
 }
 
-/** The lines both kinds of row share. Which of them a chat has also decides the row's height (detailRowHeight). */
-function renderDetail(template: IDetailTemplate, view: IVoltMobileChatView, preview: { readonly text: string; readonly error: boolean } | undefined): void {
-	template.where.textContent = chatPlaceLine(view) || localize('voltMobile.home.noProject', "No project");
+/** One part of the line over the title: an icon and its words, as the desktop row's second line draws them. */
+function placePart(parent: HTMLElement, icon: ThemeIcon, text: string, className: string): void {
+	const part = append(parent, $(`span.part.${className}`));
+	part.appendChild(renderIcon(icon));
+	append(part, $('span.text')).textContent = text;
+}
+
+/**
+ * Where the chat works, over its title: the project, its branch and its pull request, each with the
+ * desktop row's icon (folder, branch, pull request). A chat with none of them says it has no project.
+ */
+function renderPlace(where: HTMLElement, view: IVoltMobileChatView): void {
+	where.replaceChildren();
+	if (view.project) {
+		placePart(where, Codicon.folder, view.project, 'project');
+	}
+	if (view.branch) {
+		placePart(where, Codicon.gitBranch, view.branch, 'branch');
+	}
+	if (view.pr) {
+		placePart(where, view.pr.state === 'merged' ? Codicon.gitMerge : Codicon.gitPullRequest, `#${view.pr.number}${view.pr.more ? ` +${view.pr.more}` : ''}`, `pr state-${view.pr.state}`);
+	}
+	if (!where.childElementCount) {
+		where.textContent = localize('voltMobile.home.noProject', "No project");
+	}
+	where.setAttribute('aria-label', chatPlaceLine(view) || localize('voltMobile.home.noProject', "No project"));
+}
+
+/**
+ * The lines both kinds of row share. Which of them a chat has also decides the row's height (detailRowHeight).
+ * `modelInAvatar`: the row's picture is the model's mark already, so its line drops the coloured dot.
+ */
+function renderDetail(template: IDetailTemplate, view: IVoltMobileChatView, preview: { readonly text: string; readonly error: boolean } | undefined, modelInAvatar = false): void {
+	renderPlace(template.where, view);
 	template.pin.hidden = !view.pinned;
 	template.title.textContent = view.title;
 	template.preview.hidden = !preview;
@@ -368,7 +400,7 @@ function renderDetail(template: IDetailTemplate, view: IVoltMobileChatView, prev
 	const model = chatModelName(view);
 	const carries = chatCarriesLine(view);
 	template.model.hidden = !model && !carries;
-	template.dot.hidden = !model;
+	template.dot.hidden = !model || modelInAvatar;
 	if (model) {
 		template.dot.style.background = `hsl(${modelHue(model)} 70% 56%)`;
 	}
@@ -436,11 +468,12 @@ class RecentRenderer implements IListRenderer<VoltMobileHomeRow, IRecentTemplate
 		const kind = view.badge?.kind;
 		template.row.className = `volt-mobile-home-detail recent${kind ? ` kind-${kind}` : ''}${view.unread ? ' is-unread' : ''}${view.dim ? ' dim' : ''}`;
 		setVoltSegment(template.row, this.segmentOf(element));
-		// The tile before the lines: the project's initial, with a dot for what the chat is doing or a reply not read yet.
-		template.avatar.set(view.avatar ?? mobileAvatar(view.project || view.title), avatarToneOf(kind, view.unread));
+		// The round picture before the lines: the chat's model, as the desktop's row leads with it, with a dot
+		// for what the chat is doing or a reply not read yet. The model's dot on the last line would say it twice.
+		template.avatar.setModel(view.provider, avatarToneOf(kind, view.unread));
 		template.state.textContent = view.age;
 		template.state.classList.remove('is-status');
-		renderDetail(template, view, view.preview);
+		renderDetail(template, view, view.preview, !!view.provider);
 	}
 
 	disposeTemplate(): void { }
@@ -678,8 +711,8 @@ interface IEmptyState {
 }
 
 /**
- * What an empty page says, under a round badge: the icon on a two-tone disc with a ring around
- * it, a title, a line, and New Chat as a pill where there is nothing to list yet.
+ * What an empty page says, under its icon on a quiet tile with the lists' large corners: a title, a
+ * line, and New Chat as a pill where there is nothing to list yet.
  */
 function createEmptyState(parent: HTMLElement, store: DisposableStore, onNewChat: () => void): IEmptyState {
 	const element = append(parent, $('.volt-mobile-home-empty-state'));
@@ -1106,7 +1139,9 @@ export class VoltMobileHome extends Disposable {
 				voltHaptic('tick');
 				this.setSearchOpen(!this.searchOpen);
 			}));
-			const compose = this.action(Codicon.edit, localize('voltMobile.home.newChat', "New Chat"));
+			// New Chat's paper plane, the one the title bar's New Agent button and the desktop's New Chat row draw.
+			const compose = this.action(undefined, localize('voltMobile.home.newChat', "New Chat"));
+			compose.appendChild(createNewChatMark(compose.ownerDocument, 'volt-mobile-home-action-svg'));
 			this.placeStore.add(addDisposableListener(compose, 'click', () => this.newChat()));
 		}
 
@@ -1126,11 +1161,13 @@ export class VoltMobileHome extends Disposable {
 		this.syncTabs();
 	}
 
-	private action(icon: ThemeIcon, label: string): HTMLButtonElement {
+	private action(icon: ThemeIcon | undefined, label: string): HTMLButtonElement {
 		const button = append(this.actions, $('button.volt-mobile-home-action')) as HTMLButtonElement;
 		button.type = 'button';
 		button.setAttribute('aria-label', label);
-		button.appendChild(renderIcon(icon));
+		if (icon) {
+			button.appendChild(renderIcon(icon));
+		}
 		return button;
 	}
 
@@ -1487,6 +1524,7 @@ export class VoltMobileHome extends Disposable {
 		if (model) {
 			tags.push({ icon: 'model', text: model });
 		}
+		const pr = pane?.prBadge(session.id);
 		return {
 			title,
 			project: where?.project ?? (session.workspaceLabel || undefined),
@@ -1499,6 +1537,8 @@ export class VoltMobileHome extends Disposable {
 			preview: chatPreview(session, title),
 			tags,
 			avatar: mobileAvatar(where?.project || session.workspaceLabel || title),
+			provider: model ? pane?.modelProvider(session, model) : session.importedFrom?.providerId,
+			...(pr ? { pr: { number: pr.number, more: pr.kind === 'single' ? 0 : Math.max(0, pr.count - 1), state: pr.state } } : {}),
 			count: chatWaitingCount(session, unread),
 			attention: session.attention,
 			...(inbox ? { titleLines: this.titleLines(title) } : {}),

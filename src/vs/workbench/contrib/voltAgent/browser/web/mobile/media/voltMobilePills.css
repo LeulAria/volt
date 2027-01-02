@@ -102,22 +102,21 @@
 	padding-top: 6px;
 }
 
+/* Not pills: 5px corners (asked for), so the padding is a button's, 2px less on an icon's side. */
 .monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-landing-chrome > :is(.volt-agent-landing-pick, .volt-agent-status-access) {
 	--volt-pill-h: 32px;
-	--volt-pill-icon: 14px;
-	--volt-pill-pad: 8px;
 	position: relative;
 	isolation: isolate;
 	box-sizing: border-box;
 	height: var(--volt-pill-h);
-	padding: 0 var(--volt-pill-pad-text);
-	border-radius: var(--volt-pill-r);
+	padding: 0 10px;
+	border-radius: 5px;
 	line-height: var(--volt-pill-h);
 }
 
 /* The device and the access lead with an icon; project and branch are text from the start. */
 .monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-landing-chrome > :is(.volt-agent-landing-pick.environment, .volt-agent-status-access) {
-	padding-inline-start: var(--volt-pill-pad-icon);
+	padding-inline-start: 8px;
 }
 
 .monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-landing-chrome > :is(.volt-agent-landing-pick, .volt-agent-status-access)::after {
@@ -369,4 +368,71 @@
 	.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-session-usage > .label {
 		display: none;
 	}
+}
+
+/* ---- Volt's shared button and dropdown (createVoltButton, createVoltDropdown) -------------------
+ * Side by side in a row (a voice and Play Sample, a choice and its action) they were two shapes of
+ * two heights: the dropdown a 28px pill, the button a 28px box with 6px corners. Under a finger both
+ * are pills of one height with the one geometry, so a row of them reads as a set:
+ *
+ *   text side  = 12px + 0.21 x radius, less the button's 1px border
+ *   icon side  = (height - icon) / 2: a leading icon, and the dropdown's arrow, sit on the round end
+ *
+ * A place that sizes its own button (Home's pills, the trust dialog, the install card) names it with
+ * more classes than these rules and keeps its size. */
+.monaco-workbench.volt-mobile-touch :is(.volt-button, .volt-dropdown) {
+	--volt-pill-h: 36px;
+	--volt-pill-icon: 16px;
+	--volt-pill-pad: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	height: var(--volt-pill-h);
+	border-radius: var(--volt-pill-r);
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-button {
+	gap: 8px;
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px);
+}
+
+/* An icon first (`$(play) Play Sample`): its side is the round end's, not the text's. */
+.monaco-workbench.volt-mobile-touch .volt-button:has(> .codicon:first-child) {
+	padding-left: calc(var(--volt-pill-pad-icon) - 1px);
+}
+
+/* An icon alone is a circle. */
+.monaco-workbench.volt-mobile-touch .volt-button:has(> .codicon:only-child) {
+	width: var(--volt-pill-h);
+	min-width: var(--volt-pill-h);
+	padding: 0;
+	justify-content: center;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-button .codicon {
+	font-size: var(--volt-pill-icon);
+}
+
+/* The toolbar's outlined action and the small button keep being the smaller of the set. */
+.monaco-workbench.volt-mobile-touch .volt-button:is(.volt-button-outline, .volt-button-small) {
+	--volt-pill-h: 32px;
+	--volt-pill-pad: 10px;
+	font-size: 13px;
+}
+
+/* The dropdown's arrow is its trailing icon, 14px as its leading one. */
+.monaco-workbench.volt-mobile-touch .volt-dropdown {
+	--volt-pill-icon: 14px;
+	gap: 8px;
+	padding: 0 var(--volt-pill-pad-icon) 0 var(--volt-pill-pad-text);
+}
+
+.monaco-workbench.volt-mobile-touch .volt-dropdown:has(> .volt-dropdown-icon:first-child) {
+	padding-left: var(--volt-pill-pad-icon);
+}
+
+/* A press, where a finger has no hover: the fill steps up, as the menu's rows do. */
+.monaco-workbench.volt-mobile-touch :is(.volt-button:not(.volt-button-primary), .volt-dropdown):is(.volt-pressed, :active) {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
 }

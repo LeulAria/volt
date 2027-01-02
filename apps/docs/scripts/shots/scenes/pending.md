@@ -731,13 +731,13 @@ profile: take the shot only while the card is the short one with no numbers, or 
 
 The phone's lists are grouped cards now (`remote/web-and-phone.mdx`, The bottom bar, the paragraph "Lists on a phone
 are grouped cards"): every row its own rounded surface with a thin gap to the next, the first and last row of a group
-with the group's large corners, and the bottom bar's tab on screen with its icon on a tinted pill. The shots of Home
+with the group's large corners, and the bottom bar's tab on screen bright and bold. The shots of Home
 (17), the Inbox (18), Settings and the bar (2) show the old hairline rows and want retaking too. No scene; each needs a
 phone-sized browser window (390 wide) on a seeded profile. Add the tags to the page once the shots exist.
 
 | Tag | Page and heading | Needs |
 | --- | --- | --- |
-| `<Screenshot src="/docs/shots/remote/web-and-phone-25.webp" alt="Volt's Home on a phone with its lists as grouped cards: the four counts as one group of cards with an icon tile each, All chats, Projects, Settled and Archived as four rows with an icon tile each and a thin gap between them, the Usage card, and Recent with See all over chats as rows of one group, above the bottom bar with Home's icon on a tinted pill" caption="Home on a phone: lists as grouped cards." />` | `remote/web-and-phone.mdx`, The bottom bar (after the paragraph on grouped cards) | One chat waiting on a question, one working, two finished unread, one pinned, in two projects. Take it while the Usage card is the short one with no numbers. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-25.webp" alt="Volt's Home on a phone with its lists as grouped cards: the four counts as one group of cards with an icon tile each, All chats, Projects, Settled and Archived as four rows with an icon tile each and a thin gap between them, the Usage card, and Recent with See all over chats as rows of one group, above the bottom bar with Home bright and bold" caption="Home on a phone: lists as grouped cards." />` | `remote/web-and-phone.mdx`, The bottom bar (after the paragraph on grouped cards) | One chat waiting on a question, one working, two finished unread, one pinned, in two projects. Take it while the Usage card is the short one with no numbers. |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-26.webp" alt="Volt's Settings on a phone with its lists as grouped cards: the account as one rounded row, then each section's pages as a group of rows under the section's name, the first and last row of a group with large corners" caption="Settings on a phone: each section a group of rows." />` | `remote/web-and-phone.mdx`, Settings | Signed in, so the account row shows a name; scrolled to show at least two sections. |
 
 ## Phone: no tools grid, no New chat tile

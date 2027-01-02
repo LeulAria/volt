@@ -85,6 +85,11 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private readonly calendarHost: HTMLElement;
 	private readonly builtIns: HTMLElement;
 	private readonly searchInput: HTMLInputElement;
+	/** The search box with its magnifier: what moves between the views' row and a phone's header. */
+	private readonly searchField: HTMLElement;
+	private readonly head: HTMLElement;
+	private readonly headActions: HTMLElement;
+	private readonly workflowsButton: HTMLElement;
 	private readonly allRuns: HTMLElement;
 	private readonly tabsRow: HTMLElement;
 	/** Asks for the first automation: a sentence and a time. Built once, so what was typed survives a redraw. */
@@ -94,6 +99,8 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 	private readonly newButton: HTMLElement;
 	private readonly builtInsLabel: HTMLElement;
 	private readonly templates: HTMLElement;
+	/** The templates of the picked category, one card each. */
+	private readonly templateGrid: HTMLElement;
 	private startAtTemplates: boolean;
 	private readonly noMatch: HTMLElement;
 	private state: AutomationsPageState = 'loading';
@@ -125,14 +132,14 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		// Back from an automation is a plain list route: the page comes back as it was left.
 		this.view = route?.view ?? lastView;
 		this.date = route?.date ?? lastDate;
-		this.page = append(host.content, $('.volt-auto-page.list'));
+		this.page = append(host.content, $('.volt-auto-page.list.automations'));
 
-		const head = append(this.page, $('.volt-auto-list-head'));
+		const head = this.head = append(this.page, $('.volt-auto-list-head'));
 		const titles = append(head, $('.titles'));
 		append(titles, $('h1.volt-auto-title')).textContent = localize('voltAutomations.tab', "Automations");
 		append(titles, $('p.volt-auto-subtitle')).textContent = localize('voltAutomations.subtitle', "Always-on agents that run on a schedule, on an event from your tools, or as a workflow.");
-		const actions = append(head, $('.volt-auto-head-actions'));
-		const workflows = button(actions, 'volt-auto-outline-button', localize('voltAutomations.workflows', "Workflows"), this.store, () => host.navigate({ page: 'workflows' }), Codicon.typeHierarchy);
+		const actions = this.headActions = append(head, $('.volt-auto-head-actions'));
+		const workflows = this.workflowsButton = button(actions, 'volt-auto-outline-button', localize('voltAutomations.workflows', "Workflows"), this.store, () => host.navigate({ page: 'workflows' }), Codicon.typeHierarchy);
 		setAgentTooltip(workflows, localize('voltAutomations.workflowsHelp', "Chain agents, shell steps, checks and messages into a workflow"));
 		this.newButton = button(actions, 'volt-auto-primary', localize('voltAutomations.new', "New Automation"), this.store, () => host.navigate({ page: 'detail', tab: 'settings' }));
 
@@ -152,7 +159,10 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		append(allRuns, $('span')).textContent = localize('voltAutomations.allRuns', "All Runs");
 		allRuns.appendChild(arrowUpRightIcon());
 		this.store.add(addDisposableListener(allRuns, 'click', () => host.navigate({ page: 'runs' })));
-		this.searchInput = append(tabsRow, $('input.volt-auto-search')) as HTMLInputElement;
+		// The field is only a box on a phone, where it draws the pill and the magnifier; the desktop sees the input alone.
+		this.searchField = append(tabsRow, $('span.volt-auto-search-field'));
+		append(this.searchField, $('span.icon')).appendChild(renderIcon(Codicon.search));
+		this.searchInput = append(this.searchField, $('input.volt-auto-search')) as HTMLInputElement;
 		this.searchInput.placeholder = localize('voltAutomations.searchPlaceholder', "Search...");
 		this.searchInput.setAttribute('aria-label', localize('voltAutomations.searchAutomations', "Search automations"));
 		this.store.add(addDisposableListener(this.searchInput, 'input', () => this.renderAutomations()));
@@ -180,7 +190,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 
 		const templates = this.templates = append(this.page, $('.volt-auto-templates'));
 		append(templates, $('.volt-auto-group-label.templates')).textContent = localize('voltAutomations.templates', "Start from a template");
-		const grid = $('.volt-auto-template-grid');
+		const grid = this.templateGrid = $('.volt-auto-template-grid');
 		pillTabs<AutomationTemplateCategory>(templates, AUTOMATION_TEMPLATE_CATEGORIES, lastCategory, this.store, category => {
 			lastCategory = category;
 			this.renderTemplates(grid, category);
@@ -192,11 +202,13 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		this._register(automations.onDidChange(() => this.redraw.schedule()));
 		// A window that becomes a phone's size (or stops being one) swaps the table and the cards.
 		const viewport = getVoltViewport();
+		this.placeHeader(showsAutomationPhoneGrid());
 		if (viewport) {
 			let phone = showsAutomationPhoneGrid();
 			this._register(viewport.onDidChange(() => {
 				if (showsAutomationPhoneGrid() !== phone) {
 					phone = !phone;
+					this.placeHeader(phone);
 					this.redraw.schedule();
 				}
 			}));
@@ -204,12 +216,31 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		this.renderDynamic();
 	}
 
+	/**
+	 * A phone's header is the Pull Requests page's: the search and New Automation on one line, then
+	 * the views as chips with Workflows after them. The desktop keeps Workflows beside New Automation
+	 * and the search at the end of the views' row. The same two elements move between the places, so
+	 * a window that folds or turns keeps what was typed.
+	 */
+	private placeHeader(phone: boolean): void {
+		if (phone) {
+			this.head.insertBefore(this.searchField, this.headActions);
+			this.tabsRow.appendChild(this.workflowsButton);
+		} else {
+			this.tabsRow.appendChild(this.searchField);
+			this.headActions.insertBefore(this.workflowsButton, this.newButton);
+		}
+	}
+
 	focus(): void {
 		if (this.startAtTemplates) {
 			this.startAtTemplates = false;
 			// Once: a reload opens the page at its top.
 			this.recordRoute();
-			this.templates.querySelector<HTMLElement>('.volt-auto-template')?.focus({ preventScroll: true });
+			const firstTemplate = this.templateGrid.firstElementChild;
+			if (isHTMLElement(firstTemplate)) {
+				firstTemplate.focus({ preventScroll: true });
+			}
 			this.host.content.scrollTop += this.templates.getBoundingClientRect().top - this.host.content.getBoundingClientRect().top - 16;
 			this.host.relayout();
 		} else if (this.calendar.value && this.state !== 'noMatch') {
@@ -422,7 +453,9 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 		const parts = automationsPageParts(this.state, this.view);
 		const show = (on: boolean, ...elements: HTMLElement[]) => elements.forEach(element => element.classList.toggle('hidden', !on));
 		show(parts.viewTabs, this.tabsRow);
-		show(parts.search, this.searchInput, this.allRuns);
+		show(parts.search, this.searchField, this.allRuns);
+		// A phone's header is only the search and New Automation: with neither it takes no room.
+		this.head.classList.toggle('no-actions', !parts.search && !parts.newButton);
 		show(parts.summary, this.summary);
 		show(parts.firstRun, this.firstRun);
 		show(parts.newButton, this.newButton);

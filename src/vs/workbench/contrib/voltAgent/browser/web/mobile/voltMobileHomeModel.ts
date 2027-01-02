@@ -12,6 +12,7 @@ import { localize } from '../../../../../../nls.js';
 import type { IVoltUsageLimitGroup, IVoltUsageSnapshot, VoltUsageProvider } from '../../../../../../platform/voltUsage/common/voltUsage.js';
 import { AgentSessionAttention, IAgentSessionMeta } from '../../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentInboxEntry } from '../../../common/agentInbox.js';
+import type { AgentPrBadgeState } from '../../../common/agentPullRequests.js';
 import { sessionHomeShelf, sessionStamp } from '../../../common/agentSessionStatus.js';
 import { AgentHomeStatusBadgeKind, AgentHomeWorkState, IAgentHomeStatusBadge, sessionWorkState } from '../../home/agentHomeModel.js';
 
@@ -270,6 +271,10 @@ export interface IVoltMobileChatView {
 	readonly tags: readonly { readonly icon?: 'draft' | 'queue' | 'agents' | 'compare' | 'model'; readonly text: string }[];
 	/** The round picture before the row; the project's when the row gives none. */
 	readonly avatar?: IVoltMobileAvatar;
+	/** The provider behind the chat's model, whose mark the row's avatar shows (the desktop row leads with it too). */
+	readonly provider?: string;
+	/** The chat's pull request, as the desktop row's chip shows it: its number, and how many more the chat has. */
+	readonly pr?: { readonly number: number; readonly more: number; readonly state: AgentPrBadgeState };
 	/** How many things in the chat wait on the user (a reply not read, a question): the count at the row's end. */
 	readonly count?: number;
 	/** What the chat asks of the user: the Inbox tells a question from an approval by it. */

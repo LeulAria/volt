@@ -120,32 +120,7 @@
 	font-size: 14px;
 }
 
-/* A search field of a list screen: filled, 36px, 16px from the edges, as the sections' own is. */
-.monaco-workbench.volt-mobile-phone .volt-settings-search.volt-settings-inspect-search {
-	margin: 8px 16px 0;
-	border: 0;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .volt-settings-search-icon {
-	left: 10px;
-	z-index: 1;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .monaco-inputbox,
-.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox {
-	height: 36px;
-	min-height: 36px;
-	border-radius: 3px;
-	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent) !important;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .monaco-inputbox > .ibwrapper > .input,
-.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .monaco-inputbox input,
-.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox > .ibwrapper > .input,
-.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox input {
-	padding-left: 36px !important;
-	font-size: 16px;
-}
+/* A list screen's search field is the sections' own pill (voltMobileWorkbench.css, Settings' search). */
 
 /* The rows are the segments of one group (settingsInspectorPage.ts says where each stands): a page
  * link leads with its icon, a subsection ends with how many of its settings show. */
@@ -197,12 +172,14 @@
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter-icon {
-	left: 26px;
-	top: 18px;
+	z-index: 1;
+	left: 32px;
+	top: 21px;
+	color: var(--vscode-descriptionForeground);
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter-icon .codicon[class*='codicon-'] {
-	font-size: 16px;
+	font-size: 18px;
 }
 
 /* "Checked 23 mins ago" and the button that checks again: a quiet line under the search. */

@@ -501,6 +501,16 @@
 	height: 14px;
 }
 
+/* The search's field (automationListView.ts): a box with a magnifier only on a phone
+ * (voltMobileWorkbench.css). Here the input stands alone, as it always did. */
+.volt-auto-search-field {
+	display: contents;
+}
+
+.volt-auto-search-field > .icon {
+	display: none;
+}
+
 .volt-auto-search,
 .volt-auto-run-search {
 	width: 160px;

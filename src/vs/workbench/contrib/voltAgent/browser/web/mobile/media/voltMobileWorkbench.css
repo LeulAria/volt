@@ -77,8 +77,6 @@
 	isolation: isolate;
 	-webkit-user-select: none;
 	user-select: none;
-	/* The pill behind the icon of the tab on screen: the accent, thinned over the bar. */
-	--volt-nav-indicator: color-mix(in srgb, var(--vscode-button-background, var(--vscode-focusBorder)) 26%, transparent);
 }
 
 .monaco-workbench.volt-mobile-phone > .volt-mobile-nav.hidden {
@@ -109,9 +107,10 @@
 }
 
 /*
- * The icon's place: the 64 by 32 box of the active indicator (Material 3's navigation bar), the 24px
- * icon on its centre. Every tab has the box, so picking one changes no size; the count hangs off
- * the icon's top right corner. The tap's ripple is clipped to the same pill (voltMobileNavigation.ts).
+ * The icon's place: a 64 by 32 box (Material 3's navigation bar), the 24px icon on its centre. Every
+ * tab has the box, so picking one changes no size; the count hangs off the icon's top right corner.
+ * No pill stays behind the tab on screen (asked for): its icon and name are bright and bold. A tap's
+ * ripple spreads in the box's pill shape and fades (voltMobileNavigation.ts).
  */
 .volt-mobile-nav-indicator {
 	display: flex;
@@ -123,23 +122,7 @@
 	height: 32px;
 }
 
-/* The indicator itself: there on every tab, seen on the one on screen. It fades; it never grows or slides. */
-.volt-mobile-nav-indicator::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	border-radius: 16px;
-	background: var(--volt-nav-indicator);
-	opacity: 0;
-	transition: opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
-	pointer-events: none;
-}
-
-.volt-mobile-nav-item.active .volt-mobile-nav-indicator::before {
-	opacity: 1;
-}
-
-/* The icon paints over the indicator and the ripple, which lie under it in the same box. */
+/* The icon paints over the ripple, which lies under it in the same box. */
 .volt-mobile-nav-indicator > :is(svg, .codicon) {
 	position: relative;
 }
@@ -207,7 +190,6 @@
 
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-icon,
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-indicator > .codicon,
-.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-indicator::before,
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-label {
 	transition: none;
 }
@@ -1426,28 +1408,46 @@
 	font-size: 16px;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search {
-	margin: 0 12px 8px;
+/* Every search field in Settings on a phone (its sections, a page's list, Providers) is the Inbox's and the
+ * Pull Requests page's: a 44px pill on the page line, a soft outline over a light fill, the magnifier inside
+ * its round end and the text after it. 16px type: iOS zooms the page for smaller when the keyboard comes. */
+.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search,
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-search.volt-settings-inspect-search {
+	margin: 4px var(--volt-seg-inset, 16px) 10px;
 	border-top: 0;
 	border-bottom: 0;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search .volt-settings-search-icon {
-	left: 10px;
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-search .volt-settings-search-icon {
+	left: 16px;
 	z-index: 1;
+	opacity: 1;
+	color: var(--vscode-descriptionForeground);
 }
 
-.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search .monaco-inputbox {
-	height: 36px;
-	min-height: 36px;
-	border-radius: 3px;
-	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent) !important;
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-search .volt-settings-search-icon .volt-settings-svg-icon {
+	width: 18px;
+	height: 18px;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search .monaco-inputbox > .ibwrapper > .input,
-.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search .monaco-inputbox input {
-	padding-left: 36px !important;
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-search .monaco-inputbox,
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox {
+	height: 44px;
+	min-height: 44px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 12%, transparent) !important;
+	border-radius: 22px;
+	background: color-mix(in srgb, var(--vscode-foreground) 5%, transparent) !important;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-search .monaco-inputbox > .ibwrapper > .input,
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-search .monaco-inputbox input,
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox > .ibwrapper > .input,
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox input {
+	height: 42px;
+	padding-left: 44px !important;
 	font-size: 16px;
+	line-height: 42px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-content-inner {
@@ -3351,6 +3351,29 @@
 	padding-left: var(--volt-seg-pad, 16px);
 }
 
+/* Automations' view and template tabs: outlined chips, as the Pull Requests page's filters and the Inbox's. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list .volt-auto-tabs {
+	gap: 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list .volt-auto-tab {
+	--volt-pill-h: 34px;
+	height: var(--volt-pill-h);
+	padding: 0 calc(10px + 0.21 * var(--volt-pill-h) / 2 - 1px);
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+	border-radius: calc(var(--volt-pill-h) / 2);
+	background: transparent;
+	color: var(--vscode-foreground);
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list .volt-auto-tab.active {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	font-weight: 500;
+}
+
 /* Automations' header buttons are 40px pills with an icon first: concentric geometry (voltMobilePills.css), the
  * icon centred on the round end and the label side a little wider, less the 1px border on each side. */
 .monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-auto-list-head > .volt-auto-head-actions > .volt-auto-outline-button {
@@ -3359,6 +3382,219 @@
 	--volt-pill-pad: 12px;
 	--volt-pill-r: calc(var(--volt-pill-h) / 2);
 	padding: 0 calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r) - 1px) 0 calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2 - 1px);
+}
+
+/* ---- Automations on a phone: the Pull Requests page's header ----------------------------------
+ * The search and New Automation on one line, the views as chips under it with All Runs and Workflows
+ * after them, then the automations themselves, and what sums them up after the list. The title bar
+ * names the page, so the title, its line of text and the empty bar over the page stay on the desktop.
+ * automationListView.ts (placeHeader) moves the search and Workflows to their places here. */
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='list'] > .volt-automations-bar:empty {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations {
+	display: flex;
+	flex-direction: column;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > * {
+	flex: none;
+	order: 2;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-list-head {
+	order: 0;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* Nothing to search and the form below is New Automation: the header takes no room. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-list-head.no-actions,
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-list-head > .titles {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-list-head > .volt-auto-head-actions {
+	flex: none;
+	flex-wrap: nowrap;
+	margin-left: auto;
+}
+
+/* The search field: the Inbox's, a 44px outlined pill with the magnifier inside. 16px type, or iOS zooms. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations .volt-auto-search-field {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	height: 44px;
+	padding: 0 16px 0 15px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+	border-radius: 22px;
+	transition: border-color var(--volt-motion-short, 160ms) ease-out;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations .volt-auto-search-field:focus-within {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations .volt-auto-search-field > .icon {
+	flex: none;
+	display: flex;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations .volt-auto-search-field > .icon .codicon[class*='codicon-'] {
+	font-size: 18px;
+	color: inherit;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations .volt-auto-search-field > .volt-auto-search {
+	flex: 1;
+	width: auto;
+	min-width: 0;
+	height: 100%;
+	min-height: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	font-size: 16px;
+}
+
+/* New Automation: the Inbox's New Thread, a 44px pill in the foreground's colour. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-list-head > .volt-auto-head-actions > .volt-auto-primary {
+	--volt-pill-h: 44px;
+	--volt-pill-pad: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	flex: none;
+	height: var(--volt-pill-h);
+	min-height: 0;
+	padding: 0 calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	border-radius: var(--volt-pill-r);
+	background: var(--vscode-foreground);
+	color: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+	font-size: 15px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-list-head > .volt-auto-head-actions > .volt-auto-primary:is(.volt-pressed, :active) {
+	opacity: 0.85;
+}
+
+/* The views' row: one strip that scrolls sideways to the screen's edges, its first chip on the page line. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-tabs-row {
+	order: 1;
+	flex-wrap: nowrap;
+	gap: 8px;
+	margin: 12px calc(-1 * var(--volt-seg-inset, 16px));
+	padding: 0 var(--volt-seg-inset, 16px);
+	overflow-x: auto;
+	scroll-padding-inline: var(--volt-seg-inset, 16px);
+	scrollbar-width: none;
+	--volt-scrollbar: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-list-head.no-actions + .volt-auto-summary + .volt-auto-tabs-row {
+	margin-top: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-tabs-row > .volt-auto-tabs.views {
+	flex: none;
+	overflow: visible;
+}
+
+/* All Runs and Workflows lead to pages of their own: chips like the views', their icon on the round end. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-tabs-row > :is(.volt-auto-all-runs, .volt-auto-outline-button) {
+	--volt-pill-h: 34px;
+	--volt-pill-icon: 16px;
+	--volt-pill-pad: 10px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2 - 1px);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r) - 1px);
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: var(--volt-pill-h);
+	min-height: 0;
+	margin: 0;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 14%, transparent);
+	border-radius: var(--volt-pill-r);
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	font-size: 14px;
+	white-space: nowrap;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-tabs-row > .volt-auto-all-runs {
+	padding: 0 var(--volt-pill-pad-icon) 0 var(--volt-pill-pad-text);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-tabs-row > .volt-auto-outline-button {
+	padding: 0 var(--volt-pill-pad-text) 0 var(--volt-pill-pad-icon);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-tabs-row > :is(.volt-auto-all-runs, .volt-auto-outline-button):is(.volt-pressed, :active) {
+	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+}
+
+/* What sums the automations up comes after them: the list is what the page is opened for. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-summary {
+	order: 3;
+	margin: 16px 0 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > :is(.volt-auto-group-label, .volt-auto-builtins) {
+	order: 4;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-templates {
+	order: 5;
+}
+
+/* The first automation's form is the page's own content on a phone, not a card in it: no frame, its
+ * question, its composer and its buttons on the page line. A frame around a composer that has its own
+ * frame was two boxes for one thing, and 16px of the width lost on each side. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-card.volt-auto-first {
+	padding: 4px 0 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-first > .volt-auto-first-title {
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 22px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-first > .volt-auto-first-row {
+	flex-wrap: wrap;
+	row-gap: 12px;
+}
+
+/* Buttons in a card (More Options beside Create, Clear Search): pills of one height, as the page's other actions. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list :is(.volt-auto-first-row, .volt-auto-no-match) > :is(.volt-auto-outline-button, .volt-auto-primary) {
+	--volt-pill-h: 36px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	height: var(--volt-pill-h);
+	min-height: 0;
+	padding: 0 calc(12px + 0.21 * var(--volt-pill-r));
+	box-sizing: border-box;
+	border-radius: var(--volt-pill-r);
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list :is(.volt-auto-first-row, .volt-auto-no-match) > .volt-auto-outline-button {
+	padding: 0 calc(12px + 0.21 * var(--volt-pill-r) - 1px);
+	color: var(--vscode-foreground);
 }
 
 /* Lopsided shapes: a play triangle's weight sits on its flat side, about 1.5px left of its box's centre at 16px

@@ -187,6 +187,12 @@
 	color: inherit;
 }
 
+/* New Chat's paper plane, as tall as the magnifier's glyph beside it. */
+.volt-mobile-home-action-svg {
+	width: 20px;
+	height: 20px;
+}
+
 /* ---- Search: a pill in the lists' fill ------------------------------------------------------ */
 
 .volt-mobile-home-search {
@@ -268,7 +274,7 @@
 	background: var(--vmh-fill);
 }
 
-/* ---- Tabs: one segmented pill, the picked tab a lighter pill in it; it scrolls sideways ------ */
+/* ---- Tabs: outlined chips in a row, as on the Pull Requests page; the row scrolls sideways ----- */
 
 .volt-mobile-home-tabs {
 	position: relative;
@@ -291,16 +297,13 @@
 	flex: none;
 	display: flex;
 	align-items: center;
-	gap: 2px;
-	padding: 3px;
-	border-radius: 21px;
-	background: var(--vmh-fill);
+	gap: 8px;
 }
 
 .volt-mobile-home-tab {
-	/* A pill in the track's pill (voltMobile.css, "Concentric pills"): its radius is half its height,
-	 * which is the track's 21px less the 3px between them, and its text is padded by what the curve takes. */
-	--volt-pill-h: 36px;
+	/* A chip (voltMobile.css, "Concentric pills"): its radius is half its height, its text padded by
+	 * what the curve takes, less the 1px outline. */
+	--volt-pill-h: 34px;
 	--volt-pill-pad: 10px;
 	--volt-pill-r: calc(var(--volt-pill-h) / 2);
 	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
@@ -309,28 +312,29 @@
 	align-items: center;
 	gap: 6px;
 	height: var(--volt-pill-h);
-	padding: 0 var(--volt-pill-pad-text);
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px);
 	box-sizing: border-box;
-	border: 0;
+	border: 1px solid var(--vmh-stroke);
 	border-radius: var(--volt-pill-r);
 	background: transparent;
-	color: var(--vmh-fg-secondary);
+	color: var(--vmh-fg);
 	font: inherit;
 	font-size: 14px;
-	font-weight: 500;
+	font-weight: 400;
 	white-space: nowrap;
 	cursor: pointer;
-	transition: background-color var(--volt-motion-short, 160ms) ease-out, color var(--volt-motion-short, 160ms) ease-out;
+	transition: background-color var(--volt-motion-short, 160ms) ease-out, border-color var(--volt-motion-short, 160ms) ease-out;
 }
 
 .volt-mobile-home-tab:is(.volt-pressed, :active) {
 	background: var(--vmh-fill);
 }
 
+/* The chip on: a stronger outline over a light fill, as the Pull Requests page's filters show it. */
 .volt-mobile-home-tab.selected {
-	background: color-mix(in srgb, var(--vscode-foreground) 16%, var(--vmh-surface));
-	color: var(--vmh-fg);
-	font-weight: 600;
+	border-color: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
+	background: var(--vmh-fill);
+	font-weight: 500;
 }
 
 .volt-mobile-home-tab > .count {
@@ -422,15 +426,26 @@
 	--vmh-tone: var(--vmh-fg-tertiary);
 }
 
-/* The tile: 44px, its corners 12px; the dot on its shoulder is ringed in the row's own fill. */
+/* The picture: a 44px circle; the dot on its shoulder is ringed in the row's own fill. */
 .volt-mobile-home :is(.volt-mobile-home-row, .volt-mobile-home-detail) .volt-mobile-avatar {
 	width: 44px;
 	height: 44px;
 }
 
 .volt-mobile-home :is(.volt-mobile-home-row, .volt-mobile-home-detail) .volt-mobile-avatar > .face {
-	border-radius: 12px;
 	font-size: 18px;
+}
+
+/* A chat's model (voltMobileAvatar.ts, setModel): its mark in its own colours on a plain round face, or
+ * New Chat's paper plane while it has none. */
+.volt-mobile-avatar.is-model > .face {
+	background: var(--volt-seg-tile, color-mix(in srgb, var(--vscode-foreground) 9%, transparent));
+	color: var(--vmh-fg-secondary, var(--vscode-descriptionForeground));
+}
+
+.volt-mobile-avatar-plane {
+	width: 20px;
+	height: 20px;
 }
 
 .volt-mobile-home :is(.volt-mobile-home-row, .volt-mobile-home-detail) .volt-mobile-avatar > .dot {
@@ -656,7 +671,7 @@
 	animation: none;
 }
 
-/* Home: the project's initial on a tile; the dot on its shoulder says what the chat is doing. */
+/* Home: the chat's model on a round face; the dot on its shoulder says what the chat is doing. */
 .volt-mobile-home-detail.recent > .lead {
 	flex: none;
 	display: flex;
@@ -694,6 +709,45 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* The project, the branch and the pull request, each behind the desktop row's icon; the project and the
+ * branch give way first, the pull request's number stays whole. */
+.volt-mobile-home-detail .meta > .where:not(:empty) {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.volt-mobile-home-detail .meta > .where > .part {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.volt-mobile-home-detail .meta > .where > .part > .text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.volt-mobile-home-detail .meta > .where > .part.pr {
+	flex: none;
+	color: var(--vmh-fg-secondary);
+}
+
+.volt-mobile-home-detail .meta > .where > .part.pr.state-open { color: var(--vmh-success); }
+.volt-mobile-home-detail .meta > .where > .part.pr.state-merged { color: var(--vscode-charts-purple, #a371f7); }
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-detail .meta > .where > .part .codicon[class*='codicon-'] {
+	flex: none;
+	font-size: 13px;
+	color: var(--vmh-fg-tertiary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-detail .meta > .where > .part.pr .codicon[class*='codicon-'] {
+	color: inherit;
 }
 
 .volt-mobile-home-detail .meta > .pin {
@@ -1223,7 +1277,9 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	padding: 48px 32px;
+	/* A little above the middle of the room under the chips, where the eye settles. */
+	justify-content: center;
+	padding: 32px 32px 96px;
 	box-sizing: border-box;
 	overflow-y: auto;
 }
@@ -1242,8 +1298,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 8px;
-	max-width: 280px;
+	max-width: 300px;
 	color: var(--vmh-fg);
 	text-align: center;
 }
@@ -1256,49 +1311,41 @@
 	from { opacity: 0; translate: 0 8px; }
 }
 
-/* The icon on a two-tone disc, 64px across. */
+/* The icon on a quiet tile with the lists' large corners: no ring, no gradient, nothing competing with the words. */
 .volt-mobile-home-empty-state > .badge {
-	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 64px;
-	height: 64px;
-	margin: 6px 6px 14px;
-	border-radius: 32px;
-	background: linear-gradient(145deg, color-mix(in srgb, var(--vmh-accent) 34%, var(--vmh-surface)), color-mix(in srgb, var(--vmh-accent) 12%, var(--vmh-surface)));
-	color: color-mix(in srgb, var(--vmh-accent) 56%, var(--vmh-fg));
-}
-
-/* A ring on the disc's own centre: its radius is the disc's plus the 6px between them. */
-.volt-mobile-home-empty-state > .badge::after {
-	content: '';
-	position: absolute;
-	inset: -6px;
-	border: 1px solid color-mix(in srgb, var(--vmh-accent) 26%, transparent);
-	border-radius: 38px;
-	pointer-events: none;
+	width: 72px;
+	height: 72px;
+	margin-bottom: 20px;
+	border-radius: var(--volt-seg-r, 24px);
+	background: var(--volt-seg-fill, var(--vmh-fill));
+	color: var(--vmh-fg-secondary);
 }
 
 .monaco-workbench .volt-mobile-home .volt-mobile-home-empty-state > .badge .codicon[class*='codicon-'] {
-	font-size: 28px;
+	font-size: 32px;
 	color: inherit;
 }
 
 .volt-mobile-home-empty-state > .title {
-	font-size: 17px;
-	line-height: 22px;
+	font-size: 20px;
+	line-height: 26px;
 	font-weight: 600;
+	letter-spacing: -0.01em;
 }
 
 .volt-mobile-home-empty-state > .body {
-	font-size: 14px;
-	line-height: 20px;
-	color: var(--vmh-fg-secondary);
+	margin-top: 6px;
+	font-size: 15px;
+	line-height: 21px;
+	color: var(--vmh-fg-tertiary);
+	text-wrap: balance;
 }
 
 .volt-mobile-home-empty-state > .action {
-	margin-top: 12px;
+	margin-top: 20px;
 }
 
 /* ---- A page coming over Home, and going back to it ------------------------------------------ */
@@ -1394,21 +1441,4 @@
 	padding: 4px 16px 10px;
 }
 
-.volt-mobile-home[data-place='inbox'] .volt-mobile-home-tabs > .track {
-	gap: 8px;
-	padding: 0;
-	border-radius: 0;
-	background: transparent;
-}
 
-.volt-mobile-home[data-place='inbox'] .volt-mobile-home-tab {
-	border: 1px solid var(--vmh-stroke);
-	padding: 0 calc(var(--volt-pill-pad-text) - 1px);
-	color: var(--vmh-fg);
-}
-
-.volt-mobile-home[data-place='inbox'] .volt-mobile-home-tab.selected {
-	border-color: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
-	background: var(--vmh-fill);
-	font-weight: 500;
-}
