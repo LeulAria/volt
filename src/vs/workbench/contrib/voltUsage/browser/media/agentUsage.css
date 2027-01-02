@@ -2312,3 +2312,271 @@
 .volt-usage[data-view="insights"] > .volt-usage-content > :not(.volt-usage-stats, .volt-usage-insights) {
 	display: none;
 }
+
+/* ---- On a phone (`volt-mobile-phone`, voltViewport.ts) -------------------------------------
+ * One column on the 8px grid with 16px side margins: the spend, the two limit cards side by
+ * side, then the runway, which keeps a readable width and pans sideways inside its panel. The
+ * selectors carry the page's class so they outrank the phone's general rules
+ * (voltMobileWorkbench.css) whichever stylesheet comes first. */
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-content {
+	padding: 16px 16px calc(32px + var(--volt-safe-bottom, 0px));
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stats {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 16px;
+	margin-bottom: 24px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stats > * {
+	flex: none;
+	min-width: 0;
+}
+
+/* "Spent in the" and its range, read as one line of text with a pill in it. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat.spent > .label {
+	gap: 8px;
+	min-height: 32px;
+	margin-bottom: 8px;
+	color: var(--volt-usage-muted);
+	font-size: 13px;
+	font-weight: 500;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-range {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	position: relative;
+	gap: 4px;
+	height: var(--volt-pill-h);
+	margin: 0;
+	padding: 0 var(--volt-pill-pad-icon) 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+	font-size: 13px;
+	font-weight: 600;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* The pill is 32px high; a finger gets 44. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-range::after,
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-refresh::after {
+	content: '';
+	position: absolute;
+	inset: -6px -4px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-range:active,
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-refresh:active {
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat.spent .volt-usage-headline {
+	font-size: 32px;
+	line-height: 40px;
+	font-weight: 700;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat.spent .volt-usage-subline {
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	margin-top: 4px;
+	font-size: 13px;
+	line-height: 20px;
+	white-space: normal;
+}
+
+/* Next reset and First to run dry: two cards, label over value. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+	padding-bottom: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 12px;
+	border-radius: 12px;
+	background: var(--volt-usage-panel);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .label {
+	margin-bottom: 0;
+	white-space: normal;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value {
+	flex-wrap: wrap;
+	gap: 2px 6px;
+	font-size: 15px;
+	line-height: 20px;
+	white-space: normal;
+}
+
+/* Updated, with refresh as a round button at the row's end. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-updated {
+	justify-content: space-between;
+	min-height: 44px;
+	margin-top: 8px;
+	font-size: 13px;
+	white-space: normal;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-refresh {
+	--volt-pill-h: 36px;
+	--volt-pill-icon: 16px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	flex: none;
+	width: var(--volt-pill-h);
+	height: var(--volt-pill-h);
+	padding: var(--volt-pill-pad-icon);
+	box-sizing: border-box;
+	border-radius: var(--volt-pill-r);
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	color: var(--vscode-foreground);
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-refresh .codicon {
+	font-size: var(--volt-pill-icon);
+}
+
+/* The runway keeps the width its lanes and labels need and pans sideways in its panel; up and
+ * down the drag is the page's. The legend and each lane's name stay put while it pans. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway {
+	--volt-usage-now: 40%;
+	padding: 16px 12px 8px;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	touch-action: pan-x pan-y;
+	scrollbar-width: none;
+	--volt-scrollbar: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway::-webkit-scrollbar {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-row {
+	display: block;
+	min-width: 400px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-row.head {
+	padding-bottom: 12px;
+}
+
+/* As wide as the panel shows: the page's width less its margins and the panel's padding. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-legend {
+	position: sticky;
+	left: 0;
+	width: calc(100cqi - 56px);
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 0 0 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-legend .hint {
+	font-size: 13px;
+	line-height: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-legend .agents {
+	gap: 8px 16px;
+	font-size: 13px;
+}
+
+/* A month or a quarter of days in 160px: the newest stay in view. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-past {
+	justify-content: flex-end;
+	gap: 1px;
+	overflow: hidden;
+}
+
+/* A lane: its name on a line of its own, then the track across the whole width, so NOW is at
+ * the same place under the bars and in every lane. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-row.lane {
+	height: auto;
+	padding-top: 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-name {
+	position: sticky;
+	left: 0;
+	width: fit-content;
+	max-width: calc(100cqi - 56px);
+	box-sizing: border-box;
+	padding-right: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-name .label {
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-name .sub {
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-track {
+	height: 50px;
+}
+
+/* Where it went: the name takes the room, the token count gives way to the cost. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model {
+	grid-template-columns: 14px minmax(0, 1fr) 56px 64px;
+	gap: 8px;
+	height: 44px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model .tokens {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model .name {
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model:active {
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
+/* The breakdown keeps its columns and pans sideways, like the calendar. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table {
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	touch-action: pan-x pan-y;
+	scrollbar-width: none;
+	--volt-scrollbar: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table::-webkit-scrollbar {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row {
+	min-width: 520px;
+	box-sizing: border-box;
+}
+
+/* A tap leaves no ring behind; the keyboard is not what moves the focus here. */
+.monaco-workbench.volt-mobile-touch .volt-usage :focus-visible {
+	outline: none;
+}
