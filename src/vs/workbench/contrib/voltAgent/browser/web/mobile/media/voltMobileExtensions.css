@@ -1,0 +1,260 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * The Extensions view on a phone. The rows and their buttons are VS Code's own (extensionsList.ts,
+ * contrib/extensions/browser/media); these rules only lay them out for a screen 360 to 430px wide,
+ * so nothing here changes the desktop. A row stays 72px high (the list's row height): the icon,
+ * then the name over its figures, its description and its publisher, then the button at the right
+ * end, centred on the row.
+ *
+ * The buttons are pills: the corner radius is half the height, text sits 0.21 of the radius
+ * further from the side than an icon would, and a split button's two parts share one pill.
+ * Their colours are the theme's, as on the desktop.
+ */
+
+/* ---- The row ------------------------------------------------------------------------------ */
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item {
+	align-items: center;
+	padding: 0 16px;
+}
+
+/* The corner flag of a recommended or pre-release extension sits on the row's own corner, where a
+ * phone's row starts 16px in: it read as a stray mark. The Recommended list says what it said. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-bookmark-container {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .icon-container {
+	flex: none;
+	align-items: center;
+	margin-right: 12px;
+	padding-top: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .icon-container > .extension-icon .icon {
+	width: 44px;
+	height: 44px;
+	padding-right: 0;
+	border-radius: 10px;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .icon-container > .extension-icon .codicon {
+	padding-right: 0;
+	font-size: 44px !important;
+}
+
+/* Two columns: what the extension is, and its button. The footer's two children (the publisher
+ * and the buttons) take their places in this grid. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: auto auto auto;
+	align-content: center;
+	column-gap: 12px;
+	row-gap: 1px;
+	min-width: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .footer {
+	display: contents;
+}
+
+/* The name has the first line to itself; downloads, rating and Sandboxed go to the line under it
+ * instead of pushing the name off the row. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container {
+	grid-column: 1;
+	grid-row: 1;
+	height: auto;
+	max-height: 34px;
+	padding-right: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container > .header {
+	flex-wrap: wrap;
+	align-content: flex-start;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	line-height: 15px;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container > .header > .name {
+	flex: 1 1 100%;
+	color: var(--vscode-foreground);
+	font-size: 15px;
+	line-height: 19px;
+	font-weight: 600;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .monaco-list-row.selected .extension-list-item > .details > .header-container > .header,
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .monaco-list-row.selected .extension-list-item > .details > .header-container > .header > .name {
+	color: inherit;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container > .header > .install-count:not(:empty),
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container > .header > .ratings:not(:empty),
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container > .header > .activation-status:not(:empty),
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container > .header > .restart-required:not(:empty) {
+	margin: 0 8px 0 0;
+	font-size: inherit;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .header-container > .header .codicon {
+	font-size: 12px;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .description {
+	grid-column: 1;
+	grid-row: 2;
+	padding-right: 0;
+	font-size: 13px;
+	line-height: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .footer > .publisher-container {
+	grid-column: 1;
+	grid-row: 3;
+	min-width: 0;
+	overflow: hidden;
+	font-size: 12px;
+	line-height: 15px;
+}
+
+/* ---- The buttons -------------------------------------------------------------------------- */
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .footer > .monaco-action-bar {
+	grid-column: 2;
+	grid-row: 1 / -1;
+	align-self: center;
+	justify-self: end;
+	min-width: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container {
+	align-items: center;
+	flex-wrap: nowrap;
+}
+
+/* The pill, on the item so its label, separator and dropdown all read the same numbers. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 16px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* 32px to the eye, 44 to a finger: the band over and under the pill is the item's too. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item:not(.disabled)::before {
+	content: '';
+	position: absolute;
+	inset: -6px 0;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item.action-dropdown-item,
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item:not(.action-dropdown-item) > .extension-action {
+	margin-left: 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item.action-dropdown-item {
+	align-items: stretch;
+}
+
+/* A button with a label: Install, Update, Enable and the like. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .footer > .monaco-action-bar > .actions-container .action-item > .action-label.extension-action.label {
+	position: relative;
+	box-sizing: border-box;
+	max-width: 124px;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+	font-size: 13px;
+	font-weight: 600;
+	/* The 1px border is the theme's contrast border; the text centres in what is left. */
+	line-height: calc(var(--volt-pill-h) - 2px);
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item:not(.disabled):active > .action-label.extension-action.label,
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item:not(.disabled) > .monaco-dropdown:active .action-label.extension-action.label {
+	opacity: 0.7;
+}
+
+/* A split button, "Install Pre-Release" and its menu: one pill. The label keeps the round end
+ * on the left and a flat one at the join; the dropdown is the other half. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .footer > .monaco-action-bar > .actions-container .action-item.action-dropdown-item:not(.empty) > .action-label.extension-action.label:not(.dropdown) {
+	padding: 0 8px 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r) 0 0 var(--volt-pill-r);
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item.action-dropdown-item > .action-dropdown-item-separator {
+	align-self: stretch;
+	height: auto;
+	margin-top: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item.action-dropdown-item > .action-dropdown-item-separator > div {
+	height: 16px;
+}
+
+/* Over the item's band, so a tap on the dropdown is the dropdown's and not the button's. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item.action-dropdown-item > .monaco-dropdown,
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item.action-dropdown-item > .action-dropdown-item-separator {
+	position: relative;
+}
+
+/* The dropdown: its icon (h - icon) / 2 from the round end, a little less from the join. No
+ * `display` here or on the other buttons: VS Code hides the ones that do not apply with it. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .footer > .monaco-action-bar > .actions-container .action-item.action-dropdown-item > .monaco-dropdown .action-label.extension-action.label {
+	box-sizing: border-box;
+	width: calc(var(--volt-pill-icon) + var(--volt-pill-pad-icon) + 6px);
+	max-width: none;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-icon) 0 6px;
+	border-radius: 0 var(--volt-pill-r) var(--volt-pill-r) 0;
+	font-size: var(--volt-pill-icon);
+	line-height: calc(var(--volt-pill-h) - 2px);
+	text-align: center;
+}
+
+/* With nothing in its menu the label is the whole pill. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item > .details > .footer > .monaco-action-bar > .actions-container .action-item.action-dropdown-item.empty > .action-label.extension-action.label {
+	margin-right: 0;
+	padding: 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+}
+
+/* The gear and other icon buttons: a round target. */
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .extension-list-item .monaco-action-bar > .actions-container > .action-item > .action-label.extension-action.icon {
+	position: relative;
+	box-sizing: border-box;
+	width: var(--volt-pill-h);
+	height: var(--volt-pill-h);
+	padding: var(--volt-pill-pad-icon);
+	border-radius: var(--volt-pill-r);
+	font-size: var(--volt-pill-icon);
+	line-height: var(--volt-pill-icon);
+	text-align: center;
+}
+
+/* ---- "No extensions found." ---------------------------------------------------------------- */
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .message-container {
+	align-items: flex-start;
+	gap: 8px;
+	padding: 16px;
+	font-size: 14px;
+	line-height: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .message-container .message {
+	padding-left: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .extensions-viewlet > .extensions .message-container .severity-icon {
+	margin-top: 2px;
+}

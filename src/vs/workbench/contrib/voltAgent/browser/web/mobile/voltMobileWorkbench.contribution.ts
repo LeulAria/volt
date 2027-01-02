@@ -27,6 +27,7 @@
 
 import './media/voltMobileWorkbench.css';
 import './media/voltMobilePills.css';
+import './media/voltMobileExtensions.css';
 import './voltMobileHome.js';
 import './voltMobilePresence.js';
 import { $, addDisposableListener, getWindow, isHTMLElement } from '../../../../../../base/browser/dom.js';
