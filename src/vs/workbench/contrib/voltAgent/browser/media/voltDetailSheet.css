@@ -192,6 +192,26 @@
 	height: 20px;
 }
 
+/*
+ * Under a finger a tile's icon stands in a 32px circle, and the tile's corner is that circle's
+ * radius plus the 12px between the circle and the tile's top edge (voltMobile.css, "Concentric
+ * pills"), so the circle's centre lies level with the corners' own. 12 + 32 + 4 + 16 + 12 is the
+ * tile's 76px.
+ */
+.volt-mobile-touch .volt-detail-tile {
+	--volt-pill-h: 32px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	gap: 4px;
+	border-radius: calc(var(--volt-pill-r) + 12px);
+}
+
+.volt-mobile-touch .volt-detail-tile-icon {
+	width: var(--volt-pill-h);
+	height: var(--volt-pill-h);
+	border-radius: var(--volt-pill-r);
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+}
+
 .volt-detail-tile-note {
 	padding: 10px 20px 0;
 	color: var(--vscode-descriptionForeground);

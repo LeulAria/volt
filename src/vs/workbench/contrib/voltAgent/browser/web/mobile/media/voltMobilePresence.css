@@ -126,6 +126,31 @@
 	-webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * Under a finger the pill takes the one geometry of voltMobile.css ("Concentric pills"): 40px tall,
+ * the spinner on the centre of its round end, the text side padded by what the curve takes. Its
+ * border is inside its height, so it comes off the padding.
+ */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone > .volt-mobile-status-pill {
+	--volt-pill-h: 40px;
+	--volt-pill-icon: 14px;
+	--volt-pill-pad: 10px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	height: var(--volt-pill-h);
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px) 0 calc(var(--volt-pill-pad-icon) - 1px);
+	border-radius: var(--volt-pill-r);
+}
+
+/* 40px to the eye, 44px to the finger; under the pill's own content. */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone > .volt-mobile-status-pill::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: -3px 0;
+}
+
 .monaco-workbench.volt-mobile-phone > .volt-mobile-status-pill.shown {
 	translate: -50% 0;
 	opacity: 1;
@@ -230,6 +255,36 @@
 	-webkit-tap-highlight-color: transparent;
 	-webkit-user-select: none;
 	user-select: none;
+}
+
+/*
+ * Under a finger the banner's corner is the avatar's radius plus the 12px around it (18 + 12 = 30px),
+ * so the avatar is concentric with the corner it sits in (voltMobile.css, "Concentric pills"). The
+ * text side takes what that corner's curve costs, and the reply field and its send button, 20px
+ * round, stand 10px in from the sides for the same reason. The 1px border is in each figure.
+ */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone > .volt-mobile-banner {
+	--volt-pill-h: 36px;
+	--volt-pill-pad: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	border-radius: calc(var(--volt-pill-r) + 12px);
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone > .volt-mobile-banner > .main {
+	padding: 11px calc(var(--volt-pill-pad) + 0.21 * (var(--volt-pill-r) + 12px) - 1px) 8px 11px;
+}
+
+/* At the corner, not the middle of a tall message. */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone > .volt-mobile-banner > .main > .volt-mobile-avatar {
+	align-self: flex-start;
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone > .volt-mobile-banner > .reply {
+	padding-inline: 9px;
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone > .volt-mobile-banner > .error {
+	padding-inline: 18px;
 }
 
 .monaco-workbench.volt-mobile-phone > .volt-mobile-banner.shown {

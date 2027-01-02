@@ -1,0 +1,351 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/*
+ * Concentric pills on a touch screen: the chat's pills, chips and round buttons take the one
+ * geometry of voltMobile.css ("Concentric pills"). Nothing here applies without a finger
+ * (`volt-mobile-touch`), so the desktop keeps its own sizes.
+ *
+ *   radius           = height / 2
+ *   icon side        = (height - icon) / 2, so the icon sits on the centre of the round end
+ *   text side        = normal padding + 0.21 x radius
+ *   a shape inside   = the outer radius less the gap between the two
+ *
+ * A chip with a 1px border takes that 1px off its padding: the geometry is measured from the
+ * outer edge. A shape may be shorter than a finger; its target is grown to 44px by an `::after`
+ * where nothing clips it. That `::after` lies under the pill's own content (the pill isolates, the
+ * `::after` is at -1), so a part inside the pill, like the Changes chip's arrow, still takes its tap.
+ */
+
+/* ---- The derived geometry, on each pill itself ---------------------------------------------- */
+
+/* On the pill, not on the root: each one follows its own height and icon. */
+.monaco-workbench.volt-mobile-touch :is(.volt-agent-plus, .volt-agent-send, .volt-agent-suggest-chip, .volt-agent-composer-chip, .volt-agent-landing-pick, .volt-agent-status-access, .volt-agent-status-branch, .volt-agent-status-env, .volt-agent-session-usage, .volt-agent-context-meter),
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip > :is(.volt-agent-terminal-runs-more, .volt-agent-terminal-runs-close, .volt-agent-composer-chip-menu, .volt-git-control-chevron) {
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+}
+
+/* ---- The composer: its box, the + and the send button ---------------------------------------- */
+
+/*
+ * The + and the send (or voice) button are 36px circles 6px inside the box, so the box's corner is
+ * their radius plus that gap (18 + 6 = 24px) and each circle is concentric with the corner it sits
+ * in. The desktop's 20px corner with a 10px gap cut the circle: its centre was 10px off the
+ * corner's own. The box sets the height once, for every pill in it.
+ */
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box:not(.editing) {
+	--volt-pill-h: 36px;
+	--volt-pill-icon: 16px;
+	border-radius: calc(var(--volt-pill-h) / 2 + 6px);
+}
+
+/* One line: a pill as tall as the buttons plus the gap above and below them. */
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box.follow-up:not(.multiline):not(.editing) {
+	min-height: calc(var(--volt-pill-h) + 12px);
+	padding: 0 5px;
+}
+
+/* Several lines: the buttons' row ends 6px from the box's outer edge, its border counted. */
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box:not(.editing) > .volt-agent-toolbar {
+	padding: 4px calc(6px - var(--volt-look-composer-border-width, 1px)) calc(6px - var(--volt-look-composer-border-width, 1px));
+}
+
+/* The row clips what leaves it: it grows by 4px a side for the +'s target and takes the room back. */
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box:not(.editing) .volt-agent-toolbar-start {
+	box-sizing: content-box;
+	height: auto;
+	min-height: var(--volt-pill-h);
+	margin: -4px;
+	padding: 4px;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box.follow-up:not(.multiline):not(.editing) .volt-agent-toolbar-end {
+	height: var(--volt-pill-h);
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box:not(.editing) :is(.volt-agent-plus, .volt-agent-send) {
+	position: relative;
+	isolation: isolate;
+	width: var(--volt-pill-h);
+	height: var(--volt-pill-h);
+	min-width: var(--volt-pill-h);
+	min-height: var(--volt-pill-h);
+	border-radius: var(--volt-pill-r);
+	/* The + clipped its own target. */
+	overflow: visible;
+}
+
+/* 36px to the eye, 44px to the finger. */
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box:not(.editing) :is(.volt-agent-plus, .volt-agent-send)::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: -4px;
+	border-radius: 50%;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box:not(.editing) .volt-agent-plus .volt-agent-svg-icon,
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer > .volt-agent-input-box:not(.editing) .volt-agent-plus .volt-agent-svg-icon svg {
+	width: var(--volt-pill-icon);
+	height: var(--volt-pill-icon);
+}
+
+/* ---- Project, branch, device and access above a new chat's composer (phones) ------------------ */
+
+/* The row clips what leaves it: 6px above the chips for their targets, taken back by the margin. */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-landing-chrome {
+	margin-top: -6px;
+	padding-top: 6px;
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-landing-chrome > :is(.volt-agent-landing-pick, .volt-agent-status-access) {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 14px;
+	--volt-pill-pad: 8px;
+	position: relative;
+	isolation: isolate;
+	box-sizing: border-box;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+	line-height: var(--volt-pill-h);
+}
+
+/* The device and the access lead with an icon; project and branch are text from the start. */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-landing-chrome > :is(.volt-agent-landing-pick.environment, .volt-agent-status-access) {
+	padding-inline-start: var(--volt-pill-pad-icon);
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-landing-chrome > :is(.volt-agent-landing-pick, .volt-agent-status-access)::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: -6px 0;
+}
+
+/* ---- Suggestions under a new chat's composer ------------------------------------------------- */
+
+.monaco-workbench.volt-mobile-touch .volt-agent-suggest-chip {
+	--volt-pill-h: 32px;
+	--volt-pill-pad: 10px;
+	position: relative;
+	isolation: isolate;
+	box-sizing: border-box;
+	height: var(--volt-pill-h);
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px);
+	border-radius: var(--volt-pill-r);
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-suggest-chip::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	/* From the padding box, 1px inside the border. */
+	inset: -7px 0;
+}
+
+/* A key to press means nothing to a finger. */
+.monaco-workbench.volt-mobile-touch .volt-agent-suggest-chip > .kb {
+	display: none;
+}
+
+/* ---- The chips over the composer ------------------------------------------------------------- */
+
+/* Text at both ends unless a rule below says what leads or ends the chip. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 14px;
+	--volt-pill-pad: 8px;
+	box-sizing: border-box;
+	height: var(--volt-pill-h);
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px);
+	border-radius: var(--volt-pill-r);
+}
+
+/* The chips that are one button: in the "..." panel too, where they are not positioned. */
+.monaco-workbench.volt-mobile-touch button.volt-agent-composer-chip {
+	position: relative;
+	isolation: isolate;
+}
+
+.monaco-workbench.volt-mobile-touch button.volt-agent-composer-chip::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: -7px 0;
+}
+
+/* A leading mark: the pull request's state, the comment bubble, the phone, the fold, the mode. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip:is(.pr, .comments, .phone, .compact, .multitask-pick) {
+	padding-inline-start: calc(var(--volt-pill-pad-icon) - 1px);
+}
+
+/* The loader is 10px wide, the waiting dot 6px: each on the round end's centre all the same. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip:is(.status.working, .agents.working, .terminals, .compact.working) {
+	--volt-pill-icon: 10px;
+	padding-inline-start: calc(var(--volt-pill-pad-icon) - 1px);
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.agents.waiting:not(.working) {
+	--volt-pill-icon: 6px;
+	padding-inline-start: calc(var(--volt-pill-pad-icon) - 1px);
+}
+
+/* The x is a 20px circle in the chip's round end: its gap is the chip's radius less its own. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.multitask-pick {
+	padding-inline-end: calc(var(--volt-pill-r) - 10px - 1px);
+}
+
+/* Scroll to bottom and "...": circles, the icon dead centre. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip:is(.scroll-bottom, .more) {
+	width: var(--volt-pill-h);
+	min-width: var(--volt-pill-h);
+	padding: 0;
+	justify-content: center;
+}
+
+/* ---- Chips of two parts: the action, and a joined end -------------------------------------- */
+
+/*
+ * The usage limit ("Stopped by an error"), a wait, the terminals, Commit & Push and Changes: the
+ * chip is the pill and its parts share it. The first part leads with an icon on the left end's
+ * centre; the last part is the right end, its icon on that end's centre; the side where two parts
+ * meet is flat and takes the plain padding.
+ */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip:is(.terminal-runs, .volt-git-control) {
+	padding: 0;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.terminal-runs {
+	--volt-pill-icon: 12px;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-main {
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px) 0 calc(var(--volt-pill-pad-icon) - 1px);
+}
+
+/* Something joins it on the right: that side is flat. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.terminal-runs > .volt-agent-terminal-runs-main:not(:last-child) {
+	padding-inline-end: var(--volt-pill-pad);
+}
+
+/* No pointer to hover with: the menu's arrow is always there, so the chip never grows under a finger. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chips .volt-agent-composer-chip.terminal-runs > button.volt-agent-terminal-runs-more {
+	display: inline-flex;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.terminal-runs > :is(.volt-agent-terminal-runs-more, .volt-agent-terminal-runs-close) {
+	box-sizing: border-box;
+	width: auto;
+	margin: 0;
+	padding: 0 6px;
+}
+
+/* The limit chip's arrow is 14px, the others' 12px. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.volt-agent-limit-chip > .volt-agent-terminal-runs-more {
+	--volt-pill-icon: 14px;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.terminal-runs > :is(.volt-agent-terminal-runs-more, .volt-agent-terminal-runs-close):last-child {
+	padding-inline-end: calc(var(--volt-pill-pad-icon) - 1px);
+}
+
+/* Commit & Push: the action, then the arrow as the round end. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.volt-git-control > .volt-git-control-main {
+	padding: 0 6px 0 calc(var(--volt-pill-pad-icon) - 1px);
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.volt-git-control > .volt-git-control-chevron {
+	--volt-pill-icon: 12px;
+	width: auto;
+	padding: 0 calc(var(--volt-pill-pad-icon) - 1px) 0 6px;
+}
+
+/* Changes: text from the start, its arrow the round end, inside the chip's border. */
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.changes {
+	padding-inline-end: 0;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-composer-chip.changes > .volt-agent-composer-chip-menu {
+	box-sizing: border-box;
+	width: auto;
+	margin: 0 0 0 2px;
+	padding: 0 calc(var(--volt-pill-pad-icon) - 1px) 0 8px;
+	border-radius: 0 calc(var(--volt-pill-r) - 1px) calc(var(--volt-pill-r) - 1px) 0;
+}
+
+/* ---- Access, branch, usage and context under the composer (phones) --------------------------- */
+
+/*
+ * In a chat with turns the row is four pills and a tag. It keeps 6px above and below for their
+ * targets (taken back by the margins) and scrolls sideways when a long branch and a worktree do
+ * not fit a small phone.
+ */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-editor.has-turns .volt-agent-composer-status {
+	gap: 8px;
+	margin: 2px auto -6px;
+	padding: 6px 0;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	--volt-scrollbar: none;
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-editor.has-turns .volt-agent-composer-status::-webkit-scrollbar {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status :is(.volt-agent-status-access, .volt-agent-status-branch, .volt-agent-status-env, .volt-agent-session-usage, .volt-agent-context-meter) {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 14px;
+	--volt-pill-pad: 6px;
+	position: relative;
+	isolation: isolate;
+	box-sizing: border-box;
+	height: var(--volt-pill-h);
+	min-height: 0;
+	padding: 0 var(--volt-pill-pad-text) 0 var(--volt-pill-pad-icon);
+	border-radius: var(--volt-pill-r);
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	line-height: var(--volt-pill-h);
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status :is(.volt-agent-status-access, .volt-agent-status-branch, .volt-agent-session-usage, .volt-agent-context-meter)::after {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	inset: -6px 0;
+}
+
+/* The branch gives way first, down to its icon and a few letters. */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-status-branch {
+	flex: 0 1 auto;
+	min-width: 64px;
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-status-branch .label {
+	min-width: 0;
+	max-width: 96px;
+}
+
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status :is(.volt-agent-status-access, .volt-agent-status-env, .volt-agent-session-usage, .volt-agent-context-meter) {
+	flex-shrink: 0;
+}
+
+/* Usage with no figure beside the chart is the chart alone: a circle. */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-session-usage > .label:empty {
+	display: none;
+}
+
+@media (max-width: 420px) {
+	.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-session-usage {
+		width: var(--volt-pill-h);
+		padding: 0;
+		justify-content: center;
+	}
+}

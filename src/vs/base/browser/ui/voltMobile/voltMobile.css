@@ -73,6 +73,60 @@
 	display: none;
 }
 
+/* ---- Concentric pills (touch screens) ------------------------------------------------------ */
+
+/*
+ * One geometry for every pill, chip, tag and round button under a finger, so a shape of any height
+ * centres itself:
+ *
+ *   radius         = height / 2
+ *   icon side      = (height - icon) / 2: the icon sits on the centre of the round end
+ *   text side      = the normal padding + 0.21 x radius: what the curve takes from the text's room
+ *   a shape inside = the outer radius less the gap between the two
+ *
+ * Inputs, inherited, so a row may set them once for its pills: --volt-pill-h (height),
+ * --volt-pill-icon (the icon's box) and --volt-pill-pad (the padding text has beside a straight edge).
+ * Derived, declared on the pill itself (on the root they would not follow one pill's height):
+ * --volt-pill-r, --volt-pill-pad-icon and --volt-pill-pad-text.
+ *
+ * `.volt-pill` is text at both ends; `icon-start` and `icon-end` say which end is an icon, and
+ * `icon-only` is a circle. A pill with a border takes the border's width off its padding, as the
+ * geometry is measured from the outer edge. A class of its own may declare the three derived
+ * properties the same way instead of taking `.volt-pill` (voltMobilePills.css does, for the chat).
+ */
+.volt-mobile-touch {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 16px;
+	--volt-pill-pad: 12px;
+}
+
+.volt-mobile-touch .volt-pill {
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	box-sizing: border-box;
+	height: var(--volt-pill-h);
+	min-height: 0;
+	padding-block: 0;
+	padding-inline: var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+}
+
+.volt-mobile-touch .volt-pill.icon-start {
+	padding-inline-start: var(--volt-pill-pad-icon);
+}
+
+.volt-mobile-touch .volt-pill.icon-end {
+	padding-inline-end: var(--volt-pill-pad-icon);
+}
+
+.volt-mobile-touch .volt-pill.icon-only {
+	width: var(--volt-pill-h);
+	min-width: var(--volt-pill-h);
+	padding: 0;
+	justify-content: center;
+}
+
 /* ---- Bottom sheet ---------------------------------------------------------------------- */
 
 .volt-sheet-layer {

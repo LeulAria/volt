@@ -236,15 +236,21 @@
 }
 
 .volt-mobile-home-tab {
+	/* A pill in the track's pill (voltMobile.css, "Concentric pills"): its radius is half its height,
+	 * which is the track's 21px less the 3px between them, and its text is padded by what the curve takes. */
+	--volt-pill-h: 36px;
+	--volt-pill-pad: 10px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
 	flex: none;
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 36px;
-	padding: 0 14px;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
 	box-sizing: border-box;
 	border: 0;
-	border-radius: 18px;
+	border-radius: var(--volt-pill-r);
 	background: transparent;
 	color: var(--vmh-fg-secondary);
 	font: inherit;

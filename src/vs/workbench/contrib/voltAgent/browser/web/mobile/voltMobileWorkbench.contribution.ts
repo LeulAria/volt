@@ -25,6 +25,7 @@
 //   natively scrolling pages left to the browser's own touch handling (voltNativeTouch.ts).
 
 import './media/voltMobileWorkbench.css';
+import './media/voltMobilePills.css';
 import './voltMobileHome.js';
 import './voltMobilePresence.js';
 import { $, addDisposableListener, getWindow, isHTMLElement } from '../../../../../../base/browser/dom.js';

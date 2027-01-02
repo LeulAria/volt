@@ -77,6 +77,19 @@
 	pointer-events: none;
 }
 
+/* Under a finger it is a pill of the one geometry (voltMobile.css, "Concentric pills"): text at both
+ * ends, padded by what the curve takes, the button's own 1px border off that. */
+.monaco-workbench.volt-mobile-touch .volt-mobile-install .volt-mobile-install-action.volt-button {
+	--volt-pill-h: 32px;
+	--volt-pill-pad: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	box-sizing: border-box;
+	height: var(--volt-pill-h);
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px);
+	border-radius: var(--volt-pill-r);
+}
+
 .volt-mobile-install.busy .volt-mobile-install-action {
 	opacity: 0.6;
 }

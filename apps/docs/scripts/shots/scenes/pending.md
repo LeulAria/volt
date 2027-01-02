@@ -659,3 +659,12 @@ These are still missing. None has a scene; each needs a phone-sized browser wind
 | `<Screenshot src="/docs/shots/remote/web-and-phone-10.webp" alt="Volt on a phone: the Changes sheet with lines added and removed as its figure and the Review, Commit & Push and More tiles, and the Pull Request sheet with its number, state, checks and the Open, Merge and Refresh tiles" caption="Changes and the chat's pull request as sheets." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets | Uncommitted changes and a linked pull request. |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-11.webp" alt="A model's options sheet on a phone with the Effort ruler: thin ticks, the High tick taller and in the accent colour, the level names under the ticks and the list of levels below" caption="Effort as a ruler to drag along." />` | `remote/web-and-phone.mdx`, Example: set a model's effort on a phone | A model with effort levels. |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-12.webp" alt="Volt on a phone: a banner pulled down with a chat's question and a Reply field, and an open chat with a column of avatars on its right edge and one chat's name beside it" caption="Reply from a banner, and the rail of other chats." />` | `remote/web-and-phone.mdx`, What your agents are doing | Two chats with a turn running and one that stops on a question while another page is on screen. |
+
+## Concentric pills
+
+No scene. It needs a phone-sized browser window (390 wide) on a seeded profile, touch emulated so the workbench has
+`volt-mobile-touch`, and a new chat with nothing typed.
+
+| Tag | Page and heading | Needs |
+| --- | --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-13.webp" alt="A new chat's composer on a phone: the row of chips for the project, the branch, the machine and the access above it, the round + and send buttons inside its corners, and the Plan New Idea and Multitask pills under it with no shortcut beside them" caption="Pills, chips and round buttons share one geometry." />` | `remote/web-and-phone.mdx`, Typing, selecting and scrolling | A project with a branch, so the chips row reads a project name, a branch, This machine and Full access. |
