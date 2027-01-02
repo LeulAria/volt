@@ -4284,6 +4284,11 @@
 
 /* ---- Per-page headers on a phone ---- */
 
+/* The web title bar's window icon (the Volt mark) is not part of a page's header. */
+.monaco-workbench.volt-mobile-phone .part.titlebar > .titlebar-container > .titlebar-left > .window-appicon {
+	display: none;
+}
+
 /*
  * A phone's title bar is each page's own header (voltMobilePageHeader.ts). On the left: a chat's Back
  * and its title, a tab's first page its name as a large title, any other page Back and its title. On
@@ -4497,9 +4502,11 @@
 	box-sizing: border-box;
 	width: 100%;
 	max-width: none;
-	height: calc(100% - 44px);
+	/* An empty group keeps its tab bar off screen and only Back (2px to 42px) at its top: the list
+	 * starts under Back's row. Padding, not a margin, so nothing collapses into the group. */
+	height: 100%;
 	margin: 0;
-	padding: 12px 0 24px;
+	padding: 52px 0 24px;
 	align-items: stretch;
 	justify-content: flex-start;
 	overflow-x: hidden;
