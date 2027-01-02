@@ -38,6 +38,8 @@ export class TimelinePaneDescriptor implements IViewDescriptor {
 	readonly canToggleVisibility = true;
 	readonly hideByDefault = false;
 	readonly canMoveView = true;
+	// Not on a phone (voltMobileWorkbench.contribution.ts binds the form factor): the Explorer takes the page's full height.
+	readonly when = ContextKeyExpr.notEquals('voltMobileFormFactor', 'phone');
 
 	focusCommand = { id: 'timeline.focus' };
 }

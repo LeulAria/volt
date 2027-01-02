@@ -67,7 +67,7 @@ import { sanitizeBrowserUrl } from '../preview/localPreview.js';
 import { AgentChangesEditorInput, isAgentChangesDiffFor, openAgentChangesDiff } from '../review/agentChangesEditor.js';
 import { AgentChangesScope } from '../review/agentSessionChanges.js';
 import { AgentFilesSidebar, AgentFilesSidebarView, filesSidebarTabs, filesSidebarViewCommandId } from './agentFilesSidebar.js';
-import { AgentSurfaceAddMenu, IAgentSurfaceAddMenuHost, renderSurfaceOpenList, visibleSurfaceMenuItems } from './agentSurfaceAddMenu.js';
+import { AgentSurfaceAddMenu, IAgentSurfaceAddMenuHost, renderSurfaceOpenList, surfaceOpenPluginsLabel, visibleSurfaceMenuItems } from './agentSurfaceAddMenu.js';
 import { agentSurfaceMenuItems, OPEN_AUTOMATIONS_IN_TOOLS_COMMAND_ID, OPEN_CANVAS_IN_TOOLS_COMMAND_ID, OPEN_DEVICE_PREVIEW_COMMAND_ID, OPEN_GIT_GRAPH_IN_TOOLS_COMMAND_ID, OPEN_HTTP_IN_TOOLS_COMMAND_ID, OPEN_SCRATCH_IN_TOOLS_COMMAND_ID, OPEN_WORKFLOWS_IN_TOOLS_COMMAND_ID, SURFACE_OPEN_KEYS, surfaceOpenCommandId, type AgentSurfaceMenuActionId } from './agentSurfaceMenu.js';
 import { OPEN_NOTES_IN_TOOLS_COMMAND_ID } from '../notes/notesInput.js';
 import { AgentToolsEditorPart, AgentToolsPartContext, hasSavedAgentTools } from './agentToolsEditorPart.js';
@@ -1336,20 +1336,39 @@ export class AgentSurfaceHost extends Disposable {
 			if (watermark && !openLists.has(group.id)) {
 				openLists.set(group.id, this.instantiationService.invokeFunction(accessor => {
 					const list = new DisposableStore();
+					// A phone splits the rows into labelled groups (voltMobileWorkbench.css, the tools page's lists).
+					const grouped = isVoltCompact();
 					list.add(renderSurfaceOpenList(
 						watermark,
 						visibleSurfaceMenuItems(accessor.get(IConfigurationService), accessor.get(IVoltFeatureService)),
 						accessor.get(IKeybindingService),
 						id => entry.holder?.runMenuAction(id),
+						{ grouped },
 					));
 					// Plugin rows (and buttons the user dragged here) after Volt's: the `rightPanel.launcher` slot.
 					// They get their own container: a slot with no items is hidden (`volt-slot-empty`), and
 					// mounted on Volt's list that hid File, Terminal, Browser and the rest with it.
 					const pluginUi = accessor.getIfExists(IVoltPluginUiService);
 					if (pluginUi) {
-						const rows = append(watermark, $('.volt-agent-tools-open-list.plugins'));
-						list.add(toDisposable(() => rows.remove()));
-						list.add(pluginUi.mountSlot(rows, 'rightPanel.launcher', { buttonClass: 'volt-agent-tools-open-row', look: 'row', vertical: true }));
+						// On a phone they are a last group under a label, and the label goes with them when there are none.
+						const section = grouped ? append(watermark, $('.volt-agent-tools-open-group.plugins')) : undefined;
+						if (section) {
+							const heading = append(section, $('.volt-agent-tools-open-group-label'));
+							heading.textContent = surfaceOpenPluginsLabel();
+							heading.setAttribute('aria-hidden', 'true');
+						}
+						const rows = append(section ?? watermark, $('.volt-agent-tools-open-list.plugins'));
+						if (section) {
+							rows.setAttribute('aria-label', surfaceOpenPluginsLabel());
+						}
+						const host = section ?? rows;
+						list.add(toDisposable(() => host.remove()));
+						list.add(pluginUi.mountSlot(rows, 'rightPanel.launcher', {
+							buttonClass: 'volt-agent-tools-open-row',
+							look: 'row',
+							vertical: true,
+							onDidRender: section ? () => section.classList.toggle('empty', rows.classList.contains('volt-slot-empty')) : undefined,
+						}));
 					}
 					return list;
 				}));
@@ -1853,7 +1872,7 @@ export class AgentSurfaceHost extends Disposable {
 		const title = entry.element.querySelector<HTMLElement>('.editor-group-container > .title');
 		const row = title?.querySelector<HTMLElement>(':scope > .tabs-and-actions-container') ?? title;
 		// With no tabs on screen the row is the sidebar's own: a phone's is a page's header (voltMobileWorkbench.css).
-		this.filesSidebar.layout(entry.sessionId, width, height, row?.offsetHeight || (isVoltCompact() ? 52 : 35), fills);
+		this.filesSidebar.layout(entry.sessionId, width, height, row?.offsetHeight || (isVoltCompact() ? 48 : 35), fills);
 		return width;
 	}
 

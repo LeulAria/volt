@@ -1069,52 +1069,6 @@
 	scale: none;
 }
 
-/* The empty tools' open list (agentSurfaceAddMenu.ts): a full-width list of finger-sized rows, no shortcut keys to read. */
-.monaco-workbench.volt-mobile-phone .part.editor.volt-agent-tools-part > .content .editor-group-container > .editor-group-watermark {
-	max-width: none;
-	width: 100%;
-	padding: 0;
-}
-
-/* Scaled to the phone: a small mark over 40px rows of 14px text and 16px icons, like Settings' list. */
-.monaco-workbench.volt-mobile-phone .part.editor.volt-agent-tools-part .editor-group-watermark > .letterpress {
-	width: 44px;
-	height: 44px;
-	max-width: 44px;
-	margin: 20px auto 12px;
-	background-size: contain;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-row {
-	height: 40px;
-	padding: 0 16px;
-	gap: 12px;
-	border-radius: 0;
-	font-size: 14px;
-	opacity: 1;
-	color: var(--vscode-foreground);
-}
-
-.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-row > .leading {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 16px;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-row > .leading :is(.volt-agent-surface-stroke-icon, svg) {
-	width: 16px;
-	height: 16px;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-row > .leading .codicon[class*='codicon-'] {
-	font-size: 16px;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-row > .keys {
-	display: none;
-}
-
 /* ---- Projects screen (the agents list as a tab: agentHomePane.ts) ------------------------ */
 
 /*
@@ -2630,17 +2584,10 @@
 	display: none !important;
 }
 
-/* The explorer sidebar's row of views (Explorer, Search, Source Control, Chats…) as a phone's tab
- * row: 36px targets with 18px icons, grey at rest, the view on screen bright white. No fill behind
+/* The explorer sidebar's row of views (Explorer, Search, Source Control, Chats...) as a phone's tab
+ * row: 18px icons (their targets are in the tools page's lists section), grey at rest, the view on screen bright white. No fill behind
  * any of them, like the bottom navigation. */
-.monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header {
-	gap: 2px;
-	padding: 0 8px 0 4px;
-}
-
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header .volt-agent-files-sidebar-tab {
-	width: 36px;
-	height: 36px;
 	border-radius: 3px;
 	background: transparent !important;
 	color: color-mix(in srgb, var(--vscode-foreground) 45%, transparent);
@@ -2672,15 +2619,12 @@
 
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header .volt-agent-files-sidebar-tab.hide {
 	order: -1;
-	width: 44px;
-	height: 44px;
 	margin-right: 2px;
 	color: var(--vscode-foreground);
 }
 
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-tab.hide > .volt-agent-files-sidebar-close-glyph {
 	display: inline-block;
-	font-size: 22px;
 }
 
 /* A tab's own screen (More) is a root: nothing to go back to. */
@@ -4205,4 +4149,221 @@
 
 .monaco-workbench.volt-mobile-phone.volt-mobile-reduced-motion.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle {
 	transition: none;
+}
+
+/* ---- The tools page's lists on a phone ---- */
+
+/*
+ * The empty tools page lists what can open there (agentSurfaceAddMenu.ts renderSurfaceOpenList,
+ * grouped on a phone) in the phone's segmented look. No bolt: the first group's label starts 12px
+ * under the tools bar (44px, the bars section above), and the groups scroll when they run past the
+ * screen. The display stays the stock one, so a group with an editor open still hides it.
+ */
+.monaco-workbench.volt-mobile-phone .part.editor.volt-agent-tools-part > .content .editor-group-container > .editor-group-watermark {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: none;
+	height: calc(100% - 44px);
+	margin: 0;
+	padding: 12px 0 24px;
+	align-items: stretch;
+	justify-content: flex-start;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.monaco-workbench.volt-mobile-phone .part.editor.volt-agent-tools-part .editor-group-watermark > .letterpress {
+	display: none;
+}
+
+/* Volt's groups, 24px apart; the plugins' group follows them at the same distance. */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-list.grouped {
+	display: flex;
+	flex-direction: column;
+	flex: none;
+	gap: 24px;
+	min-width: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .editor-group-watermark > .volt-agent-tools-open-group.plugins {
+	flex: none;
+	margin-top: 24px;
+}
+
+/* No plugin rows: no Plugins label either, except while a button is dragged here to drop. */
+body:not(.volt-slot-dragging) .monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group.plugins.empty {
+	display: none;
+}
+
+/* A group's quiet label, on the 32px content line (the 16px inset plus the row's 16px padding). */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group-label {
+	padding: 0 calc(var(--volt-seg-inset) + var(--volt-seg-pad)) 8px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 18px;
+}
+
+/* A group's rows: surfaces of their own, 2px apart, 16px from the screen's edges. */
+.monaco-workbench.volt-mobile-phone :is(.volt-agent-tools-open-group-rows, .volt-agent-tools-open-group > .volt-agent-tools-open-list.plugins) {
+	display: flex;
+	flex-direction: column;
+	gap: var(--volt-seg-gap);
+	min-width: 0;
+	margin: 0 var(--volt-seg-inset);
+}
+
+/*
+ * A row: 56px, the icon on a 40px tile 16px inside it, a 16px name, a quiet chevron at its end.
+ * Plugin rows (voltPluginUiService.ts, look `row`) get the same look from their own parts.
+ */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row {
+	position: relative;
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	height: 56px;
+	margin: 0;
+	padding: 0 var(--volt-seg-pad);
+	border: 0;
+	border-radius: var(--volt-seg-r-inner);
+	background: var(--volt-seg-fill);
+	color: var(--vscode-foreground);
+	font-size: 16px;
+	line-height: 22px;
+	letter-spacing: 0;
+	opacity: 1;
+	overflow: hidden;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row:first-child {
+	border-top-left-radius: var(--volt-seg-r);
+	border-top-right-radius: var(--volt-seg-r);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row:last-child {
+	border-bottom-left-radius: var(--volt-seg-r);
+	border-bottom-right-radius: var(--volt-seg-r);
+}
+
+/* A finger leaves no hover tint behind; the keyboard's focus is a ring inside the surface. */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row:is(:hover, :focus-visible) {
+	background: var(--volt-seg-fill);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row:focus-visible {
+	outline: 2px solid var(--vscode-focusBorder);
+	outline-offset: -2px;
+}
+
+/* Under a finger the surface lightens a step (voltTouchFeedback.ts `volt-pressed`). */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row:is(.volt-pressed, :active) {
+	background: var(--volt-seg-fill-pressed);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row > :is(.leading, .volt-slot-button-icon) {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 12px;
+	background: var(--volt-seg-tile);
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row > :is(.leading, .volt-slot-button-icon) :is(.volt-agent-surface-stroke-icon, svg, img) {
+	width: 20px;
+	height: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row > :is(.leading, .volt-slot-button-icon) .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row > :is(.label, .volt-slot-button-label) {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 16px;
+}
+
+/* No shortcut keys to read on a phone; the chevron at the end stands for a plugin menu's own arrow too. */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row > :is(.keys, .volt-slot-button-chevron) {
+	display: none;
+}
+
+/* The chevron: codicon chevron-right (U+EAB6). */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-open-group .volt-agent-tools-open-row::after {
+	content: '\eab6';
+	flex: none;
+	font: normal normal normal 16px/1 codicon;
+	color: color-mix(in srgb, var(--vscode-foreground) 35%, transparent);
+}
+
+/* A window that was a phone when the list was drawn and is wider now: the groups fall back to one plain list. */
+.monaco-workbench:not(.volt-mobile-phone) .volt-agent-tools-open-group-label {
+	display: none;
+}
+
+.monaco-workbench:not(.volt-mobile-phone) :is(.volt-agent-tools-open-group, .volt-agent-tools-open-group-rows) {
+	display: contents;
+}
+
+/*
+ * The Explorer over the chat (agentFilesSidebar.ts). Its row of views is 48px (agentSurfaceHost.ts
+ * lays the sidebar out under that height) with 40px targets; Back leads it, a 20px chevron whose
+ * target starts 6px from the screen edge, as the tools bar's Back does.
+ */
+.monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header {
+	gap: 2px;
+	padding: 0 6px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header .volt-agent-files-sidebar-tab {
+	width: 40px;
+	height: 40px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-tab.hide > .volt-agent-files-sidebar-close-glyph {
+	font-size: 20px;
+}
+
+/*
+ * The Explorer's tree on a phone: 40px rows (explorerViewer.ts ExplorerDelegate), 18px file icons,
+ * 15px names and 20px twisties, each centred in the row. Outline and Timeline are not on a phone
+ * (their views' `when`), so the tree takes the page's full height.
+ */
+.monaco-workbench.volt-mobile-phone .explorer-folders-view .monaco-list-row {
+	font-size: 15px;
+}
+
+.monaco-workbench.volt-mobile-phone .explorer-folders-view .monaco-list-row .monaco-icon-label::before,
+.monaco-workbench.volt-mobile-phone .explorer-folders-view .monaco-list-row .monaco-icon-label > .monaco-icon-label-iconpath {
+	width: 18px;
+	height: 100%;
+	background-size: 18px;
+}
+
+.monaco-workbench.volt-mobile-phone .explorer-folders-view .monaco-list-row .monaco-icon-label::before {
+	padding-right: 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .explorer-folders-view .monaco-list-row .monaco-icon-label > .monaco-icon-label-iconpath {
+	margin-right: 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .explorer-folders-view .monaco-list-row .monaco-tl-twistie {
+	width: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .explorer-folders-view .monaco-list-row .monaco-tl-twistie[class*='codicon-'] {
+	font-size: 20px;
 }

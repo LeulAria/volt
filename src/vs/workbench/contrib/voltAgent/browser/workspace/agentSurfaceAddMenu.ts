@@ -74,16 +74,94 @@ export function visibleSurfaceMenuItems(configurationService: IConfigurationServ
 /** A row of the open list: a + menu row, or another action drawn the same way. */
 export type ISurfaceOpenListItem<T extends string> = Omit<IAgentSurfaceMenuItem, 'id'> & { readonly id: T };
 
+/** The groups a phone splits the open list into, in the order they stand. */
+export type SurfaceOpenGroupId = 'open' | 'project' | 'create' | 'automate' | 'chat' | 'other';
+
+const SURFACE_OPEN_GROUP_ORDER: readonly SurfaceOpenGroupId[] = ['open', 'project', 'create', 'automate', 'chat', 'other'];
+
+/** Which group of the phone's open list a + menu row stands in; a row it does not know goes last. */
+export function surfaceOpenGroup(id: string): SurfaceOpenGroupId {
+	switch (id as AgentSurfaceMenuActionId) {
+		case 'file':
+		case 'terminal':
+		case 'browser':
+		case 'device':
+			return 'open';
+		case 'changes':
+		case 'gitGraph':
+			return 'project';
+		case 'scratch':
+		case 'notes':
+		case 'canvas':
+			return 'create';
+		case 'automations':
+		case 'workflows':
+		case 'http':
+			return 'automate';
+		case 'sideChat':
+			return 'chat';
+		default:
+			return 'other';
+	}
+}
+
+/** The quiet label over a group; New Side Chat and rows of no known group stand without one. */
+function surfaceOpenGroupLabel(group: SurfaceOpenGroupId): string | undefined {
+	switch (group) {
+		case 'open': return localize('voltAgent.openList.group.open', "Open");
+		case 'project': return localize('voltAgent.openList.group.project', "Project");
+		case 'create': return localize('voltAgent.openList.group.create', "Create");
+		case 'automate': return localize('voltAgent.openList.group.automate', "Automate");
+		default: return undefined;
+	}
+}
+
+/** The label over the plugins' rows that follow the open list on a phone. */
+export function surfaceOpenPluginsLabel(): string {
+	return localize('voltAgent.openList.group.plugins', "Plugins");
+}
+
+export interface ISurfaceOpenListOptions {
+	/**
+	 * Split the rows into labelled groups (surfaceOpenGroup), each its own list: the phone's
+	 * segmented look. Off, the rows stand in one list as on the desktop.
+	 */
+	readonly grouped?: boolean;
+}
+
 /**
  * The empty tools area's list: what the + menu opens, drawn like the editor watermark (name on
  * the left, shortcut keys on the right). Returns a disposable for its listeners and labels.
  */
-export function renderSurfaceOpenList<T extends string>(container: HTMLElement, items: readonly ISurfaceOpenListItem<T>[], keybindingService: IKeybindingService, run: (id: T) => void): IDisposable {
+export function renderSurfaceOpenList<T extends string>(container: HTMLElement, items: readonly ISurfaceOpenListItem<T>[], keybindingService: IKeybindingService, run: (id: T) => void, options?: ISurfaceOpenListOptions): IDisposable {
 	const store = new DisposableStore();
 	const list = append(container, $('.volt-agent-tools-open-list'));
-	list.setAttribute('role', 'list');
+	const groupRows = new Map<SurfaceOpenGroupId, HTMLElement>();
+	if (options?.grouped) {
+		list.classList.add('grouped');
+		for (const group of SURFACE_OPEN_GROUP_ORDER) {
+			if (!items.some(item => surfaceOpenGroup(item.id) === group)) {
+				continue;
+			}
+			const section = append(list, $('.volt-agent-tools-open-group'));
+			section.dataset.group = group;
+			const label = surfaceOpenGroupLabel(group);
+			const rows = $('.volt-agent-tools-open-group-rows');
+			rows.setAttribute('role', 'list');
+			if (label) {
+				const heading = append(section, $('.volt-agent-tools-open-group-label'));
+				heading.textContent = label;
+				heading.setAttribute('aria-hidden', 'true');
+				rows.setAttribute('aria-label', label);
+			}
+			section.appendChild(rows);
+			groupRows.set(group, rows);
+		}
+	} else {
+		list.setAttribute('role', 'list');
+	}
 	for (const item of items) {
-		const row = append(list, $('button.volt-agent-tools-open-row')) as HTMLButtonElement;
+		const row = append(groupRows.get(surfaceOpenGroup(item.id)) ?? list, $('button.volt-agent-tools-open-row')) as HTMLButtonElement;
 		row.type = 'button';
 		row.setAttribute('role', 'listitem');
 		const leading = append(row, $('span.leading'));

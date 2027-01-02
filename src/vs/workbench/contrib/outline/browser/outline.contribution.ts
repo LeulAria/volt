@@ -7,6 +7,7 @@ import { localize, localize2 } from '../../../../nls.js';
 import { IViewsRegistry, Extensions as ViewExtensions } from '../../../common/views.js';
 import { OutlinePane } from './outlinePane.js';
 import { Registry } from '../../../../platform/registry/common/platform.js';
+import { ContextKeyExpr } from '../../../../platform/contextkey/common/contextkey.js';
 import { IConfigurationRegistry, Extensions as ConfigurationExtensions, ConfigurationScope } from '../../../../platform/configuration/common/configurationRegistry.js';
 import { VIEW_CONTAINER } from '../../files/browser/explorerViewlet.js';
 import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
@@ -34,7 +35,9 @@ Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
 	collapsed: true,
 	order: 2,
 	weight: 30,
-	focusCommand: { id: 'outline.focus' }
+	focusCommand: { id: 'outline.focus' },
+	// Not on a phone (voltMobileWorkbench.contribution.ts binds the form factor): the Explorer takes the page's full height.
+	when: ContextKeyExpr.notEquals('voltMobileFormFactor', 'phone')
 }], VIEW_CONTAINER);
 
 // --- configurations

@@ -69,16 +69,18 @@ import { TreeFindMatchType, TreeFindMode } from '../../../../../base/browser/ui/
 import { isCancellationError, onUnexpectedError } from '../../../../../base/common/errors.js';
 import { IContextKey, IContextKeyService } from '../../../../../platform/contextkey/common/contextkey.js';
 import { CountBadge } from '../../../../../base/browser/ui/countBadge/countBadge.js';
-import { voltTouchRowHeight } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
+import { isVoltCompact, voltTouchRowHeight } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { listFilterMatchHighlight, listFilterMatchHighlightBorder } from '../../../../../platform/theme/common/colorRegistry.js';
 import { asCssVariable } from '../../../../../platform/theme/common/colorUtils.js';
 
 export class ExplorerDelegate implements IListVirtualDelegate<ExplorerItem> {
 
 	static readonly ITEM_HEIGHT = 22;
+	/** A phone's tree rows: a finger's height (voltMobileWorkbench.css sizes the icons and labels in them). */
+	static readonly PHONE_ITEM_HEIGHT = 40;
 
 	getHeight(element: ExplorerItem): number {
-		return voltTouchRowHeight(ExplorerDelegate.ITEM_HEIGHT);
+		return isVoltCompact() ? ExplorerDelegate.PHONE_ITEM_HEIGHT : voltTouchRowHeight(ExplorerDelegate.ITEM_HEIGHT);
 	}
 
 	getTemplateId(element: ExplorerItem): string {
