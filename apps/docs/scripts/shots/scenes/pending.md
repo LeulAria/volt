@@ -763,3 +763,19 @@ phone-sized browser window (390 wide) on a seeded profile with no real account, 
 | `web-and-phone-2.webp` | `remote/web-and-phone.mdx`, The bottom bar | A chat, the list of chats with its chips, Settings and the account sheet, side by side. |
 | `web-and-phone-6.webp` | `remote/web-and-phone.mdx`, What your agents are doing | The list of chats with a working chat's pill over the bottom bar. |
 | `web-and-phone-5.webp` | `remote/web-and-phone.mdx`, Install Volt on your phone | Settings with the Install Volt row, in the segmented list. |
+
+## Phone: per-page headers, Threads, the Settings profile, gestures
+
+`remote/web-and-phone.mdx` now describes each page's own header (no breadcrumbs), the Threads tab (the Inbox) with
+the paper plane and Home with the inbox tray, Usage as the grouped card's last row, the search field atop the list of
+chats, the Settings profile (account, computer, computers, devices, account actions), the grouped tools launcher and
+the Gestures section. `web-and-phone-7.webp` (Automations) was retaken on 2027-01-02. Wanted, each in a phone-sized
+window (390 wide) on a seeded profile with no real account, path or spend in it (Home's Usage row and the Usage page
+read the machine's real spend: crop or cover them):
+
+| Shot | Page and heading | Needs |
+| --- | --- | --- |
+| `web-and-phone-2.webp` | The bottom bar | A chat with its header, the list of chats with its search field, Settings with the profile, and the bar with Home and Threads. |
+| `web-and-phone-27.webp` (new) | Settings | The profile signed in through getvolt.dev: the account card, the computer card, Computers and the computer's group. Needs a host page with an account. |
+| `web-and-phone-28.webp` (new) | Gestures | A swipe between two tabs caught mid-way (a recorded frame), the next page sliding in. |
+

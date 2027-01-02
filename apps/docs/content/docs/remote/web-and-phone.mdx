@@ -147,16 +147,39 @@ reloads.
 
 | Tab | Opens |
 | --- | --- |
-| **Home** | The overview of your chats. Tap a chat to open it. |
-| **Inbox** | Chats that need you or have finished, with a count on the icon. |
+| **Home** | The overview of your chats, under the inbox tray. Tap a chat to open it. |
+| **Threads** | Chats that need you or have finished (the [Inbox](/docs/agents/inbox)), under the paper plane, with a count on the icon. |
 | **Pull Requests** | Your pull requests. The tab reads **PRs**. |
 | **Automations** | Your automations. |
 | **Settings** | **Install Volt** until it is installed, your account and every settings page. |
 
 The bar runs across the bottom edge, down to the end of the screen. Each tab is an icon with its name under it; the
 tab you are on is bright, with its name in bold, and the others are dimmed. A tab answers a touch with a round ripple
-over the whole tab, its icon and its name, that fades; nothing in the bar moves or changes size. The page ends above the
-bar, so nothing is hidden under it. It steps away while the keyboard is up.
+over the whole tab, its icon and its name, that spreads past the bar's top edge and fades; nothing in the bar moves or
+changes size. The page ends above the bar, so nothing is hidden under it. It steps away while the keyboard is up.
+
+### Gestures
+
+A phone's pages answer to a finger the way an app's do:
+
+| Gesture | Where | What it does |
+| --- | --- | --- |
+| Swipe sideways | A tab's page (Home, Threads, Pull Requests, Automations, Settings) | Goes to the tab beside it, as a tap on the bar would. The page follows your finger; let go past a third of the screen, or with a flick, and it carries on at your finger's speed while the next page springs in from the other side. Let go sooner and it springs back. Past the first and last tab the page resists. |
+| Swipe from the left edge | A chat | Back, with a round arrow that comes out of the edge (see below). |
+| Pinch | Code in an editor | Zooms the editor's text in steps, as Ctrl or Cmd and + or - do. |
+| Drag the grabber | A sheet | Moves it between its sizes, or closes it. |
+| Hold | A row | Opens the row's menu. |
+
+A sideways swipe is left alone where something under your finger moves sideways itself: text fields, the editor, the
+terminal, and a row of chips or a wide table that can still scroll that way. The screen's two edges stay the system's
+Back. Nothing moves while a sheet or menu is open, and with reduced motion turned on in your phone's settings the
+page switches without sliding.
+
+#### Example: go through your tabs with one thumb
+
+1. On **Home**, put your thumb on the cards and swipe left. **Threads** slides in and its tab lights.
+2. Swipe left again for **Pull Requests**, then right to come back to **Threads**.
+3. On **Settings**, swipe left: the page stretches a little and springs back, as there is no tab after it.
 
 Lists on a phone are grouped cards. Each row is its own rounded surface, a shade lighter than the page, with a thin gap
 to the next row and a margin at the screen's edges; the first and the last row of a group carry the group's large
@@ -184,9 +207,16 @@ screen: the bottom bar steps away and the composer sits at the bottom edge.
 Back returns to the tab you opened the chat from. A chat that Volt opened for you, such as the new chat it starts
 with, goes back to **Home**.
 
-The title bar's buttons are rounded tiles, the same shape as the icons on **Home**: **New Agent** at the left, and
-the chat's side toolbar, the editor and **…** at the right. A phone's title bar has no Back and Forward history arrows.
-Leave a page with the bottom bar, or with the page's own back arrow.
+Each page has its own header at the top, with no breadcrumbs:
+
+| Page | Left | Right |
+| --- | --- | --- |
+| A chat | The back button, then the chat's title on one line. | **New Agent**, the chat's side toolbar and **…**, as one group. |
+| A tab's own page (**Pull Requests**, **Automations**) | The page's name. | **New Agent** and **…**, as one group. |
+| A page you opened from another (**Usage** from Home, a pull request, an automation) | A back arrow, then the page's name. The arrow goes back one step. | **New Agent** and **…**, as one group. |
+
+Home, **Threads** and **Settings** draw their own headers. The open tabs and the files are in **…** (**Open Tabs**,
+**Files**), and a phone's header has no Back and Forward history arrows.
 
 Volt starts in a new chat, so that is also what getvolt.dev draws while it connects to your computer: the back
 button, **New Agent**, the chips and the composer, with **Connecting to Work Mac…** on one line at the bottom.
@@ -200,28 +230,28 @@ button, **New Agent**, the chips and the composer, with **Connecting to Work Mac
 
 ### Home and the Inbox
 
-On a phone your chats start at **Home**, and the Inbox is a page of its own. Home has a large title with two buttons
-beside it; the Inbox opens on its search field. Both scroll as one page.
+On a phone your chats start at **Home**, and the Inbox is a page of its own, **Threads**. Home has its title (at a
+weight of 500) with two buttons beside it; Threads opens on its search field. Both scroll as one page.
 
 **Home** shows, from the top:
 
 | Part | Shows | Tap it for |
 | --- | --- | --- |
 | Four cards | How many chats are under **Needs you**, **Working**, **Unread** and **Pinned**, each with an icon on a tile. A count above zero lights its tile in its own colour (orange, blue, green, purple), and at zero the tile is grey. The **Needs you** count is orange while a chat waits on you, and the **Working** icon turns while a chat works. | The list of chats on that tab. |
-| A grouped card | **All chats**, **Projects**, **Settled** and **Archived**, each with an icon in its own colour and its count. | The list of chats on that tab. |
-| **Usage** | What today has cost, and the subscription window that is fullest, with a bar, its percent and when it resets. Before Volt has read any usage it is a short card with no numbers. | [Usage](/docs/agents/usage). |
+| A grouped card | **All chats**, **Projects**, **Settled** and **Archived**, each with an icon in its own colour and its count, then **Usage** as the card's last row. | The list of chats on that tab. |
+| **Usage**, in the grouped card | What today has cost beside its name, then the subscription window that is fullest, with a bar, its percent and when it resets. Before Volt has read any usage it has no numbers. | [Usage](/docs/agents/usage), as a page of its own with a back arrow. |
 | **Recent** | Your five latest chats. The round picture is the chat's model (its provider's mark, or the paper plane before a model is picked), with a dot on it for a reply you have not read, a chat at work, or one that needs you. Beside it: the project, the branch and the pull request behind their icons with the chat's age, the title, the latest reply, and the model's name. | The chat. **See all** opens every chat. |
 
 While the page has lost your computer, a card at the top reads **Reconnecting to** and your computer's name.
 **Retry** tries again at once.
 
-Two tile buttons sit beside the title. **Search** opens every chat with a search field under the title and puts the
-keyboard up. **New Chat** is the paper plane, the icon **New Agent** has in the title bar.
+Two buttons sit beside the title, joined as one group. **Search** opens the list of chats with its search field ready.
+**New Chat** is the paper plane, the icon **New Agent** has in a chat's header.
 
 #### The list of chats
 
-A card or **See all** opens the list of chats over Home. The chevron at the top left goes back to Home, and so does
-a second tap on **Home** in the bottom bar.
+A card or **See all** opens the list of chats over Home. Its header is the chevron at the top left, which goes back
+to Home (so does a second tap on **Home** in the bottom bar), the search field, and **New Chat**.
 
 The list has these tabs as a row of chips, with counts: **All**, **Needs you**, **Working**, **Unread**, **Pinned**,
 **Projects**, **Settled** and **Archived**. **All** lists pinned chats first, then the rest, newest first, with your
@@ -237,12 +267,12 @@ A row of the list has:
 | Two lines | The project, the branch and what the chat carries (a draft, queued prompts, subagents), then the latest reply or why the run failed. |
 | Count | How many things in the chat wait on you: a reply you have not read, and an approval or a question. |
 
-**Search** shows or hides the search field; the field narrows the tab you are on. The cross empties the field, and
-on an empty field it closes the search.
+The search field is always at the top; typing in it narrows the tab you are on. The cross empties it.
 
-#### The Inbox
+#### Threads
 
-The Inbox opens on a search field with **New Thread** beside it, and its tabs as chips under them. Type in the field
+**Threads** opens on a search field with **New Thread** (with a + before its name) beside it, and its tabs as chips
+under them. Type in the field
 to narrow the tab you are on by title, project or branch.
 
 A row of the Inbox says what the chat waits on:
@@ -313,9 +343,9 @@ thing under the bar is what you came for:
 | **From Volt** and the templates | Volt's own automations, then **Start from a template**. |
 
 With no automation yet there is nothing to search: the page shows the chips, then **What should run by itself?**
-with its box, the time, and **More Options** and **Create** side by side.
+with its box, the time, and **More Options** and **Create** joined as one pair of buttons.
 
-<Screenshot src="/docs/shots/remote/web-and-phone-7.webp" alt="Automations on a phone: a search field with New Automation beside it, the List, Day, Week and Month chips with All Runs after them, a card with a clock icon, an on switch, the automation's name and Tomorrow 9:00 AM, and the summary tiles under it" caption="Automations on a phone: search, chips, then your automations." />
+<Screenshot src="/docs/shots/remote/web-and-phone-7.webp" alt="Automations on a phone: the page's own header with the title Automations and New Agent and More as one group, a search field with New Automation beside it, the List, Day, Week and Month chips with All Runs after them, a card with a clock icon, an on switch, the automation's name and Tomorrow 9:00 AM, and the summary tiles under it" caption="Automations on a phone: its own header, then search, chips and your automations." />
 
 | Part of a card | Shows |
 | --- | --- |
@@ -374,9 +404,17 @@ is downloaded. If the theme is not on the computer, the browser shows Volt's col
 
 ### Settings
 
-Settings opens with the account you signed in with at getvolt.dev and the computer this Volt runs on. Tap that row for
-**Switch computer**, **Manage devices**, **Clear kept files** and **Sign out**. Opened straight from your computer's own
-address, the row shows that address and has no menu.
+Under its search field, Settings opens with who you are and the computer you are on:
+
+| Part | Shows | Tap it for |
+| --- | --- | --- |
+| Your account | Your picture, name and email, when you signed in at getvolt.dev. | The account menu. |
+| The computer | Its name, **Connected**, **Reconnecting** or **Offline** with a dot in that colour, and how many chats it has. While it reconnects, **Retry**. | |
+| **Computers** | This computer with a check, and **Pair another computer**. | Pairing another, through getvolt.dev. |
+| A group named after the computer | **Devices** (paired phones and browsers), **Models and providers**, **MCP servers** (tools your agents can use). | That page of Settings. |
+| **Account** | **Manage devices**, **Clear kept files** and **Sign out**. | What it says. |
+
+Opened straight from your computer's own address there is no account: Settings shows the computer and its group only.
 
 The tools the bar has no room for are in the **…** menu at the right of the title bar: **Terminal** and **Files**
 there, and **More** at its end for **Search**, **Source Control**, **Extensions**, the command palette and the rest.
@@ -411,6 +449,10 @@ The chat's panels are pages too, so nothing is squeezed beside the chat:
 - A file you tap in the Explorer opens as the next page. Back returns to the Explorer, and Back again to the chat.
   Its tab row has the back arrow, the tab, **+**, **…** and the Explorer's folder. The buttons that arrange the tools
   beside the chat are not on a phone, where the page already has the whole screen.
+- The tools page has no header above its own row, so it takes the full height. With no tab open it lists what it can
+  open in groups: **Open** (File, Terminal, Browser, Device), **Project** (Changes, Git Graph), **Create** (Scratch,
+  Notes, Canvas), **Automate** (Automations, Workflows, Volt Client) and **New Side Chat**.
+- The Explorer's tree has finger-sized rows, and a phone shows no Outline or Timeline under it.
 - The **Terminal** fills the screen, with the back arrow at the start of its bar.
 
 #### Example: change one extension's setting from your phone
@@ -442,7 +484,7 @@ What a tap does depends on the browser:
 | Browser | How it installs |
 | --- | --- |
 | Chrome, Edge or Samsung Internet on Android | **Install Volt** opens the browser's own prompt. Tap **Install** there. |
-| Safari, Chrome, Edge or Firefox on an iPhone or iPad | The browser has no prompt. **Install Volt** shows the three steps: tap **Share**, choose **Add to Home Screen**, tap **Add**. |
+| Safari, Chrome, Edge or Firefox on an iPhone or iPad | The browser has no prompt. **Install Volt** opens a sheet with what installing gives you (full screen, opens from the home screen, stays up to date by itself) and two steps: tap **Share**, then choose **Add to Home Screen** and tap **Add**. |
 | Chrome or Edge on a computer | The same card, or your picture in the rail, then **Install Volt**. Volt opens in its own window. |
 | Firefox on a computer | It cannot install a site. Volt works in the tab, and there is no **Install Volt**. |
 
