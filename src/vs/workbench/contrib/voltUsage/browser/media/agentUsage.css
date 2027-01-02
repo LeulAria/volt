@@ -2514,6 +2514,12 @@
 }
 
 /* As wide as the panel shows: the page's width less its margins and the panel's padding. */
+/* The past half of the axis is about 170px on a phone: five dates ran into each other there, so every
+ * other one is left out. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-axis > .past:nth-child(even) {
+	visibility: hidden;
+}
+
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-legend {
 	position: sticky;
 	left: 0;
