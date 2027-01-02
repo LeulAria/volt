@@ -16,9 +16,9 @@ import { IVoltHostInstall, VoltHostInstallState } from '../../../../../../base/b
 import { VoltSheet } from '../../../../../../base/browser/ui/voltMobile/voltSheet.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
 import { DisposableStore, IDisposable } from '../../../../../../base/common/lifecycle.js';
-import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { localize } from '../../../../../../nls.js';
 import { createVoltButton, voltButtonClasses } from '../../chrome/voltButton.js';
+import { renderVoltMark } from '../../remote/voltRemoteIntro.js';
 
 /** The row's height in Settings' list, with the room above and below it (voltMobileInstall.css). */
 export const INSTALL_ROW_HEIGHT = 76;
@@ -79,26 +79,44 @@ export function renderInstallRow(parent: HTMLElement, options: IInstallRowOption
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** The Share button as iOS draws it: a box with an arrow leaving it. No codicon has that shape. */
-function shareIcon(doc: Document): SVGElement {
+/** Line icons on a 24px grid, drawn with the text's colour (voltMobileInstall.css sets the stroke). */
+const ICON_PATHS = {
+	/** The Share button as iOS draws it: a box with an arrow leaving it. No codicon has that shape. */
+	share: 'M12 14.5V3.5M8 7l4-4 4 4M8 10.5H6.5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H16',
+	/** Add to Home Screen as iOS draws it: a plus in a rounded square. */
+	add: 'M12 8.5v7M8.5 12h7M6.5 4h11A2.5 2.5 0 0 1 20 6.5v11a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4z',
+	/** Four corners: the whole screen. */
+	fullScreen: 'M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15',
+	/** A grid of app icons: the home screen. */
+	homeScreen: 'M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM15 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1z',
+	/** Two arrows round a circle: it updates itself. */
+	update: 'M4 12a8 8 0 0 1 13.66-5.66L20 9M20 4v5h-5M20 12a8 8 0 0 1-13.66 5.66L4 15M4 20v-5h5',
+} as const;
+
+function lineIcon(doc: Document, d: string): SVGElement {
 	const svg = doc.createElementNS(SVG_NS, 'svg');
 	svg.setAttribute('viewBox', '0 0 24 24');
 	svg.setAttribute('aria-hidden', 'true');
 	const path = doc.createElementNS(SVG_NS, 'path');
-	path.setAttribute('d', 'M12 14.5V3.5M8 7l4-4 4 4M8 10.5H6.5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H16');
+	path.setAttribute('d', d);
 	svg.appendChild(path);
 	return svg;
 }
 
 let openSheet: VoltSheet | undefined;
 
-/** Where an iPhone or iPad keeps "Add to Home Screen": three steps, in a sheet. */
+/**
+ * Where an iPhone or iPad keeps "Add to Home Screen", in a sheet: the Volt mark, what an installed
+ * Volt does that the page in the browser does not, then the two steps in the browser's Share menu.
+ * Safari opens no prompt of its own, so both buttons only close the sheet.
+ */
 export function showIosInstallSheet(container: HTMLElement): void {
 	if (openSheet) {
 		return;
 	}
+	const doc = container.ownerDocument;
 	const title = localize('voltMobile.install.sheet', "Install Volt");
-	const sheet = openSheet = new VoltSheet({ container, ariaLabel: title, title, className: 'volt-mobile-install-sheet' });
+	const sheet = openSheet = new VoltSheet({ container, ariaLabel: title, className: 'volt-mobile-install-sheet' });
 	const store = new DisposableStore();
 	sheet.onDidHide(() => {
 		if (openSheet === sheet) {
@@ -108,21 +126,40 @@ export function showIosInstallSheet(container: HTMLElement): void {
 		sheet.dispose();
 	});
 
-	append(sheet.body, $('p.volt-mobile-install-lede')).textContent = localize('voltMobile.install.lede', "Add Volt to your home screen. It opens full screen, like an app.");
+	const hero = append(sheet.body, $('.volt-mobile-install-hero'));
+	renderVoltMark(append(hero, $('span.volt-mobile-install-mark')), 64);
+	append(hero, $('h2.volt-mobile-install-heading')).textContent = title;
+	append(hero, $('p.volt-mobile-install-lede')).textContent = localize('voltMobile.install.lede', "Add Volt to your home screen.");
+
+	const benefits = append(sheet.body, $('ul.volt-mobile-install-benefits'));
+	const benefit = (d: string, text: string) => {
+		const item = append(benefits, $('li'));
+		item.appendChild(lineIcon(doc, d));
+		append(item, $('span')).textContent = text;
+	};
+	benefit(ICON_PATHS.fullScreen, localize('voltMobile.install.benefit.fullScreen', "Full screen, without the browser's bar"));
+	benefit(ICON_PATHS.homeScreen, localize('voltMobile.install.benefit.homeScreen', "Opens from your home screen"));
+	benefit(ICON_PATHS.update, localize('voltMobile.install.benefit.update', "Stays up to date by itself"));
+
 	const steps = append(sheet.body, $('ol.volt-mobile-install-steps'));
-	const step = (icon: ThemeIcon | undefined, title: string, detail: string) => {
+	const step = (n: number, d: string, title: string, detail: string) => {
 		const item = append(steps, $('li'));
-		append(item, $('span.volt-mobile-install-step-icon')).appendChild(icon ? renderIcon(icon) : shareIcon(container.ownerDocument));
+		append(item, $('span.volt-mobile-install-step-number')).textContent = String(n);
 		const text = append(item, $('span.volt-mobile-install-step-text'));
 		append(text, $('span.volt-mobile-install-step-title')).textContent = title;
 		append(text, $('span.volt-mobile-install-step-detail')).textContent = detail;
+		append(item, $('span.volt-mobile-install-step-icon')).appendChild(lineIcon(doc, d));
 	};
-	step(undefined, localize('voltMobile.install.step.share', "Tap Share"), localize('voltMobile.install.step.shareDetail', "The square with an arrow, in the browser's toolbar."));
-	step(Codicon.diffAdded, localize('voltMobile.install.step.add', "Choose Add to Home Screen"), localize('voltMobile.install.step.addDetail', "Scroll the list if you do not see it."));
-	step(Codicon.check, localize('voltMobile.install.step.confirm', "Tap Add"), localize('voltMobile.install.step.confirmDetail', "Volt is on your home screen."));
+	step(1, ICON_PATHS.share, localize('voltMobile.install.step.share', "Tap Share"), localize('voltMobile.install.step.shareDetail', "In the browser's toolbar"));
+	step(2, ICON_PATHS.add, localize('voltMobile.install.step.add', "Choose Add to Home Screen"), localize('voltMobile.install.step.addDetail', "Then tap Add"));
 
-	const done = store.add(createVoltButton(append(sheet.body, $('.volt-mobile-install-actions')), 'primary'));
-	done.label = localize('voltMobile.install.done', "Done");
+	const actions = append(sheet.body, $('.volt-mobile-install-actions'));
+	const done = store.add(createVoltButton(actions, 'primary'));
+	done.label = localize('voltMobile.install.gotIt', "Got It");
 	store.add(done.onDidClick(() => sheet.hide()));
+	const later = store.add(createVoltButton(actions, 'secondary'));
+	later.element.classList.add('volt-mobile-install-later');
+	later.label = localize('voltMobile.install.notNow', "Not Now");
+	store.add(later.onDidClick(() => sheet.hide()));
 	sheet.show();
 }

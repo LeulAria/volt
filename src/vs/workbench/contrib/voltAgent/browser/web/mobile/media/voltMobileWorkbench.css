@@ -3185,6 +3185,129 @@
 	display: none;
 }
 
+/* ---- Pull Requests with nothing to list (agentPullRequestsPage.ts showMessage) ----------------
+ * As Home's empty states (voltMobileHome.css, "Nothing to list"): no card, the icon on a quiet tile,
+ * the words under it, centred a little above the middle of the room under the chips. The body, the
+ * list and the section fill that room so the message can take what the rows leave; none of them
+ * shrinks below its content, so a long list still scrolls as before. */
+.monaco-workbench.volt-mobile-phone .volt-prs-page .volt-customize-scroll > .volt-customize-body {
+	display: flex;
+	flex-direction: column;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-page .volt-customize-body > .volt-customize-list {
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-page .volt-customize-list > .volt-customize-section {
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-page .volt-prs-message:not([hidden]) {
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: 24px 16px 64px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-page .volt-prs-message > .volt-customize-empty-box.bordered {
+	gap: 0;
+	max-width: 300px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	color: var(--vscode-foreground);
+	animation: volt-prs-message-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes volt-prs-message-rise {
+	from { opacity: 0; transform: translateY(8px); }
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-prs-page .volt-prs-message > .volt-customize-empty-box {
+	animation: none;
+}
+
+/* The icon on a quiet tile with the lists' large corners: no ring, nothing competing with the words. */
+.monaco-workbench.volt-mobile-phone .volt-prs-message-badge {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 72px;
+	height: 72px;
+	margin-bottom: 20px;
+	border-radius: var(--volt-seg-r, 24px);
+	background: var(--volt-seg-fill);
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-message-badge .codicon[class*='codicon-'] {
+	font-size: 32px;
+	color: inherit;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-message > .volt-customize-empty-box > .title {
+	color: var(--vscode-foreground);
+	font-size: 20px;
+	line-height: 26px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+/* Home's tertiary text: the foreground at 56%. */
+.monaco-workbench.volt-mobile-phone .volt-prs-message > .volt-customize-empty-box > .hint {
+	margin-top: 6px;
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+	font-size: 15px;
+	line-height: 21px;
+	text-wrap: balance;
+}
+
+/* Its actions are pills under the words: the main one white, Retry a quiet fill. */
+.monaco-workbench.volt-mobile-phone .volt-prs-message .volt-prs-actions {
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 8px;
+	margin-top: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-message .volt-prs-actions > .volt-button {
+	--volt-pill-h: 44px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad, 12px) + 0.21 * var(--volt-pill-r));
+	box-sizing: border-box;
+	width: auto;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
+	border: 0;
+	border-radius: var(--volt-pill-r);
+	background: var(--volt-seg-fill);
+	color: var(--vscode-foreground);
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-message .volt-prs-actions > .volt-button:is(.volt-pressed, :active) {
+	background: var(--volt-seg-fill-pressed);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-message .volt-prs-actions > .volt-button.volt-button-primary {
+	background: var(--vscode-foreground);
+	color: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+}
+
+.monaco-workbench.volt-mobile-phone .volt-prs-message .volt-prs-actions > .volt-button.volt-button-primary:is(.volt-pressed, :active) {
+	background: color-mix(in srgb, var(--vscode-foreground) 84%, transparent);
+}
+
 /* ---- Agent Resources: the sections, then one section (agentResourcesEditor.ts setPhoneDetail) ---- */
 
 .volt-ares-phone-back {
@@ -3664,7 +3787,8 @@
 	line-height: 22px;
 }
 
-/* When it runs on one line; More Options and Create share the next, each half of it. */
+/* When it runs on one line; More Options and Create share the next as one segmented pair, each half
+ * of it (voltMobile.css, `.volt-seg-buttons`). */
 .monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-first > .volt-auto-first-row {
 	flex-wrap: wrap;
 	row-gap: 14px;
@@ -3675,15 +3799,8 @@
 	height: 0;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-auto-page.list.automations > .volt-auto-first > .volt-auto-first-row > :is(.volt-auto-outline-button, .volt-auto-primary) {
-	--volt-pill-h: 44px;
-	flex: 1 1 0;
-	justify-content: center;
-	font-size: 15px;
-}
-
-/* Buttons in a card (More Options beside Create, Clear Search): pills of one height, as the page's other actions. */
-.monaco-workbench.volt-mobile-phone .volt-auto-page.list :is(.volt-auto-first-row, .volt-auto-no-match) > :is(.volt-auto-outline-button, .volt-auto-primary) {
+/* Buttons in a card (Clear Search): pills of one height, as the page's other actions. */
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list .volt-auto-no-match > :is(.volt-auto-outline-button, .volt-auto-primary) {
 	--volt-pill-h: 36px;
 	--volt-pill-r: calc(var(--volt-pill-h) / 2);
 	height: var(--volt-pill-h);
@@ -3694,7 +3811,7 @@
 	font-size: 14px;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-auto-page.list :is(.volt-auto-first-row, .volt-auto-no-match) > .volt-auto-outline-button {
+.monaco-workbench.volt-mobile-phone .volt-auto-page.list .volt-auto-no-match > .volt-auto-outline-button {
 	padding: 0 calc(12px + 0.21 * var(--volt-pill-r) - 1px);
 	color: var(--vscode-foreground);
 }

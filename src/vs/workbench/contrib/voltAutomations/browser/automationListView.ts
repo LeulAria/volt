@@ -286,7 +286,9 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			append(row, $('span.muted')).textContent = localize('voltAutomations.firstProject', "in {0}", repository.name);
 		}
 		append(row, $('span.volt-auto-spacer'));
-		button(row, 'volt-auto-outline-button', localize('voltAutomations.firstMore', "More Options"), store, () => this.host.navigate({
+		// One segmented pair on a phone (voltMobile.css); off a phone the two sit in the row as before.
+		const actions = append(row, $('.volt-seg-buttons'));
+		button(actions, 'volt-auto-outline-button', localize('voltAutomations.firstMore', "More Options"), store, () => this.host.navigate({
 			page: 'detail', tab: 'settings', seed: {
 				...(sentence.value.trim() ? { instructions: sentence.value.trim() } : {}),
 				...(firstDraft?.modelRef ? { modelRef: firstDraft.modelRef } : {}),
@@ -301,7 +303,7 @@ export class AutomationListView extends Disposable implements IAutomationsPage {
 			sentence.classList.toggle('invalid', on);
 			sentence.setAttribute('aria-invalid', String(on));
 		};
-		const create = button(row, 'volt-auto-primary', localize('voltAutomations.firstCreate', "Create"), store, () => void run());
+		const create = button(actions, 'volt-auto-primary.volt-seg-primary', localize('voltAutomations.firstCreate', "Create"), store, () => void run());
 		const run = async () => {
 			const { modelRef, mode, workflowId, tools } = firstDraft ?? newFirstDraft(this.runtime.getActiveCatalogRef());
 			const minutes = time.value;

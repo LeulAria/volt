@@ -1202,11 +1202,17 @@ export class AgentPullRequestsPage extends EditorPane implements IVoltCrumbSourc
 		this.filterButton.classList.toggle('active', prFilterCount(this.filter) > 0);
 	}
 
-	private showMessage(title: string, hint?: string): HTMLElement {
+	/** `icon` leads the words on a phone, on a tile as Home's empty states have (voltMobileWorkbench.css). */
+	private showMessage(icon: ThemeIcon, title: string, hint?: string): HTMLElement {
 		this.setRows([]);
 		this.cardEl.classList.add('hidden');
 		this.messageEl.hidden = false;
 		const box = append(this.messageEl, $('.volt-customize-empty-box.bordered'));
+		if (isVoltCompact()) {
+			const badge = append(box, $('span.volt-prs-message-badge'));
+			badge.setAttribute('aria-hidden', 'true');
+			badge.appendChild(renderIcon(icon));
+		}
 		append(box, $('.title')).textContent = title;
 		if (hint) {
 			append(box, $('.hint')).textContent = hint;
@@ -1237,18 +1243,18 @@ export class AgentPullRequestsPage extends EditorPane implements IVoltCrumbSourc
 
 		const repoState = this.repoHandle?.state;
 		if (!this.folder) {
-			const box = this.showMessage(localize('voltPrPage.noFolder', "No project"), localize('voltPrPage.noFolderHint', "Add a project with a GitHub remote to see its pull requests here."));
+			const box = this.showMessage(Codicon.gitPullRequest, localize('voltPrPage.noFolder', "No project"), localize('voltPrPage.noFolderHint', "Add a project with a GitHub remote to see its pull requests here."));
 			const add = this.messageStore.add(createVoltButton(append(box, $('.volt-prs-actions')), 'primary'));
 			add.label = localize('voltPrPage.addProject', "Add Project");
 			this.messageStore.add(add.onDidClick(() => void this.commands.executeCommand(VoltProjectCommands.addProject, { anchor: add.element })));
 			return;
 		}
 		if (repoState?.updatedAt !== undefined && !this.repo && !repoState.error) {
-			this.showMessage(localize('voltPrPage.noRemote', "No GitHub remote"), localize('voltPrPage.noRemoteHint', "This project has no GitHub remote."));
+			this.showMessage(Codicon.github, localize('voltPrPage.noRemote', "No GitHub remote"), localize('voltPrPage.noRemoteHint', "This project has no GitHub remote."));
 			return;
 		}
 		if (this.repo && this.repo.provider !== 'github') {
-			this.showMessage(localize('voltPrPage.unsupported', "Code host not supported"), localize('voltPrPage.unsupportedHint', "Volt reads pull requests from GitHub."));
+			this.showMessage(Codicon.github, localize('voltPrPage.unsupported', "Code host not supported"), localize('voltPrPage.unsupportedHint', "Volt reads pull requests from GitHub."));
 			return;
 		}
 		const error = this.openHandle?.state.error ?? repoState?.error;
@@ -1287,7 +1293,7 @@ export class AgentPullRequestsPage extends EditorPane implements IVoltCrumbSourc
 		}
 		this.sectionCount.textContent = String(count);
 		if (!count) {
-			this.showMessage(this.search.empty
+			this.showMessage(Codicon.gitPullRequest, this.search.empty
 				? localize('voltPrPage.emptyFilter', "No pull requests")
 				: localize('voltPrPage.noMatch', "No pull request matches \"{0}\"", this.searchInput.value.trim()),
 				prFilterCount(this.filter) ? localize('voltPrPage.filtersOn', "Filters are on; reset them from the filter menu.") : undefined);
@@ -1300,7 +1306,9 @@ export class AgentPullRequestsPage extends EditorPane implements IVoltCrumbSourc
 
 	private paintProblem(err: unknown): void {
 		const problem = problemText(voltPrErrorCode(err), voltPrErrorMessage(err));
-		const box = this.showMessage(problem.title, problem.detail);
+		// Signing in to GitHub or getting its CLI is not a failure: it reads as GitHub's, the rest as a warning.
+		const icon = problem.action === 'signIn' || problem.action === 'install' ? Codicon.github : Codicon.warning;
+		const box = this.showMessage(icon, problem.title, problem.detail);
 		const actions = append(box, $('.volt-prs-actions'));
 		if (problem.action === 'signIn' || problem.action === 'install') {
 			const button = this.messageStore.add(createVoltButton(actions, 'primary'));

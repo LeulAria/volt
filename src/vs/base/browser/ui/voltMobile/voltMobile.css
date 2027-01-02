@@ -256,6 +256,75 @@
 	border-bottom-right-radius: var(--volt-seg-r);
 }
 
+/*
+ * Paired actions as one segmented group, side by side (Automations' More Options beside Create):
+ * the buttons in a `.volt-seg-buttons` element share its width equally, 48px tall and
+ * --volt-seg-gap apart. The group's outer corners are --volt-seg-r and the corners between buttons
+ * --volt-seg-r-inner, as the Home cards. A button fills with --volt-seg-fill; `.volt-seg-primary`
+ * is the one action, in the foreground's colour. A press deepens the fill; nothing scales.
+ * Off a phone the element is no box of its own: its buttons stay laid out by the row around it.
+ */
+.volt-seg-buttons {
+	display: contents;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons {
+	display: flex;
+	gap: var(--volt-seg-gap);
+	box-sizing: border-box;
+	width: 100%;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button {
+	flex: 1 1 0;
+	min-width: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	height: 48px;
+	min-height: 0;
+	margin: 0;
+	padding: 0 var(--volt-seg-pad);
+	border: 0;
+	border-radius: var(--volt-seg-r-inner);
+	background: var(--volt-seg-fill);
+	color: var(--vscode-foreground);
+	font-size: 15px;
+	font-weight: 500;
+	white-space: nowrap;
+	transform: none;
+	transition: background-color 120ms ease-out;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button:first-child {
+	border-top-left-radius: var(--volt-seg-r);
+	border-bottom-left-radius: var(--volt-seg-r);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button:last-child {
+	border-top-right-radius: var(--volt-seg-r);
+	border-bottom-right-radius: var(--volt-seg-r);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button:is(.volt-pressed, :active):not(:disabled) {
+	background: var(--volt-seg-fill-pressed);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button.volt-seg-primary {
+	background: var(--vscode-foreground);
+	color: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+	font-weight: 600;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button.volt-seg-primary:is(.volt-pressed, :active):not(:disabled) {
+	background: color-mix(in srgb, var(--vscode-foreground) 82%, transparent);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button:disabled {
+	opacity: 0.5;
+}
+
 /* What leads a row: an icon or a letter centred on a rounded square. */
 .volt-mobile-phone .volt-seg-tile {
 	flex: none;

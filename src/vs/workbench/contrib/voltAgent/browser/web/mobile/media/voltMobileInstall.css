@@ -94,23 +94,137 @@
 	opacity: 0.6;
 }
 
-/* The steps on an iPhone or iPad, in a sheet. */
+/* ---- The sheet on an iPhone or iPad (showIosInstallSheet) ----------------------------------- */
+
+/*
+ * On a phone the sheet is the page's own surface, lifted by the dim behind it: no border, 28px top
+ * corners, the grabber VoltSheet draws. A tablet keeps the sheet's card (voltMobile.css).
+ */
+.monaco-workbench.volt-mobile-phone .volt-sheet.volt-mobile-install-sheet {
+	border-top: 0;
+	border-radius: 28px 28px 0 0;
+	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+	color: var(--vscode-foreground);
+	box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.32);
+}
+
+/*
+ * It rises with a spring's settle: an animation from below the edge, which a drag's inline
+ * transform takes over from once it ends. It starts where it rests rather than from the sheet's
+ * entering transform, so the sheet's own transition does not run under it. Not with reduced
+ * motion: the sheet then fades as every sheet does.
+ */
+.monaco-workbench.volt-mobile-phone:not(.volt-mobile-reduced-motion) .volt-sheet-layer:not(.reduced-motion) > .volt-sheet.volt-mobile-install-sheet.entering {
+	transform: translate3d(0, 0, 0);
+}
+
+.monaco-workbench.volt-mobile-phone:not(.volt-mobile-reduced-motion) .volt-sheet-layer:not(.reduced-motion, .closing) > .volt-sheet.volt-mobile-install-sheet {
+	animation: volt-mobile-install-rise 360ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes volt-mobile-install-rise {
+	from {
+		opacity: 0;
+		transform: translate3d(0, 100%, 0);
+	}
+}
+
 .volt-mobile-install-sheet .volt-sheet-body {
-	padding: 0 20px 16px;
+	padding: 8px 24px 24px;
 }
 
+/* The Volt mark, its words under it, centred. */
+.volt-mobile-install-hero {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	text-align: center;
+}
+
+/* The app icon as the home screen will show it: a 64px rounded square with a soft light inside its top edge. */
+.volt-mobile-install-mark {
+	position: relative;
+	display: block;
+	width: 64px;
+	height: 64px;
+	border-radius: 18px;
+	overflow: hidden;
+	box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.volt-mobile-install-mark > svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.volt-mobile-install-mark::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+	pointer-events: none;
+}
+
+.volt-mobile-install-heading {
+	margin: 16px 0 0;
+	font-size: 22px;
+	font-weight: 600;
+	line-height: 28px;
+	letter-spacing: -0.01em;
+}
+
+/* The secondary text of the phone pages: the foreground at 72%. */
 .volt-mobile-install-lede {
-	margin: 0 0 16px;
-	color: var(--vscode-descriptionForeground);
-	font-size: 14px;
-	line-height: 20px;
+	margin: 4px 0 0;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+	font-size: 15px;
+	line-height: 21px;
+	text-wrap: balance;
 }
 
-.volt-mobile-install-steps {
+/* The line icons: drawn by stroke in the text's colour. */
+.volt-mobile-install-benefits svg,
+.volt-mobile-install-step-icon > svg {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* What an installed Volt does: an icon and one line each. */
+.volt-mobile-install-benefits {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
-	margin: 0;
+	margin: 24px 0 0;
+	padding: 0 4px;
+	list-style: none;
+}
+
+.volt-mobile-install-benefits > li {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	font-size: 15px;
+	line-height: 20px;
+}
+
+.volt-mobile-install-benefits > li > svg {
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+}
+
+/* The two steps as one segmented group, as the phone's lists (voltMobile.css, "Segmented lists"). */
+.volt-mobile-install-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--volt-seg-gap, 2px);
+	margin: 24px 0 0;
 	padding: 0;
 	list-style: none;
 }
@@ -118,38 +232,45 @@
 .volt-mobile-install-steps > li {
 	display: flex;
 	align-items: center;
-	gap: 12px;
+	gap: 14px;
+	box-sizing: border-box;
+	min-height: 60px;
+	padding: 10px 16px;
+	border-radius: var(--volt-seg-r-inner, 4px);
+	background: var(--volt-seg-fill, color-mix(in srgb, var(--vscode-foreground) 7%, transparent));
 }
 
-.volt-mobile-install-step-icon {
+.volt-mobile-install-steps > li:first-child {
+	border-top-left-radius: var(--volt-seg-r, 24px);
+	border-top-right-radius: var(--volt-seg-r, 24px);
+}
+
+.volt-mobile-install-steps > li:last-child {
+	border-bottom-left-radius: var(--volt-seg-r, 24px);
+	border-bottom-right-radius: var(--volt-seg-r, 24px);
+}
+
+/* The step's number on a small disc in the foreground's colour. */
+.volt-mobile-install-step-number {
 	flex: none;
 	display: grid;
 	place-items: center;
-	width: 40px;
-	height: 40px;
-	border-radius: 10px;
-	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
-}
-
-.volt-mobile-install-step-icon > svg {
-	width: 21px;
-	height: 21px;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.5;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.monaco-workbench .volt-mobile-install-steps .volt-mobile-install-step-icon .codicon[class*='codicon-'] {
-	font-size: 20px;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--vscode-foreground);
+	color: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+	font-size: 13px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
 }
 
 .volt-mobile-install-step-text {
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
-	min-width: 0;
 }
 
 .volt-mobile-install-step-title {
@@ -158,21 +279,58 @@
 	line-height: 20px;
 }
 
+/* The tertiary text of the phone pages: the foreground at 56%. */
 .volt-mobile-install-step-detail {
-	color: var(--vscode-descriptionForeground);
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
 	font-size: 13px;
 	line-height: 17px;
 }
 
-.volt-mobile-install-actions {
+/* The Share or Add button as the browser draws it, at the row's end. */
+.volt-mobile-install-step-icon {
+	flex: none;
 	display: flex;
-	margin-top: 20px;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
 }
 
-.monaco-workbench .volt-mobile-install-actions .volt-button {
-	flex: 1;
+/* Got It, a full-width white pill; Not Now, quiet text under it. A press changes the fill. */
+.volt-mobile-install-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	margin-top: 24px;
+}
+
+.monaco-workbench .volt-mobile-install-sheet .volt-mobile-install-actions > .volt-button {
+	box-sizing: border-box;
 	width: 100%;
+	height: 48px;
+	margin: 0;
+	padding: 0 20px;
+	border: 0;
+	border-radius: 24px;
+	font-size: 16px;
+	font-weight: 600;
+	transition: background-color 120ms ease-out;
+}
+
+.monaco-workbench .volt-mobile-install-sheet .volt-mobile-install-actions > .volt-button.volt-button-primary {
+	background: var(--vscode-foreground);
+	color: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+}
+
+.monaco-workbench .volt-mobile-install-sheet .volt-mobile-install-actions > .volt-button.volt-button-primary:is(.volt-pressed, :active) {
+	background: color-mix(in srgb, var(--vscode-foreground) 84%, transparent);
+}
+
+.monaco-workbench .volt-mobile-install-sheet .volt-mobile-install-actions > .volt-button.volt-mobile-install-later {
 	height: 44px;
-	border-radius: 10px;
+	background: transparent;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
 	font-size: 15px;
+	font-weight: 500;
+}
+
+.monaco-workbench .volt-mobile-install-sheet .volt-mobile-install-actions > .volt-button.volt-mobile-install-later:is(.volt-pressed, :active) {
+	background: var(--volt-seg-fill, color-mix(in srgb, var(--vscode-foreground) 7%, transparent));
 }
