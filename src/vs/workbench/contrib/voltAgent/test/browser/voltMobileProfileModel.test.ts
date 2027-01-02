@@ -106,6 +106,12 @@ suite('Volt mobile profile model', () => {
 		assert.strictEqual(profileHeight(layout), 300);
 	});
 
+	test('without a host, a computer signed in to getvolt.dev still shows who it is signed in as', () => {
+		const layout = profileLayout(undefined, true);
+		assert.deepStrictEqual(layout, { install: false, account: true, computers: false, pair: undefined, accountActions: [] }, 'no computers or account actions: those are the page\'s');
+		assert.strictEqual(profileHeight(layout), 300 + PROFILE_METRICS.account);
+	});
+
 	test('a host adds who is signed in, the computers and the account\'s actions', () => {
 		const layout = profileLayout(hostOf([SWITCH, DEVICES, CLEAR, SIGN_OUT], { account: { name: 'Ada', email: 'ada@example.com', computer: 'Studio Mac' } }));
 		assert.deepStrictEqual(layout, { install: false, account: true, computers: true, pair: SWITCH, accountActions: [DEVICES, CLEAR, SIGN_OUT] });

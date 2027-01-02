@@ -18,6 +18,7 @@ import { voltHaptic } from '../../../../../../base/browser/ui/voltMobile/voltTou
 import { mainWindow } from '../../../../../../base/browser/window.js';
 import { RunOnceScheduler } from '../../../../../../base/common/async.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
+import { ProxyChannel } from '../../../../../../base/parts/ipc/common/ipc.js';
 import { onUnexpectedError } from '../../../../../../base/common/errors.js';
 import { Emitter, Event } from '../../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
@@ -27,6 +28,7 @@ import { ICommandService } from '../../../../../../platform/commands/common/comm
 import { IContextViewService } from '../../../../../../platform/contextview/browser/contextView.js';
 import { INotificationService } from '../../../../../../platform/notification/common/notification.js';
 import { PersistentConnectionEventType } from '../../../../../../platform/remote/common/remoteAgentConnection.js';
+import { IVoltComputerAccountService, IVoltSiteAccount, VOLT_COMPUTER_ACCOUNT_CHANNEL_NAME } from '../../../../../../platform/voltSiteAccount/common/voltSiteAccount.js';
 import { IRemoteAgentService } from '../../../../../services/remote/common/remoteAgentService.js';
 import { IAgentHistoryService } from '../../../../../services/voltRuntime/common/history/agentHistory.js';
 import { OPEN_AGENT_RESOURCES_COMMAND_ID } from '../../../../voltAgentResources/common/voltAgentResources.js';
@@ -71,8 +73,11 @@ export class VoltMobileProfile extends Disposable implements IVoltSettingsPhoneH
 	/** Cuts the wait before the next try short, while there is one. */
 	private skipWait: (() => void) | undefined;
 
+	/** The account this computer is signed in to getvolt.dev with, read from the agent server. */
+	private computerAccount: IVoltSiteAccount | undefined;
+
 	get height(): number {
-		return profileHeight(profileLayout(getVoltHost(mainWindow)));
+		return profileHeight(profileLayout(getVoltHost(mainWindow), !!this.computerAccount));
 	}
 
 	constructor(
@@ -87,6 +92,14 @@ export class VoltMobileProfile extends Disposable implements IVoltSettingsPhoneH
 		// tab is still lost when this one opens.
 		const connection = remoteAgentService.getConnection();
 		if (connection) {
+			// Who the computer is signed in as, for a workbench opened without getvolt.dev's page around it.
+			const accounts = ProxyChannel.toService<IVoltComputerAccountService>(connection.getChannel(VOLT_COMPUTER_ACCOUNT_CHANNEL_NAME));
+			accounts.getAccount().then(account => {
+				if (account && !this._store.isDisposed) {
+					this.computerAccount = account;
+					this._onDidChangeHeight.fire();
+				}
+			}, () => { /* an agent server from before the channel: no account to show */ });
 			this._register(connection.onDidStateChange(e => {
 				this.connection = computerStateAfter(e.type);
 				this.skipWait = undefined;
@@ -135,11 +148,15 @@ export class VoltMobileProfile extends Disposable implements IVoltSettingsPhoneH
 	}
 
 	private renderBody(body: HTMLElement, host: IVoltHost | undefined, store: DisposableStore): void {
-		const layout = profileLayout(host);
+		const layout = profileLayout(host, !!this.computerAccount);
 		const computer = computerName(host?.account?.computer, mainWindow.location.hostname);
 
-		if (host && layout.account) {
-			this.renderAccount(body, host, store);
+		if (host?.account) {
+			const actions = profileActions(host);
+			this.renderAccount(body, host.account, actions, id => host.run(id), store);
+		} else if (layout.account && this.computerAccount) {
+			// The computer's own account: nothing to do with it from here (signing out is on the computer).
+			this.renderAccount(body, this.computerAccount, [], () => { }, store);
 		}
 		this.renderComputer(body, computer, store);
 
@@ -188,9 +205,8 @@ export class VoltMobileProfile extends Disposable implements IVoltSettingsPhoneH
 		}
 	}
 
-	/** Who is signed in: the picture, the name and the address. A tap offers what the page can do with the account. */
-	private renderAccount(parent: HTMLElement, host: IVoltHost, store: DisposableStore): void {
-		const account = host.account;
+	/** Who is signed in: the picture, the name and the address. A tap offers what can be done with the account, if anything. */
+	private renderAccount(parent: HTMLElement, account: { readonly name?: string; readonly email?: string; readonly image?: string }, actions: readonly IVoltHostAction[], run: (id: string) => void, store: DisposableStore): void {
 		const card = append(parent, $('button.volt-mobile-profile-account.volt-tap-click.volt-touch-card')) as HTMLButtonElement;
 		card.type = 'button';
 		const picture = append(card, $('span.volt-mobile-profile-picture'));
@@ -210,11 +226,10 @@ export class VoltMobileProfile extends Disposable implements IVoltSettingsPhoneH
 		if (account?.name && account.email) {
 			append(text, $('span.volt-mobile-profile-email')).textContent = account.email;
 		}
-		const actions = profileActions(host);
 		card.disabled = actions.length === 0;
 		if (actions.length) {
 			card.appendChild(renderIcon(Codicon.chevronRight));
-			store.add(addDisposableListener(card, 'click', () => this.showActions(card, profileActions(host), id => host.run(id))));
+			store.add(addDisposableListener(card, 'click', () => this.showActions(card, actions, run)));
 		}
 	}
 

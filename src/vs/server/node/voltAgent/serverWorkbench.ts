@@ -30,6 +30,8 @@ import { ILogService } from '../../../platform/log/common/log.js';
 import product from '../../../platform/product/common/product.js';
 import { RemoteAgentConnectionContext } from '../../../platform/remote/common/remoteAgentEnvironment.js';
 import { VOLT_ACCOUNTS_CHANNEL_NAME } from '../../../platform/voltAccounts/common/voltAccounts.js';
+import { VOLT_COMPUTER_ACCOUNT_CHANNEL_NAME } from '../../../platform/voltSiteAccount/common/voltSiteAccount.js';
+import { VoltComputerAccountService } from '../../../platform/voltSiteAccount/node/voltComputerAccount.js';
 import { VoltAccountsService } from '../../../platform/voltAccounts/node/voltAccountsService.js';
 import { IAgentServerAuth } from '../../../platform/voltAgentServer/common/protocolServer.js';
 import { machineIdOfProxyPath, VOLT_MACHINE_PROXY_PATH, VOLT_MACHINE_PROXY_PREFIX_HEADER, VOLT_SESSION_SOCKET_TOKEN } from '../../../platform/voltCloud/common/voltCloud.js';
@@ -704,6 +706,8 @@ export class ServerWorkbench extends Disposable {
 		socketServer.registerChannel(VOLT_HTTP_LOAD_CHANNEL_NAME, ProxyChannel.fromService(store.add(new VoltHttpLoadService()), store));
 		// Lid-Closed Mode, desktop computer use and the System meters: the desktop main process's work, on this computer.
 		this.machine = registerServerMachine(socketServer, userDataDir, this.logService, store);
+		// Who this computer is signed in to getvolt.dev as, for the browser workbench's Settings (no token).
+		socketServer.registerChannel(VOLT_COMPUTER_ACCOUNT_CHANNEL_NAME, ProxyChannel.fromService(new VoltComputerAccountService(userDataDir), store));
 		// Connected agents: Volt's MCP server for outside agents, on loopback as the desktop app hosts it (which may run beside this server).
 		const externalMcp = externalMcpChannel<RemoteAgentConnectionContext>(store.add(new VoltExternalMcpServer(this.logService, { file: join(userDataDir, EXTERNAL_MCP_FILE_NAME), shared: true })), store);
 		store.add(socketServer.onDidRemoveConnection(connection => externalMcp.release(connection.ctx)));

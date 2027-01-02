@@ -101,14 +101,15 @@ export interface IVoltMobileProfileLayout {
 
 /**
  * Without a host (the workbench opened straight from its computer) there is the computer's card and
- * its group; a host adds who is signed in, the computers and what the account can do.
+ * its group, and who is signed in when the computer itself is signed in to getvolt.dev
+ * (`computerSignedIn`); a host adds its account, the computers and what the account can do.
  */
-export function profileLayout(host: Pick<IVoltHost, 'account' | 'actions' | 'install'> | undefined): IVoltMobileProfileLayout {
+export function profileLayout(host: Pick<IVoltHost, 'account' | 'actions' | 'install'> | undefined, computerSignedIn = false): IVoltMobileProfileLayout {
 	const actions = profileActions(host);
 	const pair = actions.find(action => action.id === PROFILE_SWITCH_ACTION);
 	return {
 		install: offersInstall(host?.install?.state),
-		account: !!host?.account,
+		account: !!host?.account || computerSignedIn,
 		computers: !!host,
 		pair,
 		accountActions: actions.filter(action => action !== pair),

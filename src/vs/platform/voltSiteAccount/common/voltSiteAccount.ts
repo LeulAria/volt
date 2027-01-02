@@ -17,6 +17,18 @@ import { createDecorator } from '../../instantiation/common/instantiation.js';
 export const VOLT_SITE_ACCOUNT_CHANNEL_NAME = 'voltSiteAccount';
 
 /** The site's address: its control plane is `<site>/p2p`, its browser client `<site>/connect`. */
+/**
+ * The agent server's read of the account this computer signed in to getvolt.dev with, for a browser
+ * workbench (it has no main process to ask). It carries the account's address, name and picture only,
+ * never the computer's session token.
+ */
+export const VOLT_COMPUTER_ACCOUNT_CHANNEL_NAME = 'voltComputerAccount';
+
+export interface IVoltComputerAccountService {
+	/** Undefined while the computer is signed out. */
+	getAccount(): Promise<IVoltSiteAccount | undefined>;
+}
+
 export const VOLT_SITE_URL_SETTING = 'volt.account.siteUrl';
 export const VOLT_SITE_DEFAULT_URL = 'https://getvolt.dev';
 
