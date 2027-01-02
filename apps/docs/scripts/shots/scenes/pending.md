@@ -737,5 +737,15 @@ phone-sized browser window (390 wide) on a seeded profile. Add the tags to the p
 
 | Tag | Page and heading | Needs |
 | --- | --- | --- |
-| `<Screenshot src="/docs/shots/remote/web-and-phone-25.webp" alt="Volt's Home on a phone with its lists as grouped cards: four rounded count cards, All chats, Projects, Settled and Archived as four rows with an icon tile each and a thin gap between them, the Usage card, and Recent with See all over chats as rows of one group, above the bottom bar with Home's icon on a tinted pill" caption="Home on a phone: lists as grouped cards." />` | `remote/web-and-phone.mdx`, The bottom bar (after the paragraph on grouped cards) | One chat waiting on a question, one working, two finished unread, one pinned, in two projects. Take it while the Usage card is the short one with no numbers. |
-| `<Screenshot src="/docs/shots/remote/web-and-phone-26.webp" alt="Volt's Settings on a phone with its lists as grouped cards: the account as one rounded row, the grid of tools, then each section's pages as a group of rows under the section's name, the first and last row of a group with large corners" caption="Settings on a phone: each section a group of rows." />` | `remote/web-and-phone.mdx`, Settings | Signed in, so the account row shows a name; scrolled to show at least two sections. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-25.webp" alt="Volt's Home on a phone with its lists as grouped cards: the four counts as one group of cards with an icon tile each, All chats, Projects, Settled and Archived as four rows with an icon tile each and a thin gap between them, the Usage card, and Recent with See all over chats as rows of one group, above the bottom bar with Home's icon on a tinted pill" caption="Home on a phone: lists as grouped cards." />` | `remote/web-and-phone.mdx`, The bottom bar (after the paragraph on grouped cards) | One chat waiting on a question, one working, two finished unread, one pinned, in two projects. Take it while the Usage card is the short one with no numbers. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-26.webp" alt="Volt's Settings on a phone with its lists as grouped cards: the account as one rounded row, then each section's pages as a group of rows under the section's name, the first and last row of a group with large corners" caption="Settings on a phone: each section a group of rows." />` | `remote/web-and-phone.mdx`, Settings | Signed in, so the account row shows a name; scrolled to show at least two sections. |
+
+## Phone: no tools grid, no New chat tile
+
+Settings on a phone has no grid of tools any more (they are in the title bar's **…** menu, with **More** at its end),
+and the Context Usage sheet has two tiles, **Compact now** and **Details**. Retake the shot whose picture still shows
+them; the tag already on the page stays as it is.
+
+| Shot | Page and heading | Needs |
+| --- | --- | --- |
+| `web-and-phone-4.webp` | `remote/web-and-phone.mdx`, the composer's chips as sheets | A chat with a few turns; the Context Usage sheet open, then the Branch sheet. |

@@ -476,7 +476,7 @@ class StatsRenderer implements IListRenderer<VoltMobileHomeRow, ReadonlyMap<Volt
 			card.setAttribute('role', 'button');
 			card.dataset.homeAction = `${STAT_ACTION}${tab}`;
 			card.dataset.stat = tab;
-			const icon = append(card, $('span.icon'));
+			const icon = append(card, $('span.icon.volt-seg-tile'));
 			icon.setAttribute('aria-hidden', 'true');
 			const glyph = STAT_ICONS[tab];
 			if (glyph) {

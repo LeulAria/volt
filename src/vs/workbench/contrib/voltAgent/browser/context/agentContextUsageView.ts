@@ -11,7 +11,6 @@ import { Disposable, DisposableStore, IDisposable, MutableDisposable, toDisposab
 import { ThemeIcon } from '../../../../../base/common/themables.js';
 import { localize } from '../../../../../nls.js';
 import { IClipboardService } from '../../../../../platform/clipboard/common/clipboardService.js';
-import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 import { IFileService } from '../../../../../platform/files/common/files.js';
 import { INotificationService } from '../../../../../platform/notification/common/notification.js';
@@ -39,7 +38,6 @@ import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { IVoltDetailModel, IVoltDetailSheet, IVoltDetailTile, openVoltDetailSheet, voltSheetContainer } from '../chrome/voltDetailSheet.js';
 import { VoltSheet } from '../../../../../base/browser/ui/voltMobile/voltSheet.js';
 import { composerSurfaceIsSheet } from '../composer/agentComposerSurfaces.js';
-import { NEW_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { formatCost } from '../usage/agentUsageFormat.js';
 import { chatBudgetGate, IChatBudgetGate } from '../../../../services/voltRuntime/common/audit/chatBudget.js';
 import { friendlyToolTitle } from '../blocks/agentHostToolActivity.js';
@@ -113,8 +111,6 @@ export interface IAgentContextUsageHost {
 	getSubagentBudget?(): ISubagentBudget | undefined;
 	/** After the session figures were recounted while a budget is set. */
 	onDidRefreshChatSpend?(spend: IAgentChatSpend): void;
-	/** The phone sheet's New chat tile. Absent: it opens a new chat as the New Chat command does. */
-	newChatFromHere?(): void | Promise<void>;
 }
 
 /** A compaction asked for from the phone sheet's tile, until the agent is done with it. */
@@ -198,7 +194,6 @@ export class AgentContextUsageView extends Disposable {
 		@INotificationService private readonly notificationService: INotificationService,
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IVoltFeatureService private readonly features: IVoltFeatureService,
-		@ICommandService private readonly commandService: ICommandService,
 	) {
 		super();
 		this.scanner = new AgentCustomizationScanner(fileService);
@@ -809,13 +804,6 @@ export class AgentContextUsageView extends Disposable {
 				run: () => this.compactFromSheet(),
 			});
 		}
-		tiles.push({
-			id: 'newChat',
-			label: localize('voltAgent.contextSheet.newChat', "New chat"),
-			icon: Codicon.add,
-			run: () => this.newChatFromSheet(),
-			closeWhenDone: true,
-		});
 		// The session's figures are a page further, when the chat has any (and the Usage feature is on).
 		if (!this.sessionButton.hidden) {
 			tiles.push({
@@ -871,14 +859,6 @@ export class AgentContextUsageView extends Disposable {
 			return;
 		}
 		run.resolve(this.snapshot().used < run.usedBefore);
-	}
-
-	private async newChatFromSheet(): Promise<void> {
-		if (this.host.newChatFromHere) {
-			await this.host.newChatFromHere();
-			return;
-		}
-		await this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
 	}
 
 	/**
@@ -1259,6 +1239,7 @@ function floatAboveComposer(panel: HTMLElement, composer: HTMLElement): IDisposa
 		resizes.disconnect();
 		mutations.disconnect();
 		panel.classList.remove('floating');
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- another composer's panel in the same editor, drawn by its own view
 		if (!editor?.querySelector('.volt-agent-composer > .volt-agent-context-panel.floating')) {
 			editor?.classList.remove('has-context-panel');
 		}

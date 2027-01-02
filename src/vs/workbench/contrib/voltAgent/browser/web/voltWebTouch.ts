@@ -21,7 +21,9 @@ import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase 
 import { IWorkbenchLayoutService, Parts } from '../../../../services/layout/browser/layoutService.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { TOGGLE_MOBILE_TERMINAL_COMMAND_ID } from './mobile/voltMobileNavigation.js';
+import { showMobileMorePage } from './mobile/voltMobileMore.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
+import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
 
 /** The width below which the window lays out for a phone (agentSurfaceHost.ts lays the tools over the chat below it too). */
 const PHONE_QUERY = '(max-width: 600px)';
@@ -66,6 +68,7 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@IContextViewService private readonly contextViewService: IContextViewService,
 		@ICommandService private readonly commandService: ICommandService,
+		@IInstantiationService private readonly instantiationService: IInstantiationService,
 	) {
 		super();
 		const root = layoutService.mainContainer;
@@ -98,6 +101,7 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 	}
 
 	private mountMore(): void {
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the agent layout draws the title bar's toggles
 		const toggles = this.layoutService.mainContainer.querySelector<HTMLElement>('.part.titlebar .volt-agent-titlebar-toggles');
 		if (toggles && this.more.parentElement !== toggles) {
 			toggles.appendChild(this.more);
@@ -105,10 +109,12 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 	}
 
 	private showMore(): void {
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the title bar and its controls are the agent layout's
 		const titlebar = this.layoutService.mainContainer.querySelector<HTMLElement>('.part.titlebar');
 		const items: IVoltMenuItem<{ readonly control: HTMLElement; readonly command?: string }>[] = [];
 		const phone = this.layoutService.mainContainer.classList.contains('volt-mobile-phone');
 		for (const { selector, icon, label: labelFor, command } of OVERFLOW_CONTROLS) {
+			// eslint-disable-next-line eslint-js/no-restricted-syntax -- mirrors the layout's own controls by their class
 			const control = titlebar?.querySelector<HTMLElement>(selector);
 			const own = control?.getAttribute('aria-label');
 			if (control && own) {
@@ -116,15 +122,27 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 				items.push({ id: selector, label, icon, disabled: control.classList.contains('is-disabled') || control.hasAttribute('disabled'), data: { control, command: phone ? command : undefined } });
 			}
 		}
-		if (!items.length) {
+		// A phone's last row opens the More page: Search, Source Control, Extensions, the command palette and the rest.
+		const all: IVoltMenuItem<{ readonly control?: HTMLElement; readonly command?: string; readonly morePage?: boolean }>[] = phone
+			? [...items, { id: 'volt.mobile.morePage', label: localize('voltWeb.morePage', "More"), icon: Codicon.ellipsis, data: { morePage: true } }]
+			: items;
+		if (!all.length) {
 			return;
 		}
 		showVoltMenu(this.contextViewService, {
 			anchor: this.more,
 			align: 'right',
 			ariaLabel: localize('voltWeb.titlebarMore', "More Actions"),
-			sections: [{ id: 'titlebar', items }],
-			onPick: item => item.data.command ? void this.commandService.executeCommand(item.data.command) : item.data.control.click(),
+			sections: [{ id: 'titlebar', items: all }],
+			onPick: item => {
+				if (item.data.morePage) {
+					this.instantiationService.invokeFunction(showMobileMorePage);
+				} else if (item.data.command) {
+					void this.commandService.executeCommand(item.data.command);
+				} else {
+					item.data.control?.click();
+				}
+			},
 		});
 	}
 
