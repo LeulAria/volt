@@ -703,3 +703,14 @@ browser window (390 wide) on a seeded profile. Add the tags to the page once the
 | --- | --- | --- |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-20.webp" alt="Volt on a phone: Settings, Extensions as a list of extensions with the number of settings of each, and one extension's settings as the next page with a back arrow and its name at the top" caption="Extensions as a list, then one extension's settings." />` | `remote/web-and-phone.mdx`, A list, then the page | Two or more extensions that add settings. Take the list, tap a row, take the page, and put the two side by side. |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-21.webp" alt="Volt on a phone: Providers & Models with the search field right under the header, the line that says when the providers were checked with its refresh button, then Overview and the providers as plain rows" caption="Providers & Models, with the search on top." />` | `remote/web-and-phone.mdx`, A list, then the page | A few providers signed in, so the list has rows with status dots and model counts. |
+
+## Usage, Extensions and Automations on a phone
+
+The text is in `remote/web-and-phone.mdx`; the pages have no `<Screenshot>` tag for these yet. None has a scene: each
+needs a phone-sized browser window (390 wide) on a seeded profile, opened from the web rig.
+
+| Tag | Page and heading | Needs |
+| --- | --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-22.webp" alt="Usage on a phone: Spent in the last 7 days with the amount under it, the Next reset and First to run dry cards side by side, and the chart of limits with one lane per limit" caption="Usage on a phone." />` | `remote/web-and-phone.mdx`, Usage | A profile with usage in the last 7 days and at least two limits, one of them in use. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-23.webp" alt="An automation's page on a phone: back, Save, Run Now and the menu in the top bar, the name, the switch with Inactive, the repository and By You, and the Triggers card with Every day at 3:00 PM, its time zone and Next run under it" caption="An automation's page on a phone." />` | `remote/web-and-phone.mdx`, Automations | A saved automation with one daily schedule trigger, on its **Settings** tab. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-24.webp" alt="Extensions on a phone: rows with an icon, a name, downloads and rating, a description and a publisher, an Install button and an Install Pre-Release button with its arrow, both as pills" caption="Extensions on a phone." />` | `remote/web-and-phone.mdx`, Extensions | A search with results, one of them with a pre-release. |
