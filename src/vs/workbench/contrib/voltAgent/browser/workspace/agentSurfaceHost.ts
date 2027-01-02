@@ -571,6 +571,14 @@ export function agentSessionToolTabs(sessionId: string): { readonly open: boolea
 
 /** The host whose tools currently run up into the primary title bar. */
 let titlebarOwner: AgentSurfaceHost | undefined;
+
+/**
+ * On the workbench while a host's tools cover the chat (a phone's tools page, the Explorer over the
+ * chat): their own row leads with Back, so the layout hides the title bar (layout.ts `shouldShowTitleBar`).
+ */
+const TOOLS_OVER_CHAT_CLASS = 'volt-agent-tools-over-chat';
+/** The hosts whose tools cover the chat now. */
+const toolsOverChatHosts = new Set<AgentSurfaceHost>();
 let partClock = 0;
 
 /**
@@ -1629,9 +1637,28 @@ export class AgentSurfaceHost extends Disposable {
 	/** The window layout weighs whether the agent list still fits beside the chat and the tools. */
 	private announceVisibility(): void {
 		const open = !this.area.classList.contains('hidden') && this.presentation !== 'floating';
+		this.syncOverChat(open && !this.disposed && this.area.classList.contains('over-chat'));
 		if (open !== this.announcedOpen) {
 			this.announcedOpen = open;
 			this.layoutService.mainContainer.dispatchEvent(new CustomEvent(AGENT_TOOLS_VISIBILITY_EVENT));
+		}
+	}
+
+	/** Marks the workbench while any host's tools cover the chat, and has the layout show or hide the title bar for it. */
+	private syncOverChat(covers: boolean): void {
+		if (covers === toolsOverChatHosts.has(this)) {
+			return;
+		}
+		if (covers) {
+			toolsOverChatHosts.add(this);
+		} else {
+			toolsOverChatHosts.delete(this);
+		}
+		const root = this.layoutService.mainContainer;
+		const on = toolsOverChatHosts.size > 0;
+		if (root.classList.contains(TOOLS_OVER_CHAT_CLASS) !== on) {
+			root.classList.toggle(TOOLS_OVER_CHAT_CLASS, on);
+			this.layoutService.updateCustomTitleBarVisibility();
 		}
 	}
 
@@ -3045,6 +3072,7 @@ export class AgentSurfaceHost extends Disposable {
 		this.emptyAddButton.remove();
 		this.filesSidebar.hide();
 		hosts.delete(this);
+		this.syncOverChat(false);
 		this.addMenu.hide();
 		this.releaseTitlebar();
 		// The areas outlive this view; another view showing the chat picks them up.

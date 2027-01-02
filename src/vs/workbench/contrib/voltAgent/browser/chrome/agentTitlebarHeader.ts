@@ -9,6 +9,7 @@ import { formatHourly, formatRemaining, isLiveMachine, isMachineStarting, machin
 import '../media/agentTitlebarHeader.css';
 import { $, addDisposableListener, append, getWindow, isHTMLElement, runAtThisOrScheduleAtNextAnimationFrame } from '../../../../../base/browser/dom.js';
 import { disposableTimeout } from '../../../../../base/common/async.js';
+import { Emitter, Event } from '../../../../../base/common/event.js';
 import { tildify } from '../../../../../base/common/labels.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../../base/common/lifecycle.js';
 import { Schemas } from '../../../../../base/common/network.js';
@@ -102,6 +103,10 @@ let activeBreadcrumbs: VoltBreadcrumbs | undefined;
 export function agentBreadcrumbs(): VoltBreadcrumbs | undefined {
 	return activeBreadcrumbs;
 }
+
+const onDidRenderAgentTitlebarEmitter = new Emitter<void>();
+/** The title bar drew again: its breadcrumbs (a phone's page title, voltMobilePageHeader.ts) may have changed. */
+export const onDidRenderAgentTitlebar: Event<void> = onDidRenderAgentTitlebarEmitter.event;
 
 function chatStatusIcon(status: AgentSessionStatus): ThemeIcon {
 	switch (status) {
@@ -866,6 +871,7 @@ class AgentTitlebarHeaderContribution extends Disposable {
 		if (!this.hover.classList.contains('hidden')) {
 			this.showHover();
 		}
+		onDidRenderAgentTitlebarEmitter.fire();
 	}
 
 	/** The project crumb: its picker lists every project; picking one opens its newest chat (or a new chat there). */

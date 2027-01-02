@@ -18,11 +18,10 @@ import { mainWindow } from '../../../../../../base/browser/window.js';
 import { Disposable, DisposableStore, MutableDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../../nls.js';
 import { ICommandService } from '../../../../../../platform/commands/common/commands.js';
+import { IInstantiationService } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../../services/layout/browser/layoutService.js';
-import { MOBILE_CHAT_BACK_COMMAND_ID, renderStrokeIcon, VOLT_MOBILE_CHAT_SCREEN_CLASS, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
-
-/** Lucide's chevron-left. */
-const CHEVRON_LEFT_ICON: VoltMobileStrokeIcon = [['path', { d: 'm15 18-6-6 6-6' }]];
+import { MOBILE_CHAT_BACK_COMMAND_ID, renderStrokeIcon, VOLT_MOBILE_CHAT_SCREEN_CLASS } from './voltMobileNavigation.js';
+import { MOBILE_CHEVRON_LEFT_ICON as CHEVRON_LEFT_ICON, VoltMobilePageHeader } from './voltMobilePageHeader.js';
 
 /** A swipe back starts this close to the left edge (as a page's does, voltPage.ts). */
 const EDGE_WIDTH = 24;
@@ -49,6 +48,8 @@ interface ISwipe {
 export class VoltMobileChatChrome extends Disposable {
 
 	private readonly back: HTMLButtonElement;
+	/** The page's own header after Back: its title, and Back of its own on a page past a tab's first (voltMobilePageHeader.ts). */
+	private readonly header: VoltMobilePageHeader;
 	private chevron: HTMLElement | undefined;
 	private chevronTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -57,8 +58,10 @@ export class VoltMobileChatChrome extends Disposable {
 		private readonly viewport: VoltViewport,
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
 		@ICommandService private readonly commandService: ICommandService,
+		@IInstantiationService instantiationService: IInstantiationService,
 	) {
 		super();
+		this.header = this._register(instantiationService.createInstance(VoltMobilePageHeader, root));
 		// A round icon button (`volt-touch-icon`: the workbench's touch feedback presses and ripples it).
 		this.back = $('button.volt-mobile-chat-back.volt-touch-icon') as HTMLButtonElement;
 		this.back.type = 'button';
@@ -86,13 +89,19 @@ export class VoltMobileChatChrome extends Disposable {
 		void this.commandService.executeCommand(MOBILE_CHAT_BACK_COMMAND_ID);
 	}
 
-	/** Back leads the title bar's left side, before the agent window's own controls. */
+	/** Back leads the title bar's left side, then the page's header, before the agent window's own controls. */
 	private mount(): void {
 		const titlebar = this.layoutService.getContainer(mainWindow, Parts.TITLEBAR_PART);
 		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the title bar's left side is the title bar part's own element
 		const left = titlebar?.querySelector('.titlebar-left');
-		if (isHTMLElement(left) && left.firstElementChild !== this.back) {
+		if (!isHTMLElement(left)) {
+			return;
+		}
+		if (left.firstElementChild !== this.back) {
 			left.prepend(this.back);
+		}
+		if (this.back.nextElementSibling !== this.header.element) {
+			this.back.after(this.header.element);
 		}
 	}
 

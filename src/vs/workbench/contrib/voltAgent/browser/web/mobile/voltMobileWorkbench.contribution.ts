@@ -72,7 +72,7 @@ import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_INBOX_ICON_PATHS, AGENT_HO
 import { VoltMobilePanels } from './voltMobilePanels.js';
 import { OPEN_CHATS_COMMAND_ID, OPEN_INBOX_COMMAND_ID, VOLT_AGENT_PLACE_CONTEXT } from '../../home/agentHomePane.js';
 import { IAgentInboxService } from '../../home/agentInboxService.js';
-import { AUTOMATIONS_EDITOR_INPUT_TYPE_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../../voltAutomations/common/voltAutomations.js';
+import { AUTOMATIONS_EDITOR_INPUT_TYPE_ID, automationsTrail, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../../voltAutomations/common/voltAutomations.js';
 import { OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../../voltSettings/browser/voltSettingsEditorInput.js';
 import { setSettingsPhoneHeader } from '../../../../voltSettings/browser/settingsPhoneHeader.js';
 import { VoltMobileGestures } from './voltMobileGestures.js';
@@ -569,6 +569,8 @@ function registerDefaultDestinations(): IDisposable {
 			const layout = accessor.get(IWorkbenchLayoutService);
 			return !covered(layout) && !toolsOpen(layout) && !panelOpen(layout) && automationsOnScreen(accessor.get(IEditorService));
 		},
+		// The list; an automation, its runs and the builder are pages past it.
+		isRoot: accessor => !automationsTrail(accessor.get(IEditorService).activeEditor)?.crumbs.length,
 	}));
 
 	// Settings' tools open a side bar view, which Settings would otherwise keep covering.
@@ -622,6 +624,8 @@ function registerDefaultDestinations(): IDisposable {
 			const editors = accessor.get(IEditorService);
 			return sideBarPage(layout) || panelOpen(layout) || (isAgent(layout) && morePageOnScreen(editors) && !automationsOnScreen(editors));
 		},
+		// Settings itself; what it lights (Usage, Customize, a PR, the terminal) is a page opened from it.
+		isRoot: accessor => settingsOpen(accessor.get(IWorkbenchLayoutService)),
 	}));
 
 	return store;

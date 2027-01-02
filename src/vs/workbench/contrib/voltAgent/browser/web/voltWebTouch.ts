@@ -24,6 +24,8 @@ import { TOGGLE_MOBILE_TERMINAL_COMMAND_ID } from './mobile/voltMobileNavigation
 import { showMobileMorePage } from './mobile/voltMobileMore.js';
 import { ICommandService } from '../../../../../platform/commands/common/commands.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
+import { NEW_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
+import { AGENT_HOME_NEW_CHAT_ICON_PATH } from '../home/agentHomeIcons.js';
 
 /** The width below which the window lays out for a phone (agentSurfaceHost.ts lays the tools over the chat below it too). */
 const PHONE_QUERY = '(max-width: 600px)';
@@ -63,6 +65,8 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 	static readonly ID = 'workbench.contrib.voltWebTouch';
 
 	private readonly more: HTMLButtonElement;
+	/** A phone's New Agent: the first segment of the title bar's group, More the last (voltMobileWorkbench.css). */
+	private readonly newAgent: HTMLButtonElement;
 
 	constructor(
 		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
@@ -82,6 +86,17 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 		this.more.setAttribute('aria-haspopup', 'menu');
 		this._register(toDisposable(() => this.more.remove()));
 		this._register(addDisposableListener(this.more, 'click', () => this.showMore()));
+
+		this.newAgent = $('button.volt-agent-titlebar-toggle.volt-mobile-titlebar-new.volt-titlebar-control') as HTMLButtonElement;
+		this.newAgent.type = 'button';
+		this.newAgent.appendChild(createNewAgentIcon(this.newAgent.ownerDocument));
+		this.newAgent.setAttribute('aria-label', localize('voltWeb.newAgent', "New Agent"));
+		this._register(toDisposable(() => this.newAgent.remove()));
+		this._register(addDisposableListener(this.newAgent, 'click', e => {
+			e.preventDefault();
+			e.stopPropagation();
+			void this.commandService.executeCommand(NEW_AGENT_COMMAND_ID);
+		}));
 		// The title bar's toggles are built by the agent layout once it is up; the button joins them then.
 		this._register(layoutService.onDidLayoutMainContainer(() => this.mountMore()));
 		this.mountMore();
@@ -105,6 +120,9 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 		const toggles = this.layoutService.mainContainer.querySelector<HTMLElement>('.part.titlebar .volt-agent-titlebar-toggles');
 		if (toggles && this.more.parentElement !== toggles) {
 			toggles.appendChild(this.more);
+		}
+		if (toggles && toggles.firstElementChild !== this.newAgent) {
+			toggles.prepend(this.newAgent);
 		}
 	}
 
@@ -182,6 +200,25 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 		}, { passive: true }));
 		this._register(addDisposableListener(root, 'touchcancel', () => start = undefined, { passive: true }));
 	}
+}
+
+/**
+ * The paper plane of the sidebar's New Chat row (agentTitlebarHeader.ts draws the desktop's): the
+ * view box is cropped so the plane fills the icon's box as the other segments' icons do.
+ */
+function createNewAgentIcon(doc: Document): SVGSVGElement {
+	const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+	svg.setAttribute('viewBox', '1.1 1.1 21.8 21.8');
+	svg.setAttribute('fill', 'none');
+	svg.setAttribute('aria-hidden', 'true');
+	const path = doc.createElementNS('http://www.w3.org/2000/svg', 'path');
+	path.setAttribute('d', AGENT_HOME_NEW_CHAT_ICON_PATH);
+	path.setAttribute('stroke', 'currentColor');
+	path.setAttribute('stroke-width', '1.36');
+	path.setAttribute('stroke-linecap', 'round');
+	path.setAttribute('stroke-linejoin', 'round');
+	svg.appendChild(path);
+	return svg;
 }
 
 registerWorkbenchContribution2(VoltWebTouchContribution.ID, VoltWebTouchContribution, WorkbenchPhase.AfterRestored);

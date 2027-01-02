@@ -67,6 +67,12 @@ export interface IVoltMobileDestination {
 	open(accessor: ServicesAccessor): void | Promise<void>;
 	/** Whether the workbench shows this destination now; the first active one in order is highlighted. */
 	isActive(accessor: ServicesAccessor): boolean;
+	/**
+	 * While active: whether its own first page is on screen, not a page opened past it or from it (an
+	 * automation, Usage lit by Settings). That page's title bar has the destination's name and no Back
+	 * (voltMobilePageHeader.ts). Without it, being active is being on that first page.
+	 */
+	isRoot?(accessor: ServicesAccessor): boolean;
 }
 
 class VoltMobileDestinationRegistry {

@@ -3897,6 +3897,10 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	}
 
 	private shouldShowTitleBar(): boolean {
+		// Volt: a phone's tools page over the chat has its own row with Back (agentSurfaceHost.ts), so the page gets the bar's height too.
+		if (this.mainContainer.classList.contains('volt-mobile-phone') && this.mainContainer.classList.contains('volt-agent-tools-over-chat')) {
+			return false;
+		}
 		return shouldShowCustomTitleBar(this.configurationService, mainWindow, this.state.runtime.menuBar.toggled);
 	}
 

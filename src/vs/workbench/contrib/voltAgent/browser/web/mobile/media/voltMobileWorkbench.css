@@ -306,10 +306,6 @@
 	display: none;
 }
 
-.monaco-workbench.volt-mobile-phone.volt-mobile-chat-screen.volt-layout-agent .titlebar-left > .volt-agent-nav-titlebar {
-	margin-left: 0;
-}
-
 /*
  * The swipe from the left edge (voltMobileChatChrome.ts): a round chevron comes out of the edge with
  * the finger, as Android's back gesture shows it, and fills once letting go would go back. The
@@ -2626,145 +2622,12 @@
 
 /* ---- App bars ---------------------------------------------------------------------------- */
 
-/* The title bar's Editor button is the right panel's and the Explorer's toggle on a phone, and the
- * Projects tab the agents list's. */
+/* The right panel's and the Explorer's toggles are not on a phone's title bar (Open Tabs and Files are
+ * in More's sheet), and the Projects tab is the agents list's toggle. */
 .monaco-workbench.volt-mobile-phone .part.titlebar .volt-agent-right-panel-toggle,
 .monaco-workbench.volt-mobile-phone .part.titlebar .volt-agent-files-panel-toggle,
 .monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar > .titlebar-container > .titlebar-left > .action-toolbar-container.left {
 	display: none !important;
-}
-
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-mobile-editor-toggle {
-	display: flex;
-}
-
-/* Back and Forward are not on a phone's title bar (see "A chat's own screen" above); their box stays for
- * what a plugin puts in it. New Agent leads a page's bar: its tile's edge on the page line, under the
- * page's search fields and cards. It needs the `.part.titlebar` to win over the desktop's sidebar-closed
- * rule (agentHomePane.css). */
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .titlebar-left > .volt-agent-nav-titlebar {
-	display: inline-flex !important;
-	align-items: center;
-	gap: 0;
-	margin-left: 4px;
-}
-
-.monaco-workbench.volt-mobile-phone.volt-layout-agent:not(.volt-mobile-chat-screen) .part.titlebar .titlebar-left > .volt-agent-nav-titlebar {
-	/* The title bar puts 8px between this box and New Agent. */
-	margin-left: calc(var(--volt-seg-inset, 16px) - 8px);
-}
-
-/* The title bar's breadcrumb (voltBreadcrumbs.ts) fits the room between Back and the buttons on the
- * right: where you are now (the last crumb) stays whole, the crumbs before it give way and end in
- * an ellipsis, and nothing is cut mid-letter or runs under an icon. On the desktop the row scrolls. */
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-agent-primary-header-title.volt-has-breadcrumbs {
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 100%;
-	overflow: hidden;
-}
-
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs,
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs > .monaco-scrollable-element {
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 100%;
-}
-
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs .monaco-breadcrumbs {
-	display: flex;
-	width: auto !important;
-	min-width: 0;
-	max-width: 100%;
-}
-
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item {
-	flex: 0 100 auto;
-	/* Room for a letter, the ellipsis and the chevron. */
-	min-width: 38px;
-	overflow: hidden;
-}
-
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs .monaco-breadcrumbs .monaco-breadcrumb-item.last {
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 100%;
-}
-
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs .monaco-breadcrumb-item > .volt-crumb-label {
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: none;
-}
-
-.monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs .monaco-breadcrumb-item > .codicon-chevron-right {
-	flex: none;
-}
-
-/*
- * The title bar's buttons (New Agent on the left; the side toolbar, the editor and More on the right)
- * are Home's tiles: a 36px rounded square in the lists' fill around an 18px icon, 8px from the next.
- * The bar is 52px tall on a phone (titlebarPart.ts VOLT_PHONE_TITLEBAR_HEIGHT), so a tile has 8px above
- * and below it; its target reaches 4px past each edge (44px), and the last tile's edge is on the page
- * line, 16px from the screen. A press and an open sheet step the fill up.
- */
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles {
-	gap: 8px;
-	margin: 0 var(--volt-seg-inset, 16px) 0 8px;
-}
-
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle,
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .volt-agent-primary-header-new {
-	--volt-pill-h: 36px;
-	--volt-pill-icon: 18px;
-	position: relative;
-	flex: none;
-	width: var(--volt-pill-h);
-	min-width: var(--volt-pill-h);
-	height: var(--volt-pill-h);
-	min-height: var(--volt-pill-h);
-	padding: 0;
-	border-radius: 11px;
-	background: var(--volt-seg-fill);
-	color: var(--vscode-foreground);
-	transition: background-color 180ms ease-out;
-}
-
-/* The finger's target: 44px around the 36px tile. */
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle::after,
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .volt-agent-primary-header-new::after {
-	content: '';
-	position: absolute;
-	inset: -4px;
-}
-
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle svg,
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .volt-agent-primary-header-new svg {
-	width: var(--volt-pill-icon);
-	height: var(--volt-pill-icon);
-}
-
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle .codicon[class*='codicon-'] {
-	width: var(--volt-pill-icon);
-	height: var(--volt-pill-icon);
-	font-size: var(--volt-pill-icon);
-	line-height: var(--volt-pill-icon);
-}
-
-/* A tap leaves a hover behind: it changes nothing. The finger on the tile and its open sheet do. */
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle:is(:hover, :focus-visible),
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .volt-agent-primary-header-new:is(:hover, :focus-visible) {
-	background: var(--volt-seg-fill);
-}
-
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle:is(.volt-pressed, .popup-open, .active),
-.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .volt-agent-primary-header-new.volt-pressed {
-	background: var(--volt-seg-fill-pressed);
-	color: var(--vscode-foreground);
-}
-
-.monaco-workbench.volt-mobile-phone.volt-mobile-reduced-motion.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle {
-	transition: none;
 }
 
 /* The explorer sidebar's row of views (Explorer, Search, Source Control, Chats…) as a phone's tab
@@ -4139,4 +4002,207 @@
 /* The bar's text buttons (Edit as, Send comments) take a finger as well. */
 .monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar :is(.volt-button, .volt-annotations-send) {
 	height: 32px;
+}
+
+/* ---- Per-page headers on a phone ---- */
+
+/*
+ * A phone's title bar is each page's own header (voltMobilePageHeader.ts). On the left: a chat's Back
+ * and its title, a tab's first page its name as a large title, any other page Back and its title. On
+ * the right: one group of buttons, New Agent first and More last. No breadcrumbs, brand, IDE switch or
+ * Editor button; Open Tabs and Files are in More's sheet. While the tools cover a chat the bar is gone
+ * (layout.ts), so this never draws over them.
+ */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .volt-agent-primary-header,
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar > .titlebar-container > .titlebar-left > .volt-agent-titlebar-drag {
+	display: none;
+}
+
+/* As strong as the agent layout's own rules that show them while the agents list is closed. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .volt-agent-brand-logo,
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-switch-to-ide {
+	display: none !important;
+}
+
+/* The history arrows' box keeps only what a plugin put in it, and adds no room of its own. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .part.titlebar .titlebar-left > .volt-agent-nav-titlebar {
+	margin: 0;
+	gap: 0;
+}
+
+/* The header takes the room the buttons on the right leave; a long title ends in an ellipsis. */
+.volt-mobile-page-header {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .titlebar-left > .volt-mobile-page-header {
+	display: flex;
+	align-items: center;
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 100%;
+	padding-left: var(--volt-seg-inset, 16px);
+	box-sizing: border-box;
+	-webkit-app-region: no-drag;
+}
+
+/* A chat: its title 4px after the chat's Back (voltMobileChatChrome.ts). */
+.monaco-workbench.volt-mobile-phone.volt-mobile-chat-screen.volt-layout-agent .titlebar-left > .volt-mobile-page-header.chat {
+	padding-left: 4px;
+}
+
+/* A page past a tab's first: Back leads, its chevron's ink on the page line as the chat's is. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .titlebar-left > .volt-mobile-page-header.detail {
+	padding-left: 0;
+}
+
+.volt-mobile-page-back {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-mobile-page-header.detail > .volt-mobile-page-back {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	position: relative;
+	flex: none;
+	width: 36px;
+	height: 36px;
+	margin: 0 4px 0 calc(var(--volt-seg-inset, 16px) - 14px);
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* A 44px target around the 36px circle. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-mobile-page-header.detail > .volt-mobile-page-back::after {
+	content: '';
+	position: absolute;
+	inset: -4px;
+}
+
+.volt-mobile-page-back > svg {
+	width: 24px;
+	height: 24px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	pointer-events: none;
+}
+
+/* Pressed: the circle fills, as the chat's Back does. */
+.monaco-workbench.volt-mobile-phone .volt-mobile-page-header > .volt-mobile-page-back.volt-pressed {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+}
+
+/* A chat's or a page's title: one line, 17px, medium. */
+.monaco-workbench.volt-mobile-phone .volt-mobile-page-header > .volt-mobile-page-title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 17px;
+	line-height: 22px;
+	font-weight: 500;
+	letter-spacing: 0;
+	color: var(--vscode-foreground);
+}
+
+/* A tab's first page (Pull Requests, Automations): its name as the page's large title, on the page line. */
+.monaco-workbench.volt-mobile-phone .volt-mobile-page-header.root > .volt-mobile-page-title {
+	font-size: 24px;
+	line-height: 30px;
+	letter-spacing: -0.01em;
+}
+
+/*
+ * The buttons on the right as one segmented group: 40 by 36 segments 2px apart in the lists' fill, the
+ * group's outer corners 12px (New Agent's left, More's right) and the inner ones 4px, 18px icons. The
+ * bar is 52px tall, so each segment's target reaches 4px above and below it (44px). The group's right
+ * edge is on the page line. A press and an open sheet step the fill up.
+ */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles {
+	gap: 2px;
+	margin: 0 var(--volt-seg-inset, 16px) 0 8px;
+}
+
+/* A plugin's buttons join the group; an empty slot takes no gap. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-slot {
+	display: contents;
+}
+
+/* New Agent joins the group on a phone only (voltWebTouch.ts); elsewhere it is in the primary header. */
+.monaco-workbench.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle.volt-mobile-titlebar-new {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle:is(.volt-mobile-titlebar-new, .volt-web-titlebar-more) {
+	display: inline-flex;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle {
+	position: relative;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	min-width: 40px;
+	height: 36px;
+	min-height: 36px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: var(--volt-seg-fill);
+	color: var(--vscode-foreground);
+	transition: background-color 180ms ease-out;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle.volt-mobile-titlebar-new {
+	border-radius: 12px 4px 4px 12px;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle.volt-web-titlebar-more {
+	border-radius: 4px 12px 12px 4px;
+}
+
+/* The finger's target: 44px tall, and across the 2px gaps to the next segment. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle::after {
+	content: '';
+	position: absolute;
+	inset: -4px -1px;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle svg {
+	width: 18px;
+	height: 18px;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle .codicon[class*='codicon-'] {
+	width: 18px;
+	height: 18px;
+	font-size: 18px;
+	line-height: 18px;
+}
+
+/* A tap leaves a hover behind: it changes nothing. The finger on a segment and its open sheet do. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle:is(:hover, :focus-visible) {
+	background: var(--volt-seg-fill);
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle:is(.volt-pressed, .popup-open, .active, [aria-expanded='true']) {
+	background: var(--volt-seg-fill-pressed);
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench.volt-mobile-phone.volt-mobile-reduced-motion.volt-layout-agent .volt-agent-titlebar-toggles .volt-agent-titlebar-toggle {
+	transition: none;
 }
