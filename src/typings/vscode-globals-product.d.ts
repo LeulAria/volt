@@ -19,6 +19,12 @@ declare global {
 	var _VSCODE_CSS_LOAD: (module: string) => void;
 
 	/**
+	 * Volt: resolves once every stylesheet asked for so far has loaded (or was given up on). Only
+	 * there where stylesheets load one by one: the browser out of sources (workbench-dev.html).
+	 */
+	var _VSCODE_CSS_READY: (() => Promise<void>) | undefined;
+
+	/**
 	 * @deprecated You MUST use `IProductService` whenever possible.
 	 */
 	var _VSCODE_PRODUCT_JSON: Record<string, any>;

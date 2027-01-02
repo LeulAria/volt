@@ -58,6 +58,12 @@ export class DotMatrixMeter extends Disposable {
 		this.element = append(parent, $('.volt-usage-dots'));
 		this.canvas = append(this.element, $('canvas')) as HTMLCanvasElement;
 		this.canvas.setAttribute('aria-hidden', 'true');
+		// Out of flow: the canvas takes the element's size and never gives it one. In flow, an
+		// element the stylesheet had not reached yet took the canvas's height, which then grew the
+		// canvas, a few pixels a frame, into a page-high grid of dots.
+		this.canvas.style.position = 'absolute';
+		this.canvas.style.left = '0';
+		this.canvas.style.top = '0';
 		const window = getWindow(this.element);
 		const observer = new window.ResizeObserver(() => this.draw());
 		observer.observe(this.element);

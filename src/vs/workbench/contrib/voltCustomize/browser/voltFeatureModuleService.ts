@@ -4,6 +4,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { $, append } from '../../../../base/browser/dom.js';
+import { raceTimeout } from '../../../../base/common/async.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Emitter } from '../../../../base/common/event.js';
 import { Disposable, DisposableMap, DisposableStore, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
@@ -29,6 +30,9 @@ import { IVoltHostToolService } from '../../../services/voltRuntime/common/hostT
 import { IVoltFeatureService, voltFeature } from '../common/voltFeatures.js';
 import { VOLT_FEATURE_MANIFESTS } from '../common/voltFeatureManifests.generated.js';
 import { IVoltFeatureModule, IVoltFeatureModuleEntry, IVoltFeatureModuleHost, IVoltFeatureModulePartTypes, IVoltFeatureModuleService, VOLT_FEATURE_MODULE_PART_POINTS, VoltFeatureModulePartKind } from './voltFeatureModules.js';
+
+/** A module waits this long for its stylesheets; after that it shows without them rather than not at all. */
+const MODULE_STYLES_TIMEOUT_MS = 15_000;
 
 /** The serializers loaded modules gave for their editors, by editor type id. */
 const moduleSerializers = new Map<string, IEditorSerializer>();
@@ -150,6 +154,13 @@ export class VoltFeatureModuleService extends Disposable implements IVoltFeature
 	private async load(entry: IVoltFeatureModuleEntry): Promise<IVoltFeatureModule | undefined> {
 		const context = await this.contextFor(entry.feature);
 		const module = await entry.load();
+		// Out of sources in a browser each stylesheet is a request of its own and the module's code
+		// does not wait for it: over a phone's connection the feature drew unstyled first (and the
+		// Usage page's meters, sized from that layout, kept the page busy). Its styles come first.
+		const styles = globalThis._VSCODE_CSS_READY?.();
+		if (styles) {
+			await raceTimeout(styles, MODULE_STYLES_TIMEOUT_MS);
+		}
 		// Turned off while it loaded, or loaded twice by a race: keep the first.
 		if (!context || !this.features.isEnabled(entry.feature)) {
 			return undefined;

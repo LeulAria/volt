@@ -95,9 +95,46 @@
 		globalThis._VSCODE_FILE_ROOT = baseUrl + '/out/';
 	</script>
 	<script nonce="{{WORKBENCH_SCRIPT_NONCE}}">
-		const sheet = document.getElementById('vscode-css-modules').sheet;
+		// Volt: each stylesheet is a <link> of its own, so when it has loaded is known and a load
+		// that failed is tried again (an @import rule says neither: a stylesheet lost on a phone's
+		// connection left its feature unstyled until the next reload). The newest goes first, right
+		// after the anchor, which is the order the @import rules had.
+		const cssAnchor = document.getElementById('vscode-css-modules');
+		const cssPending = new Set();
+		const cssRetryMs = [500, 1500, 4000];
+		function loadCss(url, failed, attempt) {
+			const link = document.createElement('link');
+			link.rel = 'stylesheet';
+			link.media = 'screen';
+			link.href = url;
+			return new Promise(resolve => {
+				link.onload = () => resolve();
+				link.onerror = () => {
+					if (attempt >= cssRetryMs.length) {
+						console.error(`[css] ${url} did not load`);
+						resolve();
+						return;
+					}
+					setTimeout(() => resolve(loadCss(url, link, attempt + 1)), cssRetryMs[attempt]);
+				};
+				if (failed) {
+					failed.replaceWith(link);
+				} else {
+					cssAnchor.after(link);
+				}
+			});
+		}
 		globalThis._VSCODE_CSS_LOAD = function (url) {
-			sheet.insertRule(`@import url(${url});`);
+			const loading = loadCss(url, undefined, 0);
+			cssPending.add(loading);
+			loading.then(() => cssPending.delete(loading));
+		};
+		// Volt: resolves once every stylesheet asked for so far is in (or was given up on). Code
+		// loaded on demand waits for it before it draws (voltFeatureModuleService.ts).
+		globalThis._VSCODE_CSS_READY = async function () {
+			while (cssPending.size) {
+				await Promise.all([...cssPending]);
+			}
 		};
 
 		const importMap = { imports: {} };
