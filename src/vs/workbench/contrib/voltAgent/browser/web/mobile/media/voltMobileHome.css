@@ -621,7 +621,8 @@
 	align-items: flex-start;
 	gap: 12px;
 	height: 100%;
-	padding: 14px 16px 14px 12px;
+	/* The avatar or status tile stands on the content line (the segment's inset plus its padding). */
+	padding: 14px var(--volt-seg-pad, 16px);
 	box-sizing: border-box;
 	color: var(--vmh-fg);
 	--vmh-tone: var(--vmh-fg-tertiary);
@@ -872,7 +873,8 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 0 12px 0 8px;
+	/* The tile's edge on the content line, as every card's first thing is; the chevron mirrors it. */
+	padding: 0 var(--volt-seg-pad, 16px);
 	color: var(--vmh-fg);
 	cursor: pointer;
 }
@@ -1043,7 +1045,12 @@
 	justify-content: space-between;
 	gap: 8px;
 	height: 100%;
-	padding: 0 16px 8px;
+	/*
+	 * Optical alignment: the words of a group's heading stand where the words in its cards start
+	 * (the segment's inset plus its padding). The cards cannot come out to the page's margin, so the
+	 * heading goes in to them; "See all" ends where the cards' content ends.
+	 */
+	padding: 0 calc(var(--volt-seg-inset, 16px) + var(--volt-seg-pad, 16px)) 8px;
 	box-sizing: border-box;
 	color: var(--vmh-fg);
 }

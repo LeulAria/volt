@@ -311,3 +311,24 @@
 .monaco-workbench.volt-mobile-phone > .volt-settings-overlay .volt-settings-lead {
 	font-size: 14px;
 }
+
+/* ---- Optical alignment: one content line ----------------------------------------------------- */
+
+/*
+ * A row that opens nothing keeps no room for the tree's arrow: without it the row's icon stood 22px
+ * further in than every other card's first thing. The icon now stands on the content line (the
+ * segment's inset plus its padding), and a section's label over its cards stands on the same line.
+ */
+.monaco-workbench.volt-mobile-phone .volt-settings-nav .monaco-tl-twistie:not(.collapsible) {
+	width: 0;
+	padding-left: 0 !important;
+	margin: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-nav .monaco-tl-row.volt-seg-row > .monaco-tl-contents {
+	padding-left: var(--volt-seg-pad, 16px);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-nav .volt-settings-nav-row.heading {
+	padding-left: calc(var(--volt-seg-inset, 16px) + var(--volt-seg-pad, 16px));
+}

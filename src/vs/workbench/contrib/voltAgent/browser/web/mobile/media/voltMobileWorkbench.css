@@ -276,7 +276,9 @@
 	flex: none;
 	width: 36px;
 	height: 36px;
-	margin: 0 0 0 4px;
+	/* The chevron's point (about 14px into the circle) sits on the page line; the circle and its 44px
+	 * target reach past it toward the screen's edge. */
+	margin: 0 0 0 calc(var(--volt-seg-inset, 16px) - 14px);
 	padding: 0;
 	border: 0;
 	border-radius: 50%;
@@ -2377,6 +2379,13 @@
 	margin-left: 4px;
 }
 
+/* Optical alignment: the Back arrow's ink (about 10px into its 32px button) sits on the page line, under the
+ * page's title and card edges; the button's tap area reaches past it to the screen's edge. It needs the
+ * `.part.titlebar` to win over the desktop's sidebar-closed rule (agentHomePane.css). */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent:not(.volt-mobile-chat-screen) .part.titlebar .titlebar-left > .volt-agent-nav-titlebar {
+	margin-left: calc(var(--volt-seg-inset, 16px) - 10px);
+}
+
 .monaco-workbench.volt-mobile-phone.volt-layout-agent .titlebar-left > .volt-agent-nav-titlebar > .volt-agent-nav-button {
 	width: 32px;
 	height: 32px;
@@ -3350,6 +3359,63 @@
  * navigation around them: switching tabs flashed between two blacks. */
 .monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-customize-root {
 	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+}
+
+/* One page line: titles, search fields, chips and card edges sit 16px from the screen on every phone page, as
+ * on Home and Settings. The desktop's narrow gutters (18px here, 20px in Automations) left them a few pixels off. */
+.monaco-workbench.volt-mobile-phone :is(.volt-customize-root, .volt-customize) {
+	--volt-customize-gutter: var(--volt-seg-inset, 16px);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-page {
+	padding-left: var(--volt-seg-inset, 16px);
+	padding-right: var(--volt-seg-inset, 16px);
+}
+
+/* Customize pages (Pull Requests, Agent Resources): a card's rows and the section title over it start on the
+ * content line, 16px inside the card's edge (the desktop's 12px rows and 8px titles sat at 28 and 24). */
+.monaco-workbench.volt-mobile-phone .volt-customize-row {
+	padding-left: var(--volt-seg-pad, 16px);
+	padding-right: var(--volt-seg-pad, 16px);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-customize-section-header {
+	padding-left: var(--volt-seg-pad, 16px);
+}
+
+/* Text inside a card sits on the content line (32px), where the section headings over cards sit: the card's
+ * 1px border counts against its padding. A phone has no room to pull the card out, so the heading moves in. */
+.monaco-workbench.volt-mobile-phone :is(.volt-auto-first, .volt-auto-template, .volt-auto-table, .volt-auto-runs) {
+	padding-left: calc(var(--volt-seg-pad, 16px) - 1px);
+	padding-right: calc(var(--volt-seg-pad, 16px) - 1px);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-auto-group-label {
+	padding-left: var(--volt-seg-pad, 16px);
+}
+
+/* Automations' header buttons are 40px pills with an icon first: concentric geometry (voltMobilePills.css), the
+ * icon centred on the round end and the label side a little wider, less the 1px border on each side. */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-auto-list-head > .volt-auto-head-actions > .volt-auto-outline-button {
+	--volt-pill-h: 40px;
+	--volt-pill-icon: 16px;
+	--volt-pill-pad: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	padding: 0 calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r) - 1px) 0 calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2 - 1px);
+}
+
+/* Lopsided shapes: a play triangle's weight sits on its flat side, about 1.5px left of its box's centre at 16px
+ * (measured from the glyph's ink). Alone in a button it moves right until it looks centred. */
+.monaco-workbench.volt-mobile-touch :is(button, a, .monaco-button, [role='button']) > .codicon:is(.codicon-play, .codicon-run, .codicon-triangle-right):only-child::before,
+.monaco-workbench.volt-mobile-touch .action-label.codicon:is(.codicon-play, .codicon-run, .codicon-triangle-right)::before {
+	position: relative;
+	left: 0.08em;
+}
+
+/* The template categories under that heading: the first tab's edge sits on the heading's line. */
+.monaco-workbench.volt-mobile-phone .volt-auto-tabs.categories {
+	padding-left: var(--volt-seg-pad, 16px);
+	scroll-padding-left: var(--volt-seg-pad, 16px);
 }
 
 /* ---- Popovers as sheets (presentContextViewAsSheet): the menu or card itself is the sheet ----
