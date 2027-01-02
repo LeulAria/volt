@@ -5,6 +5,7 @@
 
 import { $, addDisposableListener, append, clearNode, getWindow } from '../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { isVoltTouch } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { Disposable, DisposableStore, MutableDisposable } from '../../../../base/common/lifecycle.js';
@@ -268,6 +269,12 @@ export class AutomationDetailView extends Disposable implements IAutomationsPage
 	}
 
 	focus(): void {
+		// On a touch screen a field takes the focus from a tap only: focused here, the name would
+		// raise the keyboard over the page the moment it opens.
+		if (isVoltTouch()) {
+			this.host.bar.parentElement?.focus();
+			return;
+		}
 		if (!this.saved && !this.seeded) {
 			this.titleInput?.select();
 		}

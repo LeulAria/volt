@@ -154,3 +154,375 @@
 	flex-basis: 100%;
 	margin-left: 0;
 }
+
+/* ---- An automation's own page on a phone (automationDetailView.ts) -------------------------
+ * The 8px grid with 16px side margins; every control a finger can hit is 44px high, drawn as a
+ * pill whose corner radius is half its height, with an icon (h - icon) / 2 from the side and
+ * text 0.21 of the radius further in. */
+
+/* The page scrolls under a finger. The scrolled element takes its height from the column
+ * (voltMobile.css makes it scroll natively) instead of from `height: 100%`, which needs every
+ * box above it to have a height the browser can resolve. */
+.monaco-workbench.volt-mobile-touch .volt-automations:not(.uses-stage) > .volt-agent-scrollable {
+	display: flex;
+	flex-direction: column;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-automations:not(.uses-stage) > .volt-agent-scrollable > .volt-automations-body {
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 0;
+}
+
+/* A tap leaves no ring behind. */
+.monaco-workbench.volt-mobile-touch .volt-automations *:focus-visible {
+	outline: none;
+}
+
+/* The bar: back, then Save, Run Now and the menu. */
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar {
+	gap: 8px;
+	height: auto;
+	min-height: 52px;
+	padding: 4px 16px;
+	box-sizing: border-box;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar .volt-auto-bar-actions {
+	gap: 8px;
+	min-width: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar button {
+	--volt-pill-h: 36px;
+	--volt-pill-icon: 16px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	position: relative;
+	height: var(--volt-pill-h);
+	box-sizing: border-box;
+	border-radius: var(--volt-pill-r);
+	font-size: 14px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* 36px to the eye, 44 to a finger. */
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar button::after {
+	content: '';
+	position: absolute;
+	inset: -4px 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar .volt-auto-icon-button {
+	width: var(--volt-pill-h);
+	padding: 0;
+	background: var(--volt-auto-fill);
+	color: var(--volt-auto-fg);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar .volt-auto-icon-button::after {
+	inset: -4px;
+}
+
+/* An icon, then a label: the icon's side is the tighter one. */
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar .volt-auto-save,
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar .volt-auto-outline-button {
+	gap: 6px;
+	padding: 0 var(--volt-pill-pad-text) 0 var(--volt-pill-pad-icon);
+	white-space: nowrap;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations[data-page='detail'] > .volt-automations-bar button:active:not(:disabled) {
+	opacity: 0.7;
+}
+
+/* The page. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-page.detail {
+	padding: 8px 16px calc(32px + var(--volt-safe-bottom, 0px));
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-detail-mark {
+	margin: 0 0 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-detail-title-row {
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-detail-title-row > input.volt-auto-detail-title {
+	min-height: 44px;
+	font-size: 24px;
+	line-height: 32px;
+	font-weight: 700;
+	letter-spacing: -0.01em;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-detail-title-row > .volt-auto-detail-pin {
+	width: 44px;
+	height: 44px;
+	/* Its 16px glyph ends on the page's margin. */
+	margin-right: -14px;
+	border-radius: 22px;
+}
+
+/* The switch and its word, the repository, who made it: one line when it fits, whole items on
+ * the next when it does not, each centred on its line. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta {
+	align-items: center;
+	gap: 8px 12px;
+	min-height: 44px;
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta-status {
+	min-width: 0;
+}
+
+/* A divider that a wrap leaves at a line's end divides nothing: the gaps do that here. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta-divider {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta > .volt-auto-switch::after,
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta-button::after {
+	content: '';
+	position: absolute;
+	inset: -6px -4px;
+}
+
+/* The switch is 34 by 20. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta > .volt-auto-switch::after {
+	inset: -12px -5px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta-button {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 13px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	position: relative;
+	min-width: 0;
+	max-width: 100%;
+	height: var(--volt-pill-h);
+	margin: 0;
+	padding: 0 var(--volt-pill-pad-icon) 0 var(--volt-pill-pad-text);
+	box-sizing: border-box;
+	border-radius: var(--volt-pill-r);
+	background: var(--volt-auto-fill);
+	color: var(--volt-auto-fg);
+	font-size: 14px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta-button:active {
+	opacity: 0.7;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-meta-by {
+	color: var(--volt-auto-muted);
+}
+
+/* Run History and Settings. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-tabs-row.detail {
+	margin: 16px 0 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-tabs-row.detail .volt-auto-tab {
+	--volt-pill-h: 36px;
+	--volt-pill-icon: 16px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	position: relative;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+	font-size: 14px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-tabs-row.detail .volt-auto-tab::after {
+	content: '';
+	position: absolute;
+	inset: -4px 0;
+}
+
+/* Triggers, Agent Instructions, Tools: a title, 8px, its card; 24px to the next. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-section {
+	margin-top: 24px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-section:first-child {
+	margin-top: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-section-head {
+	margin: 0 16px 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-section-title {
+	font-size: 13px;
+	line-height: 16px;
+	font-weight: 600;
+}
+
+/* A row: its icon, what it says, its buttons. The icon and the buttons centre on the first line
+ * of what it says, which is one pill high, so a sentence that wraps leaves them where they are. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row {
+	gap: 12px;
+	min-height: 56px;
+	padding: 12px 8px 12px 16px;
+	font-size: 14px;
+	line-height: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row.schedule {
+	align-items: flex-start;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row > .icon {
+	width: 20px;
+	height: 32px;
+}
+
+/* No pointer hovers here: a row's buttons are always there. */
+.monaco-workbench.volt-mobile-touch .volt-automations .volt-auto-list-row .row-hover {
+	opacity: 1;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row .volt-auto-icon-button {
+	position: relative;
+	width: 32px;
+	height: 32px;
+	border-radius: 16px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row .volt-auto-icon-button::after {
+	content: '';
+	position: absolute;
+	inset: -6px;
+}
+
+/* Connect, Test and the like at a row's end. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row .volt-auto-outline-button.small {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 16px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	position: relative;
+	flex: none;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row .volt-auto-outline-button.small::after {
+	content: '';
+	position: absolute;
+	inset: -6px 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-list-row .volt-auto-icon-button:active {
+	background: var(--volt-auto-fill);
+	color: var(--volt-auto-fg);
+}
+
+/* "Every day at [3:00 PM]", then its time zone: on one line while they fit, else the zone starts
+ * the next line at the same left edge. "Next run ..." always has a line of its own under them,
+ * so it sits under the words, not under the icon. */
+.monaco-workbench.volt-mobile-phone .volt-automations .schedule-line {
+	align-items: center;
+	gap: 8px;
+	min-height: 32px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .schedule-line .tz {
+	margin-left: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .schedule-line .next {
+	flex: 1 1 100%;
+	min-width: 0;
+	font-size: 13px;
+	line-height: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .schedule-line .next:empty {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-chip-button {
+	--volt-pill-h: 32px;
+	--volt-pill-icon: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-icon: var(--volt-pill-pad);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	position: relative;
+	max-width: 100%;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-icon) 0 var(--volt-pill-pad-text);
+	box-sizing: border-box;
+	border-radius: var(--volt-pill-r);
+	font-size: 14px;
+	white-space: nowrap;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-chip-button::after {
+	content: '';
+	position: absolute;
+	inset: -6px 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-chip-button:active {
+	background: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+}
+
+/* 16px text: a phone's browser zooms the page into a field whose text is smaller. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-cron {
+	flex: 1 1 140px;
+	width: auto;
+	min-width: 0;
+	height: 36px;
+	border-radius: 10px;
+	font-size: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations button.volt-auto-list-row.add {
+	align-items: center;
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations button.volt-auto-list-row.add:active {
+	background: var(--volt-auto-hover);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-hook-panel {
+	padding: 12px 16px 16px;
+}
+
+/* Agent Instructions: the box is as wide as the cards over and under it. */
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-section .volt-auto-composer-wrap,
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-section .volt-auto-composer {
+	width: 100%;
+	max-width: none;
+	margin-left: 0;
+	margin-right: 0;
+	box-sizing: border-box;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-automations .volt-auto-composer-input {
+	font-size: 16px;
+	line-height: 24px;
+}

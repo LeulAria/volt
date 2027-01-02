@@ -805,17 +805,27 @@ export class DomScrollableElement extends AbstractScrollableElement {
 	}
 
 	public scanDomNode(): void {
-		// width, scrollLeft, scrollWidth, height, scrollTop, scrollHeight
-		this.setScrollDimensions({
-			width: this._element.clientWidth,
-			scrollWidth: this._element.scrollWidth,
-			height: this._element.clientHeight,
-			scrollHeight: this._element.scrollHeight
-		});
-		this.setScrollPosition({
-			scrollLeft: this._element.scrollLeft,
-			scrollTop: this._element.scrollTop,
-		});
+		// Volt: a scan reads the element's position into the model, so nothing is written back to
+		// the element. Written back, the position a finger's scroll had a frame ago stopped the
+		// scroll whenever a page laid itself out again under it (an automation's page does, each
+		// time its triggers are drawn).
+		const following = this._followingElement;
+		this._followingElement = true;
+		try {
+			// width, scrollLeft, scrollWidth, height, scrollTop, scrollHeight
+			this.setScrollDimensions({
+				width: this._element.clientWidth,
+				scrollWidth: this._element.scrollWidth,
+				height: this._element.clientHeight,
+				scrollHeight: this._element.scrollHeight
+			});
+			this.setScrollPosition({
+				scrollLeft: this._element.scrollLeft,
+				scrollTop: this._element.scrollTop,
+			});
+		} finally {
+			this._followingElement = following;
+		}
 	}
 }
 
