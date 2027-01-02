@@ -19,6 +19,7 @@ import { IInstantiationService } from '../../../../../platform/instantiation/com
 import { WorkbenchList } from '../../../../../platform/list/browser/listService.js';
 import { IAgentHistoryService } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { ILinkedChat } from '../../common/agentTickets.js';
+import { dockListRowHeight } from '../chrome/agentDockRowHeight.js';
 import { OPEN_AGENT_COMMAND_ID } from '../editor/agentEditorInput.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { LINK_TICKET_COMMAND_ID, OPEN_TICKET_COMMAND_ID, SPIN_OFF_CHAT_COMMAND_ID, ticketStateIcon, UNLINK_TICKET_COMMAND_ID } from './agentTicketActions.js';
@@ -26,7 +27,6 @@ import { IAgentTicketService, ticketRowLabel, ticketStateLabel } from './agentTi
 import { OPEN_TICKET_PAGE_COMMAND_ID } from './agentTicketPageInput.js';
 import { URI } from '../../../../../base/common/uri.js';
 
-const ROW_HEIGHT = 26;
 /** Linked chats shown before "Show more". */
 const COLLAPSED_CHATS = 4;
 
@@ -45,7 +45,7 @@ const isShowMore = (row: TicketDockRow): row is IShowMoreRow => 'showMore' in ro
 
 class RowDelegate implements IListVirtualDelegate<TicketDockRow> {
 	getHeight(): number {
-		return ROW_HEIGHT;
+		return dockListRowHeight();
 	}
 	getTemplateId(row: TicketDockRow): string {
 		return isSpinOff(row) || isShowMore(row) ? ActionRowRenderer.TEMPLATE_ID : ChatRowRenderer.TEMPLATE_ID;
@@ -145,6 +145,8 @@ export class AgentTicketDockControl extends Disposable {
 	private sessionId: string | undefined;
 	private expanded = false;
 	private _chatCount = 0;
+	/** The height the list's rows were last drawn at (a mouse's, or a finger's in the phone's sheet). */
+	private rowHeight = dockListRowHeight();
 
 	private readonly _onDidRender = this._register(new Emitter<void>());
 	/** The chat's linked chats changed: the group heading's count follows. */
@@ -249,6 +251,13 @@ export class AgentTicketDockControl extends Disposable {
 		return this._chatCount;
 	}
 
+	/** The toolbar opened: in the phone's sheet the list's rows are a finger tall, beside the chat a mouse's. */
+	layout(): void {
+		if (this.rowHeight !== dockListRowHeight()) {
+			this.renderChats();
+		}
+	}
+
 	private render(): void {
 		this.renderRow();
 		this.renderChats();
@@ -285,7 +294,8 @@ export class AgentTicketDockControl extends Disposable {
 			// A chat with turns can hand work off; an empty one has nothing to hand over.
 			...(this.sessionId && (this.history.get(this.sessionId)?.turnCount ?? 0) > 0 ? [SPIN_OFF_ROW] : []),
 		];
-		const height = rows.length * ROW_HEIGHT;
+		this.rowHeight = dockListRowHeight();
+		const height = rows.length * this.rowHeight;
 		this.listHost.style.height = `${height}px`;
 		this.listHost.style.display = height ? '' : 'none';
 		this.list.layout(height);

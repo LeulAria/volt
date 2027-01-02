@@ -17,6 +17,7 @@ import { isWindows, isLinux, isMacintosh, isWeb, isIOS } from '../../base/common
 import { EditorInputCapabilities, GroupIdentifier, isResourceEditorInput, IUntypedEditorInput, pathsToEditors } from '../common/editor.js';
 import { SidebarPart } from './parts/sidebar/sidebarPart.js';
 import type { ChatHostPart } from './parts/chat/chatHostPart.js';
+import type { BrowserTitlebarPart } from './parts/titlebar/titlebarPart.js';
 import { PanelPart } from './parts/panel/panelPart.js';
 import { Position, Parts, PartOpensMaximizedOptions, IWorkbenchLayoutService, positionFromString, positionToString, partOpensMaximizedFromString, PanelAlignment, ActivityBarPosition, LayoutSettings, MULTI_WINDOW_PARTS, SINGLE_WINDOW_PARTS, ZenModeSettings, EditorTabsMode, EditorActionsLocation, shouldShowCustomTitleBar, isHorizontal, isMultiWindowPart, IPartVisibilityChangeEvent, isFloatingTopEdgeExposed, ModernUIDensity, IPartsLayoutState } from '../services/layout/browser/layoutService.js';
 import { isTemporaryWorkspace, IWorkspaceContextService, WorkbenchState } from '../../platform/workspace/common/workspace.js';
@@ -350,6 +351,8 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 	private sideBarPageMode = false;
 	/** Volt: the status bar was last hidden for a phone. */
 	private phoneStatusBar = false;
+	/** Volt: the title bar last had a phone's height. */
+	private phoneTitleBar = false;
 	private readonly sideBarPageStore = this._register(new DisposableStore());
 	private editorPartView!: ISerializableView;
 	private statusBarPartView!: ISerializableView;
@@ -1955,6 +1958,18 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		}
 	}
 
+	/**
+	 * A phone's title bar is taller (titlebarPart.ts minimumHeight). The window became a phone's or
+	 * stopped being one: the grid reads the bar's height again. `--volt-agent-titlebar-height`
+	 * follows on its own (syncPrimedAgentTitlebar reads the same height on every layout).
+	 */
+	private syncPhoneTitleBar(): void {
+		if (this.phoneTitleBar !== isVoltCompact()) {
+			this.phoneTitleBar = isVoltCompact();
+			(this.getPart(Parts.TITLEBAR_PART) as BrowserTitlebarPart).relayoutHeight?.();
+		}
+	}
+
 	private setStatusBarHidden(hidden: boolean): void {
 		// Agent layout shows the status bar only when its own setting asks for it. The visibility
 		// setting is left alone so IDE layout can restore whatever the user had configured.
@@ -2432,6 +2447,7 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 			this.updateAgentDrawerMode();
 			this.updateSideBarPageMode();
 			this.syncPhoneStatusBar();
+			this.syncPhoneTitleBar();
 
 			size(this.mainContainer, this._mainContainerDimension.width, this._mainContainerDimension.height);
 

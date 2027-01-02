@@ -1240,6 +1240,9 @@ class AgentViewSidebarsContribution extends Disposable {
 			return;
 		}
 		const container = this.layoutService.mainContainer;
+		// The lists' rows are as tall as the place they open in (agentDockRowHeight.ts).
+		this.ticketControl?.layout();
+		this.pullRequestControl.layout();
 		if (isVoltCompact()) {
 			const sheet = this.popupSheet = new VoltSheet({
 				container,

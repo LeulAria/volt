@@ -61,6 +61,10 @@ import { safeIntl } from '../../../../base/common/date.js';
 import { IsCompactTitleBarContext, TitleBarVisibleContext } from '../../../common/contextkeys.js';
 import { ServiceCollection } from '../../../../platform/instantiation/common/serviceCollection.js';
 import { WORKBENCH_MENU_MOTION_CLASS, workbenchMenuCloseAnimation } from '../../actions/menuMotion.js';
+import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
+
+/** Volt: a phone's title bar: 44px buttons with 4px above and below them (voltMobileWorkbench.css). */
+const VOLT_PHONE_TITLEBAR_HEIGHT = 52;
 
 export interface ITitleVariable {
 	readonly name: string;
@@ -336,11 +340,23 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
 		if (wcoEnabled) {
 			value = Math.max(value, getWCOTitlebarAreaRect(getWindow(this.element))?.height ?? 0);
 		}
+		// Volt: a phone's bar is taller, for buttons a finger can hit.
+		if (isVoltCompact()) {
+			value = Math.max(value, VOLT_PHONE_TITLEBAR_HEIGHT);
+		}
 
 		return value / (this.preventZoom ? getZoomFactor(getWindow(this.element)) : 1);
 	}
 
 	get maximumHeight(): number { return this.minimumHeight; }
+
+	/**
+	 * Volt: the window became a phone's or stopped being one (layout.ts syncPhoneTitleBar): the bar's
+	 * height changed with it, and the grid reads it again.
+	 */
+	relayoutHeight(): void {
+		this._onDidChange.fire(undefined);
+	}
 
 	//#endregion
 

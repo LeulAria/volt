@@ -668,3 +668,14 @@ No scene. It needs a phone-sized browser window (390 wide) on a seeded profile, 
 | Tag | Page and heading | Needs |
 | --- | --- | --- |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-13.webp" alt="A new chat's composer on a phone: the row of chips for the project, the branch, the machine and the access above it, the round + and send buttons inside its corners, and the Plan New Idea and Multitask pills under it with no shortcut beside them" caption="Pills, chips and round buttons share one geometry." />` | `remote/web-and-phone.mdx`, Typing, selecting and scrolling | A project with a branch, so the chips row reads a project name, a branch, This machine and Full access. |
+
+## Side toolbar sheet
+
+No scene. It needs a phone-sized browser window (390 wide) on a seeded profile, a chat open with at least one turn, and
+the side toolbar opened from the list icon in the title bar. The sheet must show the drag handle, the **On this window**
+rows (Explorer, Terminal, Browser, Related Chats, Agent Resources, Run Script), **Ticket** with **Link a ticket** and
+**Spin off a chat**, **Pull requests** with **Changes** and **All pull requests**, and **Context** with its share and bar.
+
+| Tag | Page and heading | Needs |
+| --- | --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-19.webp" alt="Volt on a phone: the chat's side toolbar as a bottom sheet, with On this window, Ticket, Pull requests and Context as headed groups of rows of one height, each with its icon and label in the same columns" caption="The chat's side toolbar as a sheet." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets | A chat with a turn, in a project with a git repository. |

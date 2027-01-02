@@ -125,6 +125,42 @@
 	min-width: var(--volt-pill-h);
 	padding: 0;
 	justify-content: center;
+
+/* ---- No focus rings under a finger -------------------------------------------------------- */
+
+/*
+ * A focus ring says where the keyboard is. A finger is already on what it pressed, and the press
+ * has its own feedback (the ripple, a pressed fill), so on a touch screen nothing a tap or a script
+ * focuses draws one: not a sheet or a page (both take focus when they open, and the ring ran along
+ * their edges), a menu, a list or its rows, a field, a button, a checkbox or the tick ruler.
+ * `!important` outranks every rule that draws an outline without it, whatever its selector
+ * (`[tabindex="0"]:focus`, `.monaco-list:focus .monaco-list-row.focused`, `.synthetic-focus`); the
+ * few that are `!important` themselves are answered one by one in voltMobileWorkbench.css.
+ * A field's own border may still change color: that is its design, not a ring.
+ */
+.volt-mobile-touch {
+	-webkit-tap-highlight-color: transparent;
+}
+
+.volt-mobile-touch:is(:focus, :focus-visible),
+.volt-mobile-touch :is(:focus, :focus-visible),
+.volt-mobile-touch :is(.synthetic-focus, .monaco-list.element-focused, .pane-header.focused),
+.volt-mobile-touch .monaco-list:focus::before,
+.volt-mobile-touch .monaco-list-row.focused:not(.selected) {
+	outline: none !important;
+	outline-offset: 0 !important;
+}
+
+/* A selected row's outline goes too, except in the high contrast themes: they fill nothing, so the
+ * outline is the only thing that says which row is picked. */
+.volt-mobile-touch:not(.hc-black, .hc-light) .monaco-list-row.selected {
+	outline: none !important;
+	outline-offset: 0 !important;
+}
+
+/* A toggle's focus was a dashed border: it keeps the border it has at rest. */
+.volt-mobile-touch div.monaco-custom-toggle:not(.monaco-checkbox):focus-visible {
+	border: var(--vscode-strokeThickness, 1px) solid var(--monaco-custom-toggle-border-color, transparent);
 }
 
 /* ---- Bottom sheet ---------------------------------------------------------------------- */

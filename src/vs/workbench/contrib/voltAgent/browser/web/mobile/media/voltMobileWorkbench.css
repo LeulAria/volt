@@ -245,6 +245,63 @@
 	outline: none !important;
 }
 
+/*
+ * A touch screen draws no focus ring at all (voltMobile.css, "No focus rings under a finger").
+ * What that rule cannot reach is here: the rings that are `!important` themselves, each answered
+ * with its own selector and the touch class on top, and the rings drawn as a box-shadow, each put
+ * back to what the control shows at rest.
+ */
+.monaco-workbench.volt-mobile-touch .volt-agent-editor .volt-agent-composer button:focus-visible,
+.monaco-workbench.volt-mobile-touch :is(.quick-input-list, .quick-input-tree) > .monaco-list:focus .monaco-list-row.focused,
+.monaco-workbench.volt-mobile-touch .action-widget .monaco-list .monaco-list-row.action.focused.option-focusable-disabled,
+.monaco-workbench.volt-mobile-touch .volt-agent-home-tree .monaco-pane-view .pane.volt-agent-home-pane > .pane-header.volt-agent-home-pane-header.focused,
+.monaco-workbench.volt-mobile-touch :is(.sx-selection-comment, .sx-library-tile, .sx-library-icon, .sx-run-chip, .sx-prop-trigger, .sx-prop-action):focus-visible,
+.monaco-workbench.volt-mobile-touch .volt-breadcrumbs.focused .monaco-breadcrumbs .monaco-breadcrumb-item.focused {
+	outline: none !important;
+}
+
+/*
+ * An outline that is a control's own frame, or says what it is set to, is not a ring: the rule took
+ * it too while the control had focus, so it is put back as its own style sheet draws it (the field
+ * that renames a chat or a group, a filter that is on, a selected clip, the text typed onto an image).
+ */
+.monaco-workbench.volt-mobile-touch .volt-agent-home-row > .name > .rename-input:focus {
+	outline: 1px solid var(--vscode-focusBorder) !important;
+	outline-offset: -1px !important;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-issue-panel-filter > .volt-fleet-kit-icon.active:focus {
+	outline: 1px solid var(--vscode-inputOption-activeBorder, transparent) !important;
+	outline-offset: -1px !important;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-studio .volt-st-clip.selected:focus {
+	outline: 1px solid #fff !important;
+	outline-offset: -1px !important;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-agent-image-text-input:focus {
+	outline: 1px dashed rgba(255, 255, 255, 0.75) !important;
+}
+
+.monaco-workbench.volt-mobile-touch :is(.volt-customize-row, .volt-marketplace-row.clickable, .volt-pr-list-row, .volt-agent-tasks-item.movable, .volt-dt-day, .vgg-activity, .volt-usage-chart-plot, .volt-fleet-issue-page-desc):focus-visible,
+.monaco-workbench.volt-mobile-touch .volt-tw-column:focus-visible .volt-tw-item.selected {
+	box-shadow: none;
+}
+
+/* A slider's knob keeps the shadow it has at rest (appearancePage.css, voltThemePicker.css). */
+.monaco-workbench.volt-mobile-touch .volt-appearance-slider:focus-visible::-webkit-slider-thumb {
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+.monaco-workbench.volt-mobile-touch:is(.vs, .hc-light) .volt-appearance-slider:focus-visible::-webkit-slider-thumb {
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-foreground) 18%, transparent), 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.monaco-workbench.volt-mobile-touch .volt-theme-picker-contrast .slider:focus-visible::-webkit-slider-thumb {
+	box-shadow: 0 0 0 1px color-mix(in srgb, var(--vscode-editor-background) 60%, transparent);
+}
+
 
 /* ---- The side bar's views as pages (layout.ts setSideBarPageOpen) ----------------------- */
 
@@ -1724,54 +1781,288 @@
 	width: auto !important;
 	max-height: none !important;
 	margin: 0;
+	padding: 0 0 8px;
 	overflow: visible;
 	border: 0;
 	border-radius: 0;
 	background: transparent;
 }
 
+/*
+ * One scale for everything in the sheet. A row is 52px tall: a 20px icon in a 24px box that starts
+ * 16px from the edge, 12px, then a 16px label; what a row reports (a state, a count, a share) ends
+ * 16px from the other edge in 14px and the secondary color. So every label starts 52px in, whatever
+ * draws the row: a button (Explorer, Changes), a two-part row (the ticket, the pull request), a row
+ * of a list (a ticket's chats, "Spin off a chat", other pull requests; agentDockRowHeight.ts gives
+ * those their 52px) or a meter (Context, System).
+ */
+
+/* 12px above the handle, which is 36 by 5 (voltMobile.css). */
+.volt-sheet.volt-agent-quick-open-sheet > .volt-sheet-grabber {
+	align-items: flex-start;
+	height: 24px;
+	padding-top: 12px;
+	box-sizing: border-box;
+}
+
+/* Sections are told apart by the room above their headers, not by rules: a rule above every section
+ * drew two in a row wherever a section had nothing to show. */
+.monaco-workbench.volt-layout-agent .volt-sheet .volt-agent-quick-open-actions.expanded .volt-agent-quick-open-body > .volt-agent-dock-section:not(.hidden) ~ .volt-agent-dock-section:not(.hidden) {
+	border-top: 0;
+}
+
+/* A section's header: 24px above it, its chevron in the rows' icon column, its name over their labels. */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-lineage-divider {
+	position: relative;
+	gap: 12px;
+	height: 36px;
+	margin-top: 24px;
+	padding: 0 16px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	line-height: 16px;
+	text-transform: uppercase;
+}
+
+/* A finger's 44px on a 36px header. */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-lineage-divider::before {
+	content: '';
+	position: absolute;
+	inset: -4px 0;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-lineage-divider:hover {
+	background: transparent;
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-lineage-divider > .codicon[class*='codicon-'] {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	font-size: 16px;
+	line-height: 24px;
+}
+
+/* A heading that folds nothing (the running agents') has no chevron: its name starts in the same column. */
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-heading {
+	padding: 24px 16px 8px 52px;
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	line-height: 16px;
+	text-transform: uppercase;
+}
+
+/* Rows. */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row,
+.volt-sheet .volt-agent-quick-open-popup .volt-pr-dock-link {
+	gap: 12px;
+	padding: 0 16px;
+	font-size: 16px;
+}
+
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row {
-	height: 48px;
-	gap: 14px;
-	padding: 0 20px;
-	font-size: 15px;
+	height: 52px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup :is(.volt-agent-dock-row-label, .volt-pr-dock-label) {
+	line-height: 20px;
 }
 
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row.volt-pr-dock {
+	gap: 0;
 	padding: 0;
 }
 
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row.volt-pr-dock > .volt-pr-dock-main {
 	height: 100%;
-	gap: 14px;
-	padding: 0 20px;
+	gap: 12px;
+	padding: 0 16px;
 }
 
+/* The second part of a two-part row (a pull request's checks, a ticket's menu): as wide as a finger. */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row.volt-pr-dock > :is(.volt-pr-dock-checks, .volt-ticket-dock-more) {
+	justify-content: center;
+	gap: 4px;
+	min-width: 52px;
+	padding: 0 16px 0 12px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-pr-dock-sep {
+	height: 20px;
+}
+
+/* "Show more" starts with the labels above it; "Spin off a chat" reads like any other row. */
+.volt-sheet .volt-agent-quick-open-popup .volt-pr-dock-link.volt-pr-dock-more {
+	padding-left: 52px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-ticket-dock-action {
+	color: inherit;
+}
+
+/* A row answers a tap (the ripple), not a hover left behind by it. */
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row:hover {
 	background: transparent;
 }
 
-.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row .codicon[class*='codicon-']:not(.volt-pr-dock-chevron) {
-	font-size: 18px;
-	width: 18px;
-	height: 18px;
+/* Icons: 20px in a 24px box. */
+.volt-sheet .volt-agent-quick-open-popup :is(.volt-pr-dock-icon, .volt-agent-dock-run-icon) {
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
 }
 
-.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row .volt-agent-stroke-icon,
-.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row .volt-agent-surface-stroke-icon {
-	width: 18px;
-	height: 18px;
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup :is(.volt-agent-dock-row, .volt-pr-dock-link) .codicon[class*='codicon-']:not(.volt-pr-dock-chevron, .codicon-circle-filled) {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	font-size: 20px;
+	line-height: 24px;
 }
 
-.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-group-head,
-.volt-sheet .volt-agent-quick-open-popup .volt-agent-lineage-divider {
-	min-height: 40px;
-	padding-left: 20px;
-	padding-right: 16px;
+/*
+ * The glyphs fill their em square by different amounts (agentViewSidebars.css has the measures), so
+ * each gets the font size that draws it 17px tall, as the desktop draws each 12px tall in 14.
+ */
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup :is(.volt-agent-dock-row, .volt-pr-dock-link) .codicon.codicon-git-branch[class*='codicon-']:not(.volt-pr-dock-chevron, .codicon-circle-filled) {
+	font-size: 16.9px;
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup :is(.volt-agent-dock-row, .volt-pr-dock-link) .codicon:is(.codicon-git-pull-request, .codicon-git-pull-request-draft, .codicon-git-pull-request-closed, .codicon-git-merge)[class*='codicon-']:not(.volt-pr-dock-chevron, .codicon-circle-filled) {
+	font-size: 18.1px;
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup :is(.volt-agent-dock-row, .volt-pr-dock-link) .codicon:is(.codicon-terminal, .codicon-history, .codicon-extensions)[class*='codicon-']:not(.volt-pr-dock-chevron, .codicon-circle-filled) {
+	font-size: 19.4px;
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup :is(.volt-agent-dock-row, .volt-pr-dock-link) .codicon:is(.codicon-globe, .codicon-add, .codicon-play)[class*='codicon-']:not(.volt-pr-dock-chevron, .codicon-circle-filled) {
+	font-size: 21px;
+}
+
+/* What trails a row is smaller than what leads it: a check's state, the chevron beside it, a tab's close. */
+.monaco-workbench .volt-sheet .volt-agent-quick-open-actions.volt-agent-quick-open-popup .volt-agent-dock-row :is(.volt-pr-dock-checks-icon, .volt-agent-dock-tab-close) .codicon[class*='codicon-'],
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row .codicon.volt-pr-dock-chevron[class*='codicon-'] {
+	width: 16px;
+	height: 16px;
+	font-size: 16px;
+	line-height: 16px;
+}
+
+/* The drawn icons, each scaled like the glyphs (14.9, 13.4 and 14.8px on the desktop). */
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row :is(.volt-agent-stroke-icon, .volt-agent-surface-stroke-icon) {
+	--volt-dock-icon-size: 20px;
+	flex: none;
+	width: var(--volt-dock-icon-size);
+	height: var(--volt-dock-icon-size);
+	margin: calc((24px - var(--volt-dock-icon-size)) / 2);
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row .volt-agent-stroke-icon.volt-agent-dock-icon-files {
+	--volt-dock-icon-size: 21.1px;
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row .volt-agent-stroke-icon.volt-agent-dock-icon-relatedChats {
+	--volt-dock-icon-size: 19px;
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row .volt-agent-stroke-icon.volt-agent-dock-icon-changes {
+	--volt-dock-icon-size: 21px;
+}
+
+/* What a row reports, at its end. */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row > :is(.volt-agent-dock-stat, .volt-agent-dock-run-state),
+.volt-sheet .volt-agent-quick-open-popup :is(.volt-ticket-dock-state, .volt-ticket-dock-relation) {
+	font-size: 14px;
+	line-height: 20px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup :is(.volt-ticket-dock-state, .volt-ticket-dock-relation) {
+	padding-left: 12px;
+}
+
+/* A tab's close button: a finger's target that ends at the row's padding. */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row > .volt-agent-dock-tab-close {
+	width: 44px;
+	height: 44px;
+	margin-right: -14px;
+	border-radius: 50%;
 }
 
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-tab-list {
 	max-height: none;
+}
+
+/*
+ * Context and System: a meter is a row too. Its name stands in the label column (it has no icon),
+ * its share and amount end where the other rows' values end, and its bar runs between the two.
+ */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-bars {
+	gap: 0;
+	padding: 0 16px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-line {
+	justify-content: center;
+	gap: 8px;
+	box-sizing: border-box;
+	min-height: 52px;
+	padding: 8px 0;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-line.volt-agent-dock-meter {
+	padding-left: 36px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-head {
+	gap: 12px;
+	height: 20px;
+	font-size: 16px;
+	line-height: 20px;
+}
+
+/* An account's mark (14px) in the icon column's 24px box; its bar starts under its name. */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-head > .volt-brand-icon {
+	margin: 0 5px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-line:not(.volt-agent-dock-meter) > .volt-agent-dock-usage-bar {
+	margin-left: 36px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-value {
+	gap: 8px;
+	font-size: 14px;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-line:not(.high, .full) .volt-agent-dock-usage-percent {
+	color: inherit;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-reset {
+	font-size: 14px;
+	opacity: 1;
+}
+
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-empty {
+	display: flex;
+	align-items: center;
+	min-height: 52px;
+	padding-left: 36px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 14px;
+	line-height: 20px;
 }
 
 /* The floating preview over a chat (agentSurfaceHost.ts floatBounds): a sheet across the chat's
@@ -1885,6 +2176,56 @@
 
 .monaco-workbench.volt-mobile-phone .part.titlebar .volt-breadcrumbs .monaco-breadcrumb-item > .codicon-chevron-right {
 	flex: none;
+}
+
+/*
+ * The title bar's buttons on the right (the side toolbar, the editor, More). The bar is 52px tall on
+ * a phone (titlebarPart.ts VOLT_PHONE_TITLEBAR_HEIGHT) and starts under the status bar (the grid
+ * is laid out below `--volt-safe-top`, see "Safe areas"), so a 44px button has 4px above and below
+ * it. Each is a circle around a 20px icon, 8px from the next; the last icon ends 16px from the
+ * screen's edge (4px of margin and the 12px between a 44px circle and its icon). A press and the
+ * open toolbar fill the circle, which is concentric with the target: radius = height / 2.
+ */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles {
+	gap: 8px;
+	margin: 0 4px 0 8px;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle {
+	--volt-pill-h: 44px;
+	--volt-pill-icon: 20px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	flex: none;
+	width: var(--volt-pill-h);
+	height: var(--volt-pill-h);
+	border-radius: var(--volt-pill-r);
+	transition: background-color 180ms ease-out;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle svg {
+	width: var(--volt-pill-icon);
+	height: var(--volt-pill-icon);
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle .codicon[class*='codicon-'] {
+	width: var(--volt-pill-icon);
+	height: var(--volt-pill-icon);
+	font-size: var(--volt-pill-icon);
+	line-height: var(--volt-pill-icon);
+}
+
+/* A tap leaves a hover behind: it fills nothing. The finger on the button and its open sheet do. */
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle:is(:hover, :focus-visible) {
+	background: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle:is(.volt-pressed, .popup-open, .active) {
+	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+	color: var(--vscode-foreground);
+}
+
+.monaco-workbench.volt-mobile-phone.volt-mobile-reduced-motion.volt-layout-agent .volt-agent-titlebar-toggles > .volt-agent-titlebar-toggle {
+	transition: none;
 }
 
 /* The explorer sidebar's row of views (Explorer, Search, Source Control, Chats…) as a phone's tab

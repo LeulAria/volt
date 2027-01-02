@@ -18,6 +18,7 @@ import { WorkbenchList } from '../../../../../platform/list/browser/listService.
 import { IOpenerService } from '../../../../../platform/opener/common/opener.js';
 import { IVoltPrCheck, voltPrErrorMessage } from '../../../../../platform/voltPullRequests/common/voltPullRequests.js';
 import { currentLink, IAgentPrLink, visibleLinks } from '../../common/agentPullRequests.js';
+import { dockListRowHeight } from '../chrome/agentDockRowHeight.js';
 import { setAgentTooltip } from '../chrome/agentTooltip.js';
 import { IVoltMenuItem, showVoltMenu } from '../ui/menu/voltMenu.js';
 import { OPEN_PULL_REQUEST_COMMAND_ID } from './agentPullRequestCommands.js';
@@ -31,7 +32,6 @@ export interface IAgentPullRequestDockOptions {
 	readonly emptyLabel: string;
 }
 
-const LINK_ROW_HEIGHT = 26;
 /** Rows before "Show more": the chat's pull request and the latest of its others. */
 const COLLAPSED_ROWS = 2;
 
@@ -45,7 +45,7 @@ const isShowMore = (row: DockLinkRow): row is IShowMoreRow => 'showMore' in row;
 
 class LinkDelegate implements IListVirtualDelegate<DockLinkRow> {
 	getHeight(): number {
-		return LINK_ROW_HEIGHT;
+		return dockListRowHeight();
 	}
 	getTemplateId(row: DockLinkRow): string {
 		return isShowMore(row) ? ShowMoreRenderer.TEMPLATE_ID : LinkRenderer.TEMPLATE_ID;
@@ -119,6 +119,8 @@ export class AgentPullRequestDockControl extends Disposable {
 	private link: IAgentPrLink | undefined;
 	private expanded = false;
 	private _linkCount = 0;
+	/** The height the list's rows were last drawn at (a mouse's, or a finger's in the phone's sheet). */
+	private rowHeight = dockListRowHeight();
 
 	private readonly _onDidRender = this._register(new Emitter<void>());
 	/** The chat's pull requests changed: the group heading's count follows. */
@@ -203,6 +205,13 @@ export class AgentPullRequestDockControl extends Disposable {
 		return this._linkCount;
 	}
 
+	/** The toolbar opened: in the phone's sheet the list's rows are a finger tall, beside the chat a mouse's. */
+	layout(): void {
+		if (this.rowHeight !== dockListRowHeight()) {
+			this.renderOthers();
+		}
+	}
+
 	private render(): void {
 		this.renderRow();
 		this.renderOthers();
@@ -217,7 +226,8 @@ export class AgentPullRequestDockControl extends Disposable {
 			.sort((a, b) => (b.snapshot?.updatedAt ?? b.linkedAt) - (a.snapshot?.updatedAt ?? a.linkedAt));
 		const shown = COLLAPSED_ROWS - 1;
 		const rows: DockLinkRow[] = this.expanded || others.length <= shown ? others : [...others.slice(0, shown), SHOW_MORE_ROW];
-		const height = rows.length * LINK_ROW_HEIGHT;
+		this.rowHeight = dockListRowHeight();
+		const height = rows.length * this.rowHeight;
 		this.othersHost.style.height = `${height}px`;
 		this.othersHost.style.display = height ? '' : 'none';
 		this.others.layout(height);
