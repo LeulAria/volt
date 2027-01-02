@@ -111,6 +111,7 @@
 			"src/vs/workbench/services/voltRuntime/browser/providers/providerBrands.ts"
 		],
 		"remoteDevices": [
+			"src/vs/workbench/contrib/voltAgent/browser/account/voltConnectQr.ts",
 			"src/vs/workbench/contrib/voltAgent/browser/remote/voltQrCode.ts",
 			"src/vs/workbench/contrib/voltAgent/browser/remote/voltRemoteIntro.ts",
 			"src/vs/workbench/services/voltAgentServer/common/agentServerClient.ts"

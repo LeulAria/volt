@@ -102,6 +102,8 @@ export class AgentThreadView extends Disposable {
 			alwaysConsumeMouseWheel: false,
 			// The slider is drawn once per frame, at the end (scheduleScrollbarRender), not in the scroll event.
 			lazyRender: true,
+			// The view adopts a native scroll itself, with one read per frame (scheduleNativeScrollCheck).
+			followNativeScroll: false,
 		}));
 		const node = this.scroll.getDomNode();
 		node.style.width = '100%';

@@ -774,17 +774,25 @@ export class DomScrollableElement extends AbstractScrollableElement {
 		// is the model's own fraction, which the element rounds.
 		element.classList.toggle('volt-touch-scroll-y', (options.vertical ?? ScrollbarVisibility.Auto) !== ScrollbarVisibility.Hidden);
 		element.classList.toggle('volt-touch-scroll-x', (options.horizontal ?? ScrollbarVisibility.Auto) !== ScrollbarVisibility.Hidden);
-		this._register(dom.addDisposableListener(element, 'scroll', () => {
-			const position = this._scrollable.getCurrentScrollPosition();
-			if (Math.abs(position.scrollTop - element.scrollTop) >= 1 || Math.abs(position.scrollLeft - element.scrollLeft) >= 1) {
-				this._followingElement = true;
-				try {
-					this.scanDomNode();
-				} finally {
-					this._followingElement = false;
-				}
-			}
-		}, { passive: true }));
+		// Nothing is read in the scroll event itself: the element is looked at once, in the next frame.
+		if (options.followNativeScroll !== false) {
+			let frame: IDisposable | undefined;
+			this._register(toDisposable(() => frame?.dispose()));
+			this._register(dom.addDisposableListener(element, 'scroll', () => {
+				frame ??= dom.scheduleAtNextAnimationFrame(dom.getWindow(element), () => {
+					frame = undefined;
+					const position = this._scrollable.getCurrentScrollPosition();
+					if (Math.abs(position.scrollTop - element.scrollTop) >= 1 || Math.abs(position.scrollLeft - element.scrollLeft) >= 1) {
+						this._followingElement = true;
+						try {
+							this.scanDomNode();
+						} finally {
+							this._followingElement = false;
+						}
+					}
+				});
+			}, { passive: true }));
+		}
 		this.scanDomNode();
 	}
 
