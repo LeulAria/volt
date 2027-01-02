@@ -28,8 +28,6 @@ const COMMIT_SHARE = 0.33;
 const LEAVE_SHARE = 0.5;
 /** Where the arriving page starts, as a share of the width, on the side the finger came from. */
 const ARRIVE_SHARE = 0.28;
-/** The leaving page's opacity at a full width of travel: it dims as it goes, so the next one reads as new. */
-const FOLLOW_FADE = 0.45;
 /** One editor zoom step per this much change in the distance between the fingers. */
 const PINCH_STEP = 1.18;
 
@@ -129,8 +127,8 @@ export class VoltMobileGestures extends Disposable {
 			|| this.viewport.state.keyboardOpen
 			// Both edges are Back on Android's gesture navigation, the left one on iOS and in a chat.
 			|| x < VOLT_BACK_EDGE || x > width - VOLT_BACK_EDGE
+			// (On a phone Home is the agents drawer, so an open drawer is a tab's page, not something over one.)
 			|| this.root.classList.contains(VOLT_MOBILE_CHAT_SCREEN_CLASS)
-			|| this.root.classList.contains('volt-agent-drawer-open')
 			|| voltSurfaceOpen()
 			|| voltSelectionActive(win)
 			|| !this.barShown()
@@ -148,7 +146,7 @@ export class VoltMobileGestures extends Disposable {
 		// A page still springing in is caught where it is: the finger takes it from there.
 		const caught = this.arriving?.stop() ?? 0;
 		this.arriving = undefined;
-		layer.style.willChange = 'transform, opacity';
+		layer.style.willChange = 'transform';
 		return { layer, width, tabs, index, x: caught, opacity: 1 };
 	}
 
@@ -160,9 +158,9 @@ export class VoltMobileGestures extends Disposable {
 		}
 		const room = mx < 0 ? (swipe.index < swipe.tabs.length - 1 ? swipe.width : 0) : (swipe.index > 0 ? swipe.width : 0);
 		swipe.x = voltRubberBand(mx, room, swipe.width);
-		swipe.opacity = 1 - FOLLOW_FADE * Math.min(1, Math.abs(swipe.x) / swipe.width) * (room ? 1 : 0);
+		// Transform only while the finger moves: opacity on the whole page would have the browser paint it
+		// into a surface of its own every frame (measured: a third more late frames on an Android phone).
 		swipe.layer.style.transform = `translate3d(${swipe.x}px, 0, 0)`;
-		swipe.layer.style.opacity = String(swipe.opacity);
 	}
 
 	private settleBack(swipe: ISwipe, velocity: number): void {

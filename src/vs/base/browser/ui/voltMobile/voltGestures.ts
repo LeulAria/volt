@@ -12,8 +12,15 @@
 //   - nothing starts while a sheet, a menu or a dialog is open (voltSurfaces.ts);
 //   - the screen's left edge is left to Back (the system's, and a chat's own edge swipe).
 //
-// Vertical movement stays the browser's: the surfaces that take a horizontal drag say
-// `touch-action: pan-y`, so native scrolling and its momentum are untouched.
+// Vertical movement stays the browser's: the recognisers listen passively, so native scrolling and its
+// momentum are untouched, and a drag on an axis only fires once the finger has taken that axis.
+//
+// Touch events, in the capture phase (checked with real touches on an Android phone):
+//   - pointer events are cancelled as soon as the browser takes the touch for scrolling, which a page
+//     that scrolls up and down does for a sideways move too (`touch-action` on an ancestor does not
+//     reach past the nearest scroller);
+//   - VS Code's Gesture (touch.ts) stops touchmove at the document, so touch listeners on the window in
+//     the bubble phase never hear a move; in the capture phase they run before it.
 
 import { getWindow, isHTMLElement, isSVGElement } from '../../dom.js';
 import { IDisposable, toDisposable } from '../../../common/lifecycle.js';
@@ -89,18 +96,21 @@ export function voltSelectionActive(win: Window): boolean {
 	return !!selection && !selection.isCollapsed && selection.toString().length > 0;
 }
 
+/** Passive touch listeners in the capture phase (see above). */
+const TOUCH_EVENTS: AddEventListenerOptions = { capture: true, passive: true };
+
 /**
- * A drag recogniser as a disposable. Touch events on touch screens (`pointer.touch`), so the browser
- * keeps vertical scrolling; taps are left to clicks (`filterTaps`).
+ * A drag recogniser as a disposable, on touch events (see above). Taps are left to clicks
+ * (`filterTaps`); the arrow keys do not drag.
  */
 export function voltDrag(target: EventTarget, handler: (state: DragState) => unknown, config: DragConfig = {}): IDisposable {
-	const gesture = new DragGesture(target, handler, { filterTaps: true, ...config, pointer: { touch: true, keys: false, ...config.pointer } });
+	const gesture = new DragGesture(target, handler, { filterTaps: true, eventOptions: TOUCH_EVENTS, ...config, pointer: { touch: true, keys: false, ...config.pointer } });
 	return toDisposable(() => gesture.destroy());
 }
 
-/** A two-finger pinch recogniser as a disposable. */
+/** A two-finger pinch recogniser as a disposable, on touch events. */
 export function voltPinch(target: EventTarget, handler: (state: PinchState) => unknown, config: PinchConfig = {}): IDisposable {
-	const gesture = new PinchGesture(target, handler, { ...config, pointer: { touch: true, ...config.pointer } });
+	const gesture = new PinchGesture(target, handler, { eventOptions: TOUCH_EVENTS, ...config, pointer: { touch: true, ...config.pointer } });
 	return toDisposable(() => gesture.destroy());
 }
 
