@@ -82,16 +82,18 @@
 
 /* ---- The large title and its actions ------------------------------------------------------- */
 
+/* As tall as the 36px buttons with 8px over and under them: the title's 32px line fits inside. */
 .volt-mobile-home-header {
 	flex: none;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 60px;
+	min-height: 52px;
 	padding: 8px 16px;
 	box-sizing: border-box;
 }
 
+/* A first-level page's title (Home): 24px at weight 500, as asked, not a 30px bold one. */
 .volt-mobile-home-header > .title {
 	flex: 1;
 	min-width: 0;
@@ -99,26 +101,27 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 30px;
-	line-height: 36px;
-	font-weight: 700;
-	letter-spacing: -0.6px;
+	font-size: 24px;
+	line-height: 32px;
+	font-weight: 500;
+	letter-spacing: -0.01em;
 }
 
 /*
  * A page pushed over Home (the list of chats, one project's chats): the chevron's glyph, not its
- * 44px box, stands on the page's margin, and the title is a section's.
+ * 44px box, stands on the page's margin. No title: the search field takes the row, its words say
+ * what the page is, and New Chat ends it.
  */
+/* 4px over and under the chevron's 44px box: as tall as Home's header. */
 .volt-mobile-home.is-pushed > .volt-mobile-home-header {
+	padding-top: 4px;
+	padding-bottom: 4px;
 	padding-left: 4px;
 	gap: 4px;
 }
 
 .volt-mobile-home.is-pushed > .volt-mobile-home-header > .title {
-	font-size: 20px;
-	line-height: 28px;
-	font-weight: 600;
-	letter-spacing: -0.2px;
+	display: none;
 }
 
 .volt-mobile-home.is-pushed > .volt-mobile-home-header > .actions {
@@ -149,74 +152,95 @@
 	color: inherit;
 }
 
+/* The header's icon buttons are one segmented group: 2px between its segments. */
 .volt-mobile-home-header > .actions {
 	flex: none;
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: var(--volt-seg-gap, 2px);
 }
 
-/* A finger wide, in the lists' fill, with a tile's corners (the counts' icons below are the same shape):
- * search and New Chat beside the title. */
+/*
+ * A segment of that group (search and New Chat on Home, New Chat alone on the list of chats): 40 by
+ * 36 in the rows' fill, the group's 12px corners on its outer ends and 4px inside, a 18px icon. The
+ * segment lightens under a finger and keeps its size; its ripple keeps its corners (a touch card).
+ */
 .volt-mobile-home-action {
+	position: relative;
+	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 44px;
-	height: 44px;
+	width: 40px;
+	height: 36px;
 	padding: 0;
 	border: 0;
-	border-radius: 14px;
-	background: var(--vmh-fill);
+	border-radius: var(--volt-seg-r-inner, 4px);
+	background: var(--volt-seg-fill, var(--vmh-fill));
 	color: var(--vmh-fg);
 	cursor: pointer;
-	transition: scale var(--volt-motion-short, 160ms) cubic-bezier(0.2, 0.8, 0.2, 1), background-color var(--volt-motion-short, 160ms) ease-out;
+	transition: background-color var(--volt-motion-short, 160ms) ease-out;
 }
 
-.volt-mobile-home-action:is(.volt-pressed, :active) {
-	background: var(--vmh-stroke);
-	scale: 0.92;
+.volt-mobile-home-action:first-child {
+	border-top-left-radius: 12px;
+	border-bottom-left-radius: 12px;
 }
 
-/* The magnifier while its field is open. */
-.volt-mobile-home-action.active {
-	background: var(--vmh-tonal);
+.volt-mobile-home-action:last-child {
+	border-top-right-radius: 12px;
+	border-bottom-right-radius: 12px;
+}
+
+/* A finger's 44px: the press reaches 4px over and under the 36px segment. */
+.volt-mobile-home-action::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: -4px;
+	bottom: -4px;
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-action:is(.volt-pressed, .volt-pressed-icon, :active) {
+	background: var(--volt-seg-fill-pressed, var(--vmh-card-pressed));
+	scale: none;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-action {
+	transition: none;
 }
 
 .monaco-workbench .volt-mobile-home .volt-mobile-home-action .codicon[class*='codicon-'] {
-	font-size: 20px;
+	font-size: 18px;
 	color: inherit;
 }
 
 /* New Chat's paper plane, as tall as the magnifier's glyph beside it. */
 .volt-mobile-home-action-svg {
-	width: 20px;
-	height: 20px;
+	width: 18px;
+	height: 18px;
 }
 
-/* ---- Search: a pill in the lists' fill ------------------------------------------------------ */
+/* ---- Search: an outlined pill in the header --------------------------------------------------- */
 
+/*
+ * In the header of Threads and of the list of chats, taking the row's width: 40px tall, a hairline
+ * round it, the magnifier inside its left end.
+ */
 .volt-mobile-home-search {
-	flex: none;
+	flex: 1;
+	min-width: 0;
 	display: flex;
 	align-items: center;
-	gap: 10px;
-	height: 44px;
-	margin: 2px 16px 4px;
-	padding: 0 4px 0 16px;
+	gap: 8px;
+	height: 40px;
+	margin: 0;
+	padding: 0 3px 0 12px;
 	box-sizing: border-box;
-	border-radius: 22px;
-	background: var(--vmh-fill);
-	/* It is put on the page by the magnifier: it comes in from under the title. */
-	animation: volt-mobile-home-search-in var(--volt-motion-short, 160ms) cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-@keyframes volt-mobile-home-search-in {
-	from { opacity: 0; translate: 0 -6px; }
-}
-
-.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-search {
-	animation: none;
+	border: 1px solid var(--vmh-stroke);
+	border-radius: 20px;
+	background: transparent;
 }
 
 .volt-mobile-home-search > .glass {
@@ -234,7 +258,7 @@
 .volt-mobile-home-search > input {
 	flex: 1;
 	min-width: 0;
-	height: 44px;
+	height: 100%;
 	padding: 0;
 	border: 0;
 	outline: 0;
@@ -256,19 +280,24 @@
 	display: none;
 }
 
+/* The cross, inside the pill's right end; there only while something is typed. */
 .volt-mobile-home-search > .clear {
 	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 36px;
-	height: 36px;
+	width: 32px;
+	height: 32px;
 	padding: 0;
 	border: 0;
-	border-radius: 18px;
+	border-radius: 16px;
 	background: transparent;
 	color: var(--vmh-fg-secondary);
 	cursor: pointer;
+}
+
+.volt-mobile-home-search:not(.has-query) > .clear {
+	display: none;
 }
 
 .volt-mobile-home-search > .clear:is(.volt-pressed, :active) {
@@ -969,20 +998,25 @@
 	color: var(--vmh-warning);
 }
 
-/* ---- Home: the grouped card (every chat, projects, settled, archived) ------------------------- */
+/* ---- Home: the grouped card (every chat, projects, settled, archived, usage) ------------------ */
 
 /*
  * A group of segments (voltMobile.css, "Segmented lists"): each row a 56px surface of its own, 2px
  * from the next, the first and the last carrying the group's corners. The list's row is what is
- * pressed; its surface takes the tint and the ripple. Its icon stands on a 40px tile.
+ * pressed; its surface takes the tint and the ripple. Its icon stands on a 40px tile. Usage is the
+ * last segment: its first line is a row's (below), and a limit's bar and captions go under it.
  */
-.volt-mobile-home-nav {
+.volt-mobile-home-nav,
+.volt-mobile-home-usage > .top {
 	display: flex;
 	align-items: center;
 	gap: 12px;
+	color: var(--vmh-fg);
+}
+
+.volt-mobile-home-nav {
 	/* The tile's edge on the content line, as every card's first thing is; the chevron mirrors it. */
 	padding: 0 var(--volt-seg-pad, 16px);
-	color: var(--vmh-fg);
 	cursor: pointer;
 }
 
@@ -991,8 +1025,10 @@
 .volt-mobile-home-nav[data-group='projects'] { --vmh-tone: var(--vscode-charts-yellow, #cca700); }
 .volt-mobile-home-nav[data-group='settled'] { --vmh-tone: var(--vmh-success); }
 .volt-mobile-home-nav[data-group='archived'] { --vmh-tone: var(--vmh-fg-secondary); }
+.volt-mobile-home-usage { --vmh-tone: var(--vscode-charts-purple, #b180d7); }
 
-.volt-mobile-home-nav > .icon {
+.volt-mobile-home-nav > .icon,
+.volt-mobile-home-usage > .top > .icon {
 	background: color-mix(in srgb, var(--vmh-tone, var(--vmh-fg-secondary)) 16%, var(--vmh-card));
 	color: color-mix(in srgb, var(--vmh-tone, var(--vmh-fg-secondary)) 82%, var(--vmh-fg));
 }
@@ -1002,7 +1038,8 @@
 	color: inherit;
 }
 
-.volt-mobile-home-nav > .label {
+.volt-mobile-home-nav > .label,
+.volt-mobile-home-usage > .top > .label {
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
@@ -1012,7 +1049,8 @@
 	line-height: 22px;
 }
 
-.volt-mobile-home-nav > .count {
+.volt-mobile-home-nav > .count,
+.volt-mobile-home-usage > .top > .count {
 	flex: none;
 	font-size: 14px;
 	line-height: 20px;
@@ -1021,7 +1059,7 @@
 }
 
 .volt-mobile-home-nav > .chevron,
-.volt-mobile-home-usage .chevron {
+.volt-mobile-home-usage > .top > .chevron {
 	flex: none;
 	display: flex;
 	color: var(--vmh-fg-quaternary);
@@ -1032,77 +1070,32 @@
 	color: inherit;
 }
 
-/* ---- Home: usage ------------------------------------------------------------------------------ */
+/* ---- Home: usage, the grouped card's last segment --------------------------------------------- */
 
-/* Compact: the name and one line. With a limit: the name and today's spend, the bar, two captions.
- * A group of one: the group's corners all round. */
+/*
+ * The segment's surface (voltMobile.css `.volt-seg-row`): one 56px line as the rows above have, and
+ * with a limit 44px more under it: the bar, 8px, the captions, and 16px to the segment's end.
+ */
 .volt-mobile-home-usage {
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
-	height: 72px;
-	margin: 16px 16px 0;
-	padding: 0 12px 0 16px;
-	box-sizing: border-box;
-	border-radius: var(--volt-seg-r);
-	background: var(--vmh-card);
-	color: var(--vmh-fg);
+	padding: 0 var(--volt-seg-pad, 16px);
 	cursor: pointer;
 }
 
-.volt-mobile-home-usage.has-limit {
-	height: 104px;
-}
-
 .volt-mobile-home-usage > .top {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-.volt-mobile-home-usage > .top > .icon {
 	flex: none;
-	display: flex;
-	color: var(--vmh-fg-secondary);
+	height: 56px;
 }
 
-.monaco-workbench .volt-mobile-home .volt-mobile-home-usage > .top > .icon .codicon[class*='codicon-'] {
-	font-size: 20px;
-	color: inherit;
-}
-
-.volt-mobile-home-usage > .top > .text {
-	flex: 1;
-	min-width: 0;
-}
-
-.volt-mobile-home-usage .name {
-	font-size: 16px;
-	line-height: 22px;
-	font-weight: 600;
-}
-
-.volt-mobile-home-usage .subtitle {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 14px;
-	line-height: 20px;
-	color: var(--vmh-fg-secondary);
-}
-
-.volt-mobile-home-usage > .top > .spend {
-	flex: none;
-	font-size: 14px;
-	line-height: 20px;
-	color: var(--vmh-fg-secondary);
-	font-variant-numeric: tabular-nums;
-}
-
-/* A thin bar: how full the fullest window is. */
+/*
+ * A thin bar: how full the fullest window is. It and its captions start on the content line, where
+ * "Usage" starts after its 40px tile and the 12px gap, and end with the chevron.
+ */
 .volt-mobile-home-usage > .meter {
+	flex: none;
 	height: 4px;
-	margin: 12px 4px 8px 0;
+	margin: 0 0 0 calc(40px + 12px);
 	overflow: hidden;
 	border-radius: 2px;
 	background: var(--vmh-fill);
@@ -1124,10 +1117,11 @@
 }
 
 .volt-mobile-home-usage > .caption {
+	flex: none;
 	display: flex;
 	justify-content: space-between;
 	gap: 12px;
-	margin-right: 4px;
+	margin: 8px 0 0 calc(40px + 12px);
 	font-size: 12px;
 	line-height: 16px;
 	color: var(--vmh-fg-tertiary);
@@ -1146,7 +1140,7 @@
 }
 
 /* A card under a finger lightens a step, as a row does, and the ripple spreads in it: it keeps its size and its place. */
-.monaco-workbench .volt-mobile-home :is(.volt-mobile-home-stat, .volt-mobile-home-usage).volt-pressed {
+.monaco-workbench .volt-mobile-home .volt-mobile-home-stat.volt-pressed {
 	background: var(--vmh-card-pressed);
 	scale: none;
 }
@@ -1419,7 +1413,7 @@
 
 /*
  * The search field is always there, New Thread beside it (a white pill), and the filters are chips
- * under them, each its own outlined pill, as on Pull Requests. No large title: the bar's Inbox tab
+ * under them, each its own outlined pill, as on Pull Requests. No large title: the bar's Threads tab
  * already says where this is.
  */
 .volt-mobile-home[data-place='inbox'] > .volt-mobile-home-header {
@@ -1432,27 +1426,33 @@
 	display: none;
 }
 
-.volt-mobile-home[data-place='inbox'] > .volt-mobile-home-header > .volt-mobile-home-search {
-	flex: 1;
-	min-width: 0;
-	margin: 0;
-	border: 1px solid var(--vmh-stroke);
-	background: transparent;
-	animation: none;
+/* Mark All as Read stands apart from the pill beside it: a group of one, 12px corners all round. */
+.volt-mobile-home[data-place='inbox'] > .volt-mobile-home-header > .actions {
+	gap: 8px;
 }
 
-.volt-mobile-home[data-place='inbox'] .volt-mobile-home-search:not(.has-query) > .clear {
-	display: none;
+.volt-mobile-home[data-place='inbox'] .volt-mobile-home-action {
+	border-radius: 12px;
 }
 
+/*
+ * As tall as the field beside it (40px), a 16px plus leading the words. Concentric: the radius is
+ * half the height (20px); the plus stands (40 - 16) / 2 = 12px from the left end, and the words
+ * stand 12px plus 0.21 of the radius from the right one.
+ */
 .volt-mobile-home-new {
-	--volt-pill-h: 44px;
+	--volt-pill-h: 40px;
+	--volt-pill-icon: 16px;
 	--volt-pill-pad: 12px;
 	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
 	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
 	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 6px;
 	height: var(--volt-pill-h);
-	padding: 0 var(--volt-pill-pad-text);
+	padding: 0 var(--volt-pill-pad-text) 0 var(--volt-pill-pad-icon);
 	box-sizing: border-box;
 	border: 0;
 	border-radius: var(--volt-pill-r);
@@ -1466,8 +1466,26 @@
 	transition: opacity var(--volt-motion-short, 160ms) ease-out;
 }
 
+.volt-mobile-home-new > .plus {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--volt-pill-icon);
+	height: var(--volt-pill-icon);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-new > .plus .codicon[class*='codicon-'] {
+	font-size: var(--volt-pill-icon);
+	color: inherit;
+}
+
 .volt-mobile-home-new:is(.volt-pressed, :active) {
 	opacity: 0.85;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-new {
+	transition: none;
 }
 
 .volt-mobile-home[data-place='inbox'] .volt-mobile-home-tabs {

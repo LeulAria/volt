@@ -64,7 +64,15 @@
 	left: 0;
 	right: 0;
 	bottom: 0;
-	z-index: 80;
+	/*
+	 * Over the pages that end on its top edge: the agent drawer that holds Home and Threads
+	 * (agentHomePane.css, z-index 100) and the side bar's pages (85). Under them, a tap's ripple was
+	 * cut flat where it rises above the bar. No page overlaps the bar's own box, so only the ripple
+	 * shows the difference; sheets, Settings and the status pill stay above it.
+	 */
+	z-index: 101;
+	/* The ripple spreads past the bar's edges. */
+	overflow: visible;
 	/* The bar sets its height and the safe area under its tabs (padding-bottom) itself. */
 	padding: 0 var(--volt-safe-right, 0px) 0 var(--volt-safe-left, 0px);
 	box-sizing: border-box;
@@ -72,7 +80,7 @@
 	/* The hairline, drawn inside so the tabs keep their whole 56px. */
 	box-shadow: inset 0 1px 0 color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
 	/* A layer of its own: shared with a page sliding over it, Chrome on Android once kept a tab's old
-	 * label painted under the new one. */
+	 * label painted under the new one. A layer grows to what overflows it, so it cuts no ripple. */
 	will-change: transform;
 	isolation: isolate;
 	-webkit-user-select: none;
@@ -101,6 +109,8 @@
 	background: transparent;
 	color: var(--vscode-foreground);
 	font: inherit;
+	/* Some engines clip a button's content to its box: the round ripple is wider and taller than the tab. */
+	overflow: visible;
 	cursor: pointer;
 	touch-action: manipulation;
 	-webkit-tap-highlight-color: transparent;

@@ -256,12 +256,12 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 			'home:usage',
 			'home:recent', 'recent:settled', 'recent:new', 'recent:running', 'recent:unread', 'recent:asks',
 		]);
-		// The grouped card's corners are on its first and last row, and Projects counts folders.
+		// The grouped card's top corners are on its first row; Usage, under Archived, carries its bottom ones. Projects counts folders.
 		const nav = rows.flatMap(row => row.type === 'nav' ? [[row.group.count, row.first, row.last]] : []);
-		assert.deepStrictEqual(nav, [[7, true, false], [2, false, false], [1, false, false], [1, false, true]]);
-		// Two groups of segments, the grouped card and Recent; the cards and the title between them are none.
+		assert.deepStrictEqual(nav, [[7, true, false], [2, false, false], [1, false, false], [1, false, false]]);
+		// Two groups of segments, the grouped card with Usage as its last segment, and Recent; the cards and the title between them are none.
 		assert.deepStrictEqual([...homeRowSegments(rows)], [
-			['home:nav:all', 'first'], ['home:nav:projects', 'middle'], ['home:nav:settled', 'middle'], ['home:nav:archived', 'last'],
+			['home:nav:all', 'first'], ['home:nav:projects', 'middle'], ['home:nav:settled', 'middle'], ['home:nav:archived', 'middle'], ['home:usage', 'last'],
 			['recent:settled', 'first'], ['recent:new', 'middle'], ['recent:running', 'middle'], ['recent:unread', 'middle'], ['recent:asks', 'last'],
 		]);
 
@@ -295,9 +295,9 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 		assert.strictEqual(homeUsage(undefined, undefined, now, dayStart), undefined);
 		assert.strictEqual(homeUsage(undefined, [limits[2]], now, dayStart), undefined);
 
-		// Nothing known: the compact card. A spend alone is its one line; with a limit it moves to the card's end.
+		// Nothing known: one line with no figure at its end. A spend is at the line's end, with a limit or without.
 		assert.deepStrictEqual(homeUsageCard(undefined, now), { subtitle: 'Spend and limits across your agents' });
-		assert.deepStrictEqual(homeUsageCard({ spendTodayUsd: 3.75 }, now), { subtitle: '$3.75 today' });
+		assert.deepStrictEqual(homeUsageCard({ spendTodayUsd: 3.75 }, now), { subtitle: '$3.75 today', spend: '$3.75 today' });
 		assert.deepStrictEqual(homeUsageCard({ spendTodayUsd: 3.75, limit: fullest }, now), {
 			subtitle: '$3.75 today',
 			spend: '$3.75 today',
@@ -395,6 +395,9 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 		assert.strictEqual(VOLT_MOBILE_HOME_NAV_HEIGHT, 58);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'usage', id: 'u', card: { subtitle: 's' } }), VOLT_MOBILE_HOME_USAGE_HEIGHT);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'usage', id: 'u', card: { subtitle: 's', limit: { label: 'l', percent: 1, tone: 'normal' } } }), VOLT_MOBILE_HOME_USAGE_TALL);
+		// Usage is a segment of the grouped card: its line is as tall as the rows above it; the limit's bar and captions add 44px.
+		assert.strictEqual(VOLT_MOBILE_HOME_USAGE_HEIGHT, VOLT_MOBILE_HOME_NAV_HEIGHT);
+		assert.strictEqual(VOLT_MOBILE_HOME_USAGE_TALL, VOLT_MOBILE_HOME_NAV_HEIGHT + 44);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'heading', id: 'h', label: 'Recent', action: 'See all' }), VOLT_MOBILE_HOME_HEADING_HEIGHT);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'blank', id: 'b' }), VOLT_MOBILE_HOME_BLANK_HEIGHT);
 	});

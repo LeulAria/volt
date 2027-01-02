@@ -3,7 +3,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// The phone's bottom navigation: a bar across the bottom edge with a tab per destination (Home, Inbox,
+// The phone's bottom navigation: a bar across the bottom edge with a tab per destination (Home, Threads,
 // Pull Requests, Automations, Settings), an icon over its name. Features add destinations through
 // `VoltMobileDestinations.register`; each says how to open itself and when it is the one on screen,
 // so the bar never needs to know about a feature to show it. A chat is not a tab: it takes the whole
@@ -174,10 +174,12 @@ class VoltMobileDestinationRegistry {
 export const VoltMobileDestinations = new VoltMobileDestinationRegistry();
 
 /**
- * A tap's ripple: a circle on the tab's own centre, over its icon and its name, 64px across. It
- * spreads and fades; no pill stays behind a tab (voltMobileWorkbench.css).
+ * A tap's ripple: a circle on the tab's own centre, over its icon and its name, 72px across. It is
+ * taller than the bar's 56px, so it spreads past the bar's edges over the page above as a whole
+ * circle (the bar paints over that page, voltMobileWorkbench.css). It spreads and fades; no pill
+ * stays behind a tab.
  */
-const TAB_RIPPLE_SIZE = 64;
+const TAB_RIPPLE_SIZE = 72;
 
 /**
  * The bar: the window's own background across the bottom edge, under a hairline, down to the screen's

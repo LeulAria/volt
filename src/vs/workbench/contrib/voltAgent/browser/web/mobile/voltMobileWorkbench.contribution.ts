@@ -68,7 +68,7 @@ import { isMobileMorePageOpen } from './voltMobileMore.js';
 import { VoltMobileChatChrome } from './voltMobileChatChrome.js';
 import { CLEAR_MOBILE_SCREEN_COMMAND_ID, MOBILE_CHAT_BACK_COMMAND_ID, SHOW_MOBILE_CHAT_COMMAND_ID, SHOW_MOBILE_EDITOR_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID, VoltMobileChatScreen, VoltMobileDestinations, VoltMobileNavigationBar, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
 import { mobileNavBackTarget } from './voltMobileNavigationModel.js';
-import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_INBOX_ICON_PATHS, AGENT_HOME_PULL_REQUESTS_ICON_PATHS, AGENT_HOME_SETTINGS_ICON_PATHS } from '../../home/agentHomeIcons.js';
+import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_INBOX_ICON_PATHS, AGENT_HOME_NEW_CHAT_ICON_PATH, AGENT_HOME_PULL_REQUESTS_ICON_PATHS, AGENT_HOME_SETTINGS_ICON_PATHS } from '../../home/agentHomeIcons.js';
 import { VoltMobilePanels } from './voltMobilePanels.js';
 import { OPEN_CHATS_COMMAND_ID, OPEN_INBOX_COMMAND_ID, VOLT_AGENT_PLACE_CONTEXT } from '../../home/agentHomePane.js';
 import { IAgentInboxService } from '../../home/agentInboxService.js';
@@ -86,13 +86,10 @@ export const VoltMobileContext = new RawContextKey<boolean>('voltMobile', false,
 export const VoltMobileFormFactorContext = new RawContextKey<string>('voltMobileFormFactor', VoltFormFactor.Desktop, localize('voltMobile.formFactor', "The browser window's form factor: 'phone', 'tablet' or 'desktop'."));
 
 // The navigation's icons are the rail's own (agentHomeIcons.ts), so both read as the same places.
-// Home has no place on the rail: a house (Lucide's).
+// Home draws the inbox tray (asked for); Threads, the Inbox's tab, draws New Chat's paper plane.
 const stroke = (paths: readonly string[]): VoltMobileStrokeIcon => paths.map(d => ['path', { d }] as const);
-const HOME_ICON = stroke([
-	'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8',
-	'M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
-]);
-const INBOX_ICON = stroke(AGENT_HOME_INBOX_ICON_PATHS);
+const HOME_ICON = stroke(AGENT_HOME_INBOX_ICON_PATHS);
+const THREADS_ICON = stroke([AGENT_HOME_NEW_CHAT_ICON_PATH]);
 const PULL_REQUESTS_ICON = stroke(AGENT_HOME_PULL_REQUESTS_ICON_PATHS);
 const AUTOMATIONS_ICON = stroke([AGENT_HOME_AUTOMATIONS_ICON_PATH]);
 const SETTINGS_ICON = stroke(AGENT_HOME_SETTINGS_ICON_PATHS);
@@ -426,7 +423,7 @@ function registerDefaultDestinations(): IDisposable {
 		id: 'home',
 		strokeIcon: HOME_ICON,
 		label: localize('voltMobile.nav.home', "Home"),
-		icon: Codicon.home,
+		icon: Codicon.inbox,
 		order: 10,
 		open: async accessor => {
 			const instantiationService = accessor.get(IInstantiationService);
@@ -439,11 +436,14 @@ function registerDefaultDestinations(): IDisposable {
 		},
 	}));
 
+	// Threads: the Inbox (what waits on the user), under the name and paper plane the user asked for.
+	// The id stays 'inbox': the chat's Back and the other surfaces find the tab by it.
 	store.add(VoltMobileDestinations.register({
 		id: 'inbox',
-		strokeIcon: INBOX_ICON,
-		label: localize('voltMobile.nav.inbox', "Inbox"),
-		icon: Codicon.inbox,
+		strokeIcon: THREADS_ICON,
+		label: localize('voltMobile.nav.threads', "Threads"),
+		shortLabel: localize('voltMobile.nav.threads.short', "Threads"),
+		icon: Codicon.send,
 		order: 20,
 		badge: accessor => accessor.getIfExists(IAgentInboxService)?.model.needsYou.length ?? 0,
 		open: async accessor => {

@@ -513,11 +513,14 @@ export function usageResetLabel(resetsAt: number | undefined, now: number): stri
 	return localize('voltMobile.home.usage.resetsDays', "Resets in {0}d", Math.round(hours / 24));
 }
 
-/** Home's Usage card, in the words it shows. Without a limit it is the compact card: a name and one line. */
+/**
+ * Home's Usage, the last segment of the grouped card, in the words it shows. Without a limit it is
+ * one line, as the rows above it are; with one, the limit's bar and captions go under that line.
+ */
 export interface IVoltMobileHomeUsageCard {
-	/** The line under "Usage" on the compact card. */
+	/** What the segment says of itself when read out: today's spend, else what Usage is for. */
 	readonly subtitle: string;
-	/** "$4.20 today", at the card's end when the limit has the rest of it. */
+	/** "$4.20 today", at the line's end where the rows above have their counts; none while unknown. */
 	readonly spend?: string;
 	readonly limit?: { readonly label: string; readonly percent: number; readonly tone: 'normal' | 'warning' | 'danger'; readonly resets?: string };
 }
@@ -530,7 +533,7 @@ export function homeUsageCard(usage: IVoltMobileHomeUsage | undefined, now: numb
 	const spend = usage?.spendTodayUsd === undefined ? undefined : usageSpendLabel(usage.spendTodayUsd);
 	const subtitle = spend ?? localize('voltMobile.home.usage.subtitle', "Spend and limits across your agents");
 	if (!usage?.limit) {
-		return { subtitle };
+		return { subtitle, ...(spend ? { spend } : {}) };
 	}
 	const percent = usage.limit.usedPercent;
 	const tone = percent >= USAGE_DANGER_PERCENT ? 'danger' : percent >= USAGE_WARNING_PERCENT ? 'warning' : 'normal';
@@ -581,6 +584,7 @@ export type VoltMobileHomeRow =
 	| { readonly type: 'stats'; readonly id: string; readonly stats: readonly IVoltMobileHomeStat[] }
 	/** Home: one row of the grouped card. */
 	| { readonly type: 'nav'; readonly id: string; readonly group: IVoltMobileHomeGroup; readonly first: boolean; readonly last: boolean }
+	/** Home: usage, the grouped card's last segment. */
 	| { readonly type: 'usage'; readonly id: string; readonly card: IVoltMobileHomeUsageCard }
 	/** Home: "Recent", with the words that open the full list at its end. */
 	| { readonly type: 'heading'; readonly id: string; readonly label: string; readonly action: string }
@@ -705,7 +709,8 @@ export interface IVoltMobileHomeInput {
 
 /**
  * Home's rows, top to bottom: the connection's card while it is down, the four counts, the grouped
- * card (every chat, projects, settled, archived), usage, then the latest chats under "Recent".
+ * card (every chat, projects, settled, archived, then usage as its last segment), then the latest
+ * chats under "Recent".
  */
 export function homeRows(input: IVoltMobileHomeInput): VoltMobileHomeRow[] {
 	const { sessions, context } = input;
@@ -716,7 +721,8 @@ export function homeRows(input: IVoltMobileHomeInput): VoltMobileHomeRow[] {
 	}
 	rows.push({ type: 'stats', id: 'home:stats', stats: homeStats(counts) });
 	const groups = homeGroups(counts, mobileProjects(sessions, input.projectOf, context).length);
-	groups.forEach((group, index) => rows.push({ type: 'nav', id: `home:nav:${group.tab}`, group, first: index === 0, last: index === groups.length - 1 }));
+	// Usage closes the card: no group row carries its bottom corners.
+	groups.forEach((group, index) => rows.push({ type: 'nav', id: `home:nav:${group.tab}`, group, first: index === 0, last: false }));
 	rows.push({ type: 'usage', id: 'home:usage', card: homeUsageCard(input.usage, input.now) });
 	const recent = recentChats(sessions, context);
 	if (!recent.length) {
@@ -731,13 +737,14 @@ export function homeRows(input: IVoltMobileHomeInput): VoltMobileHomeRow[] {
 /**
  * Which of a page's rows are segments of a group, and where each stands in its group (the corners
  * it carries), by the row's id. Chats, projects, comparisons and the Inbox's rows that follow one
- * another are one group, and so are the grouped card's rows; a title, a card or a notice is no
- * segment and parts the groups around it.
+ * another are one group, and so are the grouped card's rows with Usage under them; a title, a card
+ * or a notice is no segment and parts the groups around it.
  */
 export function homeRowSegments(rows: readonly VoltMobileHomeRow[]): Map<string, VoltSegmentPosition> {
 	return segmentPositionsById(rows, row => row.id, row => {
 		switch (row.type) {
-			case 'nav': return 'nav';
+			case 'nav':
+			case 'usage': return 'nav';
 			case 'chat':
 			case 'project':
 			case 'runGroup':
@@ -777,9 +784,12 @@ export const VOLT_MOBILE_HOME_NOTICE_HEIGHT = 104;
 export const VOLT_MOBILE_HOME_STATS_HEIGHT = 160;
 /** A row of the grouped card: a one-line segment (56px) and the gap under it. */
 export const VOLT_MOBILE_HOME_NAV_HEIGHT = segmentRowHeight();
-/** The compact Usage card, and the one with a limit's bar and its lines. */
-export const VOLT_MOBILE_HOME_USAGE_HEIGHT = 88;
-export const VOLT_MOBILE_HOME_USAGE_TALL = 120;
+/**
+ * Usage, a segment of the grouped card: one line as tall as the rows above it, or that line (56px)
+ * with the limit's bar and captions under it (44px more), each with the gap under it.
+ */
+export const VOLT_MOBILE_HOME_USAGE_HEIGHT = segmentRowHeight();
+export const VOLT_MOBILE_HOME_USAGE_TALL = segmentRowHeight(56 + 44);
 export const VOLT_MOBILE_HOME_HEADING_HEIGHT = 60;
 export const VOLT_MOBILE_HOME_BLANK_HEIGHT = 296;
 

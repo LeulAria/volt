@@ -89,7 +89,6 @@ const RELOAD_WINDOW_COMMAND_ID = 'workbench.action.reloadWindow';
 
 /** What a tap on a part of a row does, by the part's `data-home-action`. */
 const STAT_ACTION = 'tab:';
-const USAGE_ACTION = 'usage';
 const SEE_ALL_ACTION = 'seeAll';
 
 type ChatRow = Extract<VoltMobileHomeRow, { type: 'chat' }>;
@@ -610,9 +609,11 @@ class NavRenderer implements IListRenderer<VoltMobileHomeRow, INavTemplate> {
 	disposeTemplate(): void { }
 }
 
+/** Three bars on a corner (Lucide's chart-column): Usage's tile. */
+const USAGE_ICON: VoltMobileStrokeIcon = strokes(line('M3 3v16a2 2 0 0 0 2 2h16'), line('M18 17V9'), line('M13 17V5'), line('M8 17v-3'));
+
 interface IUsageTemplate {
-	readonly card: HTMLElement;
-	readonly subtitle: HTMLElement;
+	readonly row: HTMLElement;
 	readonly spend: HTMLElement;
 	readonly meter: HTMLElement;
 	readonly fill: HTMLElement;
@@ -621,47 +622,58 @@ interface IUsageTemplate {
 	readonly resets: HTMLElement;
 }
 
+/**
+ * Usage, the grouped card's last segment: its tile, "Usage", today's spend and the chevron on one
+ * line as the rows above have theirs; with a limit, its bar and captions under that line.
+ */
 class UsageRenderer implements IListRenderer<VoltMobileHomeRow, IUsageTemplate> {
 	readonly templateId = 'usage';
 
+	constructor(private readonly segmentOf: SegmentOf) { }
+
 	renderTemplate(container: HTMLElement): IUsageTemplate {
-		frameRow(container);
-		const card = append(container, $('.volt-mobile-home-usage.volt-touch-card'));
-		card.setAttribute('role', 'button');
-		card.dataset.homeAction = USAGE_ACTION;
-		const top = append(card, $('.top'));
-		append(top, $('span.icon')).appendChild(renderIcon(Codicon.graph));
-		const text = append(top, $('.text'));
-		append(text, $('.name')).textContent = localize('voltMobile.home.usage', "Usage");
-		const subtitle = append(text, $('.subtitle'));
-		const spend = append(top, $('span.spend'));
+		// As the rows above: the list's row is what a finger presses; its surface takes the tint and the ripple.
+		container.classList.add('volt-mobile-home-frame-row');
+		const row = append(container, $('.volt-mobile-home-usage'));
+		const top = append(row, $('.top'));
+		const icon = append(top, $('span.icon.volt-seg-tile'));
+		icon.setAttribute('aria-hidden', 'true');
+		icon.appendChild(renderStrokeIcon(icon.ownerDocument, USAGE_ICON, 'volt-mobile-home-glyph'));
+		append(top, $('span.label')).textContent = localize('voltMobile.home.usage', "Usage");
+		const spend = append(top, $('span.count'));
 		append(top, $('span.chevron')).appendChild(renderIcon(Codicon.chevronRight));
-		const meter = append(card, $('.meter'));
+		const meter = append(row, $('.meter'));
 		const fill = append(meter, $('span.fill'));
-		const caption = append(card, $('.caption'));
-		return { card, subtitle, spend, meter, fill, caption, limit: append(caption, $('span.limit')), resets: append(caption, $('span.resets')) };
+		const caption = append(row, $('.caption'));
+		return { row, spend, meter, fill, caption, limit: append(caption, $('span.limit')), resets: append(caption, $('span.resets')) };
 	}
 
 	renderElement(element: VoltMobileHomeRow, _index: number, template: IUsageTemplate): void {
 		const { card } = element as UsageRow;
 		const limit = card.limit;
-		template.card.className = `volt-mobile-home-usage volt-touch-card${limit ? ` has-limit tone-${limit.tone}` : ''}`;
-		// With a limit the card is the name, today's spend, the bar and its two captions; without, a name and one line.
-		template.subtitle.textContent = card.subtitle;
-		template.subtitle.hidden = !!limit;
+		template.row.classList.toggle('has-limit', !!limit);
+		for (const tone of ['normal', 'warning', 'danger'] as const) {
+			template.row.classList.toggle(`tone-${tone}`, limit?.tone === tone);
+		}
+		// The grouped card's last segment; without the page's segments, by where Usage always stands.
+		setVoltSegment(template.row, this.segmentOf(element) ?? 'last');
 		template.spend.textContent = card.spend ?? '';
-		template.spend.hidden = !limit || !card.spend;
+		template.spend.hidden = !card.spend;
 		template.meter.hidden = !limit;
 		template.caption.hidden = !limit;
 		if (limit) {
 			template.fill.style.width = `${limit.percent}%`;
-			template.limit.textContent = localize('voltMobile.home.usage.limit', "{0} {1}%", limit.label, limit.percent);
+			template.limit.textContent = usageLimitLine(limit);
 			template.resets.textContent = limit.resets ?? '';
 		}
-		template.card.setAttribute('aria-label', [localize('voltMobile.home.usage', "Usage"), card.spend ?? (limit ? undefined : card.subtitle), limit ? template.limit.textContent : undefined, limit?.resets].filter(Boolean).join(', '));
 	}
 
 	disposeTemplate(): void { }
+}
+
+/** The limit's caption under Usage's bar: the window's name and how full it is ("Codex 5h limit 42%"). */
+function usageLimitLine(limit: NonNullable<UsageRow['card']['limit']>): string {
+	return localize('voltMobile.home.usage.limit', "{0} {1}%", limit.label, limit.percent);
 }
 
 interface IHeadingTemplate {
@@ -797,7 +809,7 @@ function rowAriaLabel(row: VoltMobileHomeRow): string {
 		case 'notice': return `${row.notice.title}. ${row.notice.body}`;
 		case 'stats': return row.stats.map(stat => `${stat.label} ${stat.count}`).join(', ');
 		case 'nav': return `${row.group.label}, ${row.group.count}`;
-		case 'usage': return localize('voltMobile.home.usage', "Usage");
+		case 'usage': return [localize('voltMobile.home.usage', "Usage"), row.card.spend ?? row.card.subtitle, row.card.limit ? usageLimitLine(row.card.limit) : undefined, row.card.limit?.resets].filter(Boolean).join(', ');
 		case 'heading': return row.label;
 		case 'blank': return localize('voltMobile.home.empty.chats', "No chats yet");
 	}
@@ -849,9 +861,6 @@ export class VoltMobileHome extends Disposable {
 	private readonly placeStore = this._register(new DisposableStore());
 	private tabs: ITab[] = [];
 	private markRead: HTMLButtonElement | undefined;
-	/** The header's magnifier: the search field is on the page only after a tap on it. */
-	private searchButton: HTMLButtonElement | undefined;
-	private searchOpen = false;
 
 	private place: VoltMobileHomePlace | undefined;
 	private chatsPage: VoltMobileChatsPage = 'home';
@@ -921,11 +930,11 @@ export class VoltMobileHome extends Disposable {
 		this.backButton.appendChild(renderIcon(Codicon.chevronLeft));
 		this._register(addDisposableListener(this.backButton, 'click', () => this.back()));
 		this.title = append(header, $('h1.title'));
-		this.actions = append(header, $('.actions'));
 
-		// The search field: a pill under the title, there only once the header's magnifier is tapped.
-		// That tap is the user asking to type, so it alone gives the field the keyboard.
-		this.search = append(this.element, $('.volt-mobile-home-search'));
+		// The search field: an outlined pill in the header of Threads and of the list of chats, always
+		// there, never focused by the page: only a tap on it (or Home's magnifier) gives it the keyboard.
+		// Home has none: its magnifier opens the list with the field ready to type in.
+		this.search = append(header, $('.volt-mobile-home-search'));
 		this.search.hidden = true;
 		append(this.search, $('span.glass')).appendChild(renderIcon(Codicon.search));
 		this.searchInput = append(this.search, $('input')) as HTMLInputElement;
@@ -937,7 +946,10 @@ export class VoltMobileHome extends Disposable {
 		this.searchInput.setAttribute('autocorrect', 'off');
 		this.searchClear = append(this.search, $('button.clear')) as HTMLButtonElement;
 		this.searchClear.type = 'button';
+		this.searchClear.setAttribute('aria-label', localize('voltMobile.home.search.clear', "Clear Search"));
 		this.searchClear.appendChild(renderIcon(Codicon.close));
+		// After the field in the header: the page's buttons end the row.
+		this.actions = append(header, $('.actions'));
 		this._register(addDisposableListener(this.searchInput, 'input', () => {
 			this.query = this.searchInput.value;
 			this.syncSearchClear();
@@ -949,14 +961,8 @@ export class VoltMobileHome extends Disposable {
 				this.searchInput.blur();
 			}
 		}));
-		// The cross empties the field first; on an empty field it puts the search away.
-		this._register(addDisposableListener(this.searchClear, 'click', () => {
-			if (this.query) {
-				this.setQuery('');
-			} else if (this.place !== 'inbox') {
-				this.setSearchOpen(false);
-			}
-		}));
+		// The cross shows only while something is typed (voltMobileHome.css), and empties the field.
+		this._register(addDisposableListener(this.searchClear, 'click', () => this.setQuery('')));
 		this.syncSearchClear();
 
 		this.tabsBar = append(this.element, $('.volt-mobile-home-tabs'));
@@ -970,7 +976,7 @@ export class VoltMobileHome extends Disposable {
 		const segmentOf: SegmentOf = row => this.segments.get(row.id);
 		const renderers = [
 			new ChatRenderer(segmentOf), new RunGroupRenderer(segmentOf), new SectionRenderer(), new ProjectRenderer(segmentOf), new InboxRenderer(segmentOf), new RecentRenderer(segmentOf),
-			new StatsRenderer(), new NavRenderer(segmentOf), new UsageRenderer(), new HeadingRenderer(), new NoticeRenderer(() => this.retryConnection()), new BlankRenderer(() => this.newChat()),
+			new StatsRenderer(), new NavRenderer(segmentOf), new UsageRenderer(segmentOf), new HeadingRenderer(), new NoticeRenderer(() => this.retryConnection()), new BlankRenderer(() => this.newChat()),
 		];
 		this.list = this._register(instantiationService.createInstance(WorkbenchList<VoltMobileHomeRow>, 'VoltMobileHome', this.listHost, new HomeDelegate(), renderers, {
 			identityProvider: { getId: (row: VoltMobileHomeRow) => row.id },
@@ -980,7 +986,7 @@ export class VoltMobileHome extends Disposable {
 			paddingBottom: VOLT_MOBILE_STATUS_PILL_ROOM,
 			accessibilityProvider: {
 				getWidgetAriaLabel: () => this.place === 'inbox'
-					? localize('voltMobile.nav.inbox', "Inbox")
+					? localize('voltMobile.nav.threads', "Threads")
 					: this.chatsPage === 'home' ? localize('voltMobile.nav.home', "Home") : localize('voltMobile.nav.chats', "Chats"),
 				getAriaLabel: rowAriaLabel,
 			},
@@ -1076,7 +1082,7 @@ export class VoltMobileHome extends Disposable {
 			this.chatsPage = 'home';
 			this.homeScrollTop = 0;
 			this.project = undefined;
-			this.setSearchOpen(false, false);
+			this.resetSearch(false);
 			this.renderChrome();
 			this.list.scrollTop = 0;
 		}
@@ -1122,20 +1128,14 @@ export class VoltMobileHome extends Disposable {
 		this.tabsTrack.replaceChildren();
 		this.tabs = [];
 		this.markRead = undefined;
-		this.searchButton = undefined;
 		const inbox = this.place === 'inbox';
 		this.element.dataset.place = this.place;
 		this.element.dataset.page = inbox ? 'inbox' : this.chatsPage;
 
-		// The Inbox's header is the Pull Requests page's: the search field always there, New Thread
-		// beside it, the filters as chips under them. Shown, never focused: only a tap on it types.
-		if (inbox) {
-			this.header.insertBefore(this.search, this.actions);
-			this.search.hidden = false;
-		} else if (this.search.parentElement !== this.element) {
-			this.element.insertBefore(this.search, this.tabsBar);
-			this.search.hidden = !this.searchOpen;
-		}
+		// Threads' header is the Pull Requests page's: the search field always there, New Thread beside
+		// it, the filters as chips under them. The list of chats has the same field between its chevron
+		// and New Chat. Home has a title and its two buttons instead.
+		this.search.hidden = this.onHome;
 
 		if (inbox) {
 			const label = localize('voltMobile.inbox.markAllRead', "Mark All as Read");
@@ -1147,22 +1147,18 @@ export class VoltMobileHome extends Disposable {
 				button.hidden = true;
 				void this.lifecycle.markAllRead();
 			}));
+			// A leading plus on its own 16px square, the words after it (voltMobileHome.css).
 			const newThread = append(this.actions, $('button.volt-mobile-home-new')) as HTMLButtonElement;
 			newThread.type = 'button';
-			newThread.textContent = localize('voltMobile.inbox.newThread', "New Thread");
+			append(newThread, $('span.plus')).appendChild(renderIcon(Codicon.add));
+			append(newThread, $('span.text')).textContent = localize('voltMobile.inbox.newThread', "New Thread");
 			this.placeStore.add(addDisposableListener(newThread, 'click', () => this.newChat()));
 		} else {
-			const search = this.searchButton = this.action(Codicon.search, localize('voltMobile.home.search', "Search"));
-			search.setAttribute('aria-expanded', String(this.searchOpen));
-			this.placeStore.add(addDisposableListener(search, 'click', () => {
-				if (this.onHome) {
-					// Search is the list's: every chat comes on with its field open, as this tap asked.
-					this.pushList('all', true);
-					return;
-				}
-				voltHaptic('tick');
-				this.setSearchOpen(!this.searchOpen);
-			}));
+			if (this.onHome) {
+				// Search is the list's: every chat comes on with its field ready to type in, as this tap asked.
+				const search = this.action(Codicon.search, localize('voltMobile.home.search', "Search"));
+				this.placeStore.add(addDisposableListener(search, 'click', () => this.pushList('all', true)));
+			}
 			// New Chat's paper plane, the one the title bar's New Agent button and the desktop's New Chat row draw.
 			const compose = this.action(undefined, localize('voltMobile.home.newChat', "New Chat"));
 			compose.appendChild(createNewChatMark(compose.ownerDocument, 'volt-mobile-home-action-svg'));
@@ -1185,8 +1181,9 @@ export class VoltMobileHome extends Disposable {
 		this.syncTabs();
 	}
 
+	/** A segment of the header's group of icon buttons; a card to the touch, so its ripple keeps the segment's corners. */
 	private action(icon: ThemeIcon | undefined, label: string): HTMLButtonElement {
-		const button = append(this.actions, $('button.volt-mobile-home-action')) as HTMLButtonElement;
+		const button = append(this.actions, $('button.volt-mobile-home-action.volt-touch-card')) as HTMLButtonElement;
 		button.type = 'button';
 		button.setAttribute('aria-label', label);
 		if (icon) {
@@ -1229,7 +1226,7 @@ export class VoltMobileHome extends Disposable {
 		this.backButton.setAttribute('aria-label', project ? localize('voltMobile.home.back.projects', "Back to Projects") : localize('voltMobile.home.back.home', "Back to Home"));
 		this.element.classList.toggle('is-pushed', !inbox && !home);
 		this.title.textContent = inbox
-			? localize('voltMobile.nav.inbox', "Inbox")
+			? localize('voltMobile.nav.threads', "Threads")
 			: home ? localize('voltMobile.nav.home', "Home")
 				: project ? project.name || localize('voltMobile.home.project', "Project")
 					: localize('voltMobile.nav.chats', "Chats");
@@ -1250,9 +1247,11 @@ export class VoltMobileHome extends Disposable {
 				}
 			}
 		}
-		this.searchInput.placeholder = inbox ? localize('voltMobile.inbox.search', "Search inbox") : this.chatsTab === 'projects' && !this.project
-			? localize('voltMobile.home.search.projects', "Find a project")
-			: localize('voltMobile.home.search.chats', "Search chats");
+		// The list of chats has no title: the field's words say what the page is.
+		this.searchInput.placeholder = inbox ? localize('voltMobile.threads.search', "Search threads")
+			: project ? localize('voltMobile.home.search.project', "Search {0}", project.name || localize('voltMobile.home.project', "Project"))
+				: this.chatsTab === 'projects' ? localize('voltMobile.home.search.projects', "Find a project")
+					: localize('voltMobile.home.search.chats', "Search chats");
 		this.searchInput.setAttribute('aria-label', this.searchInput.placeholder);
 	}
 
@@ -1274,48 +1273,38 @@ export class VoltMobileHome extends Disposable {
 		}
 	}
 
+	/** The cross shows while something is typed. */
 	private syncSearchClear(): void {
 		this.search.classList.toggle('has-query', !!this.query);
-		this.searchClear.setAttribute('aria-label', this.query
-			? localize('voltMobile.home.search.clear', "Clear Search")
-			: localize('voltMobile.home.search.close', "Close Search"));
 	}
 
-	/**
-	 * Shows the search field under the title, or puts it away with what was typed in it. Opened by
-	 * the magnifier, the field takes the keyboard: that tap asked for it. Nothing else focuses it.
-	 */
-	private setSearchOpen(open: boolean, refresh = true): void {
+	/** Empties the field and lets go of the keyboard: another page or place starts with every row. */
+	private resetSearch(refresh = true): void {
 		const had = this.query;
-		this.searchOpen = open;
-		this.search.hidden = !open;
-		this.searchButton?.classList.toggle('active', open);
-		this.searchButton?.setAttribute('aria-expanded', String(open));
-		if (open) {
-			voltFocusForUser(this.searchInput);
-			return;
-		}
 		this.searchInput.blur();
 		this.setQuery('', refresh && !!had);
 	}
 
 	//#region Home and the list pushed over it
 
-	/** The full list of chats on `tab`, over Home; with `search`, its field open and ready to type in. */
+	/**
+	 * The full list of chats on `tab`, over Home; with `search` (Home's magnifier), its field takes the
+	 * keyboard: that tap asked to type. Nothing else focuses it.
+	 */
 	private pushList(tab: VoltMobileChatsTab, search = false): void {
 		voltHaptic('tick');
 		this.homeScrollTop = this.list.scrollTop;
 		this.chatsTab = tab;
 		this.showPage('list', 'push');
 		if (search) {
-			this.setSearchOpen(true);
+			voltFocusForUser(this.searchInput);
 		}
 	}
 
 	private showPage(page: VoltMobileChatsPage, motion: 'push' | 'pop'): void {
 		this.chatsPage = page;
 		this.project = undefined;
-		this.setSearchOpen(false, false);
+		this.resetSearch(false);
 		this.clearPicked();
 		this.renderChrome();
 		this.refresh(true);
@@ -1446,12 +1435,11 @@ export class VoltMobileHome extends Disposable {
 				}
 				return;
 			case 'usage':
+				// A segment of the grouped card: the whole row opens it, as the rows above open theirs.
 				this.clearPicked();
-				if (tappedAction(event) === USAGE_ACTION) {
-					voltHaptic('tick');
-					// Usage takes the chat's place: the list gives way to it.
-					void Promise.resolve(this.commandService.executeCommand(OPEN_AGENT_USAGE_COMMAND_ID)).finally(() => this.leave());
-				}
+				voltHaptic('tick');
+				// Usage takes the chat's place: the list gives way to it.
+				void Promise.resolve(this.commandService.executeCommand(OPEN_AGENT_USAGE_COMMAND_ID)).finally(() => this.leave());
 				return;
 			case 'project':
 				this.openProject(row.project);
