@@ -98,14 +98,16 @@
 
 /*
  * On a phone the sheet is the page's own surface, lifted by the dim behind it: no border, 28px top
- * corners, the grabber VoltSheet draws. A tablet keeps the sheet's card (voltMobile.css).
+ * corners, the grabber VoltSheet draws. A tablet keeps the sheet's card (voltMobile.css). No shadow:
+ * a wide blurred one on this layer, which rises on its own, left stale tiles of the page behind it
+ * in Chrome on Android (seen in Chrome's own frame); the dim already lifts it.
  */
 .monaco-workbench.volt-mobile-phone .volt-sheet.volt-mobile-install-sheet {
 	border-top: 0;
 	border-radius: 28px 28px 0 0;
 	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
 	color: var(--vscode-foreground);
-	box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.32);
+	box-shadow: none;
 }
 
 /*
