@@ -2384,9 +2384,11 @@
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat.spent .volt-usage-headline {
-	font-size: 32px;
+	font-size: 34px;
 	line-height: 40px;
-	font-weight: 700;
+	font-weight: 600;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat.spent .volt-usage-subline {
@@ -2398,26 +2400,48 @@
 	white-space: normal;
 }
 
-/* Next reset and First to run dry: two cards, label over value. */
+/*
+ * Next reset and First to run dry: one segmented pair, as Home's counts. Each reads top to bottom by
+ * weight: what it is (a quiet label), how long (the figure, large), then which limit (with its mark).
+ */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: 8px;
+	gap: var(--volt-seg-gap, 2px);
+	margin-top: 20px;
 	padding-bottom: 0;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat {
 	display: flex;
 	flex-direction: column;
-	gap: 8px;
+	align-items: flex-start;
+	gap: 6px;
 	min-width: 0;
-	padding: 12px;
-	border-radius: 12px;
-	background: var(--volt-usage-panel);
+	padding: 14px 16px 16px;
+	border-radius: var(--volt-seg-r-inner, 4px);
+	background: var(--volt-seg-fill, var(--volt-usage-panel));
+	text-align: left;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat:first-child {
+	border-top-left-radius: var(--volt-seg-r, 24px);
+	border-bottom-left-radius: var(--volt-seg-r, 24px);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat:last-child {
+	border-top-right-radius: var(--volt-seg-r, 24px);
+	border-bottom-right-radius: var(--volt-seg-r, 24px);
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .label {
+	justify-content: flex-start;
 	margin-bottom: 0;
+	color: var(--volt-usage-muted);
+	font-size: 13px;
+	font-weight: 500;
+	letter-spacing: 0;
+	text-transform: none;
 	white-space: normal;
 }
 
@@ -2444,10 +2468,23 @@
 	white-space: nowrap;
 }
 
+/* How long: the card's figure, first and large. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value > .muted {
+	order: -1;
 	flex: 1 0 100%;
 	min-width: 0;
+	margin-bottom: 2px;
+	color: var(--vscode-foreground);
+	font-size: 20px;
+	line-height: 26px;
+	font-weight: 600;
 	font-variant-numeric: tabular-nums;
+}
+
+/* Which limit: its mark and name, under the figure, smaller. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value {
+	font-size: 14px;
+	font-weight: 500;
 }
 
 /* "Every limit is on pace" is a sentence with no figure after it: it wraps instead. */

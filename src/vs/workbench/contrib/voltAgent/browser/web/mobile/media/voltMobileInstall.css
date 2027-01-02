@@ -186,8 +186,7 @@
 	text-wrap: balance;
 }
 
-/* The line icons: drawn by stroke in the text's colour. */
-.volt-mobile-install-benefits svg,
+/* The steps' line icons: drawn by stroke in the text's colour. */
 .volt-mobile-install-step-icon > svg {
 	flex: none;
 	width: 20px;
@@ -197,28 +196,6 @@
 	stroke-width: 1.6;
 	stroke-linecap: round;
 	stroke-linejoin: round;
-}
-
-/* What an installed Volt does: an icon and one line each. */
-.volt-mobile-install-benefits {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-	margin: 24px 0 0;
-	padding: 0 4px;
-	list-style: none;
-}
-
-.volt-mobile-install-benefits > li {
-	display: flex;
-	align-items: center;
-	gap: 14px;
-	font-size: 15px;
-	line-height: 20px;
-}
-
-.volt-mobile-install-benefits > li > svg {
-	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
 }
 
 /* The two steps as one segmented group, as the phone's lists (voltMobile.css, "Segmented lists"). */

@@ -3001,6 +3001,14 @@
 	font-size: 24px;
 }
 
+/* The groups' icons alone, no tile behind them (asked). */
+.monaco-workbench.volt-mobile-phone .volt-mobile-profile .volt-seg-tile {
+	width: 24px;
+	height: 24px;
+	background: none;
+	color: var(--vscode-descriptionForeground);
+}
+
 .monaco-workbench .volt-mobile-profile .volt-seg-tile .codicon[class*='codicon-'] {
 	font-size: 20px;
 }
@@ -4401,8 +4409,8 @@
 
 /* A tab's first page (Pull Requests, Automations): its name as the page's large title, on the page line. */
 .monaco-workbench.volt-mobile-phone .volt-mobile-page-header.root > .volt-mobile-page-title {
-	font-size: 24px;
-	line-height: 30px;
+	font-size: 20px;
+	line-height: 26px;
 	letter-spacing: -0.01em;
 }
 

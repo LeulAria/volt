@@ -93,7 +93,7 @@
 	box-sizing: border-box;
 }
 
-/* A first-level page's title (Home): 24px at weight 500, as asked, not a 30px bold one. */
+/* A first-level page's title (Home): 20px at weight 500, as the other tabs' page headers. */
 .volt-mobile-home-header > .title {
 	flex: 1;
 	min-width: 0;
@@ -101,7 +101,7 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 24px;
+	font-size: 20px;
 	line-height: 32px;
 	font-weight: 500;
 	letter-spacing: -0.01em;
@@ -913,16 +913,15 @@
 	border-bottom-right-radius: var(--volt-seg-r, 24px);
 }
 
-/* The rows' 40px tile (voltMobile.css `.volt-seg-tile`), 12px from the card's top and bottom. */
+/* The icon alone, no tile behind it (asked): 24px, in the quiet foreground. */
 .volt-mobile-home-stat > .icon {
 	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 40px;
-	height: 40px;
-	border-radius: 12px;
-	background: var(--volt-seg-tile);
+	width: 24px;
+	height: 24px;
+	background: none;
 	color: var(--vmh-fg-secondary);
 }
 
@@ -953,7 +952,6 @@
 .volt-mobile-home-stat[data-stat='pinned'] { --vmh-tone: var(--vscode-charts-purple, #b180d7); }
 
 .volt-mobile-home-stat:not(.none) > .icon {
-	background: color-mix(in srgb, var(--vmh-tone) 18%, var(--vmh-card));
 	color: color-mix(in srgb, var(--vmh-tone) 82%, var(--vmh-fg));
 }
 
@@ -1031,6 +1029,13 @@
 .volt-mobile-home-usage > .top > .icon {
 	background: color-mix(in srgb, var(--vmh-tone, var(--vmh-fg-secondary)) 16%, var(--vmh-card));
 	color: color-mix(in srgb, var(--vmh-tone, var(--vmh-fg-secondary)) 82%, var(--vmh-fg));
+}
+
+/* The grouped rows show the icon alone (asked); only Usage keeps its tile. The icon stays centred in a
+ * 40px box so the names line up with Usage's under them. */
+.volt-mobile-home-nav > .icon {
+	width: 40px;
+	background: none;
 }
 
 .monaco-workbench .volt-mobile-home .volt-mobile-home-nav > .icon .codicon[class*='codicon-'] {
