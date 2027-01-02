@@ -202,7 +202,7 @@ class VoltMobileWorkbenchContribution extends Disposable implements IWorkbenchCo
 
 		this._register(trackPhoneEditorDefaults(() => viewport.state.formFactor === VoltFormFactor.Tablet, listener => viewport.onDidChange(listener), VOLT_TABLET_DEFAULTS));
 		// Settings is a tab here: it starts with who is signed in and the workbench's tools.
-		this._register(setSettingsPhoneHeader(instantiationService.createInstance(VoltMobileProfile)));
+		this._register(setSettingsPhoneHeader(this._register(instantiationService.createInstance(VoltMobileProfile))));
 		// The Inbox's count follows its chats.
 		const inbox = instantiationService.invokeFunction(accessor => accessor.getIfExists(IAgentInboxService));
 		if (inbox) {

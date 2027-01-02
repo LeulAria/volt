@@ -2869,16 +2869,33 @@
 	background-color: transparent !important;
 }
 
-/* The account: a group of one row (voltMobile.css, "Segmented lists"), the group's corners all round. */
-.volt-mobile-profile-row {
+/* ---- The profile at the top of Settings (voltMobileProfile.ts) ----------------------------- */
+
+/*
+ * One row of Settings' list, so its height is known before it is drawn: every height here is one
+ * of voltMobileProfileModel.ts PROFILE_METRICS, and a part's room is padding or a margin of its
+ * own. The two cards are groups of one row (the group's corners all round); the groups under them
+ * are the phone's segmented lists (voltMobile.css, "Segmented lists").
+ */
+.volt-mobile-profile {
+	color: var(--vscode-foreground);
+}
+
+/* Room before Settings' own list. */
+.volt-mobile-profile-body {
+	padding-bottom: 12px;
+}
+
+/* Who is signed in: 80px, and 8px to the computer's card. */
+.volt-mobile-profile-account {
 	display: flex;
 	align-items: center;
 	gap: 12px;
 	box-sizing: border-box;
 	width: calc(100% - 2 * var(--volt-seg-inset, 16px));
-	height: 60px;
+	height: 80px;
 	margin: 0 var(--volt-seg-inset, 16px) 8px;
-	padding: 0 12px 0 8px;
+	padding: 0 12px;
 	border: 0;
 	border-radius: var(--volt-seg-r, 24px);
 	background: var(--volt-seg-fill, none);
@@ -2888,24 +2905,30 @@
 	cursor: pointer;
 }
 
-.volt-mobile-profile-row.volt-pressed {
+.volt-mobile-profile-account.volt-pressed {
 	background: var(--volt-seg-fill-pressed);
 }
 
-.volt-mobile-profile-row:disabled {
+.volt-mobile-profile-account:disabled {
 	cursor: default;
 }
 
+.volt-mobile-profile-account > .codicon {
+	flex: none;
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+}
+
+/* The picture, or the name's first letter on a tinted face. */
 .volt-mobile-profile-picture {
 	flex: none;
 	display: grid;
 	place-items: center;
-	width: 44px;
-	height: 44px;
+	width: 56px;
+	height: 56px;
 	border-radius: 50%;
 	overflow: hidden;
 	background: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
-	font-size: 17px;
+	font-size: 22px;
 	font-weight: 600;
 }
 
@@ -2930,19 +2953,203 @@
 }
 
 .volt-mobile-profile-name {
-	font-size: 16px;
+	font-size: 17px;
 	font-weight: 600;
+	line-height: 22px;
+}
+
+.volt-mobile-profile-email {
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+	font-size: 14px;
+	line-height: 18px;
+}
+
+/* The computer: 72px. Its icon and words do nothing under a finger; Retry at its end does. */
+.volt-mobile-profile-computer {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: 72px;
+	margin: 0 var(--volt-seg-inset, 16px);
+	padding: 0 8px 0 0;
+	border-radius: var(--volt-seg-r, 24px);
+	background: var(--volt-seg-fill, none);
+}
+
+.volt-mobile-profile-computer-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 100%;
+	padding-left: 12px;
+}
+
+.volt-mobile-profile-computer-icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 48px;
+	height: 48px;
+	border-radius: 50%;
+	background: var(--volt-seg-tile, color-mix(in srgb, var(--vscode-foreground) 9%, transparent));
+}
+
+/* Over the workbench's own size for a codicon. */
+.monaco-workbench .volt-mobile-profile .volt-mobile-profile-computer-icon .codicon[class*='codicon-'] {
+	font-size: 24px;
+}
+
+.monaco-workbench .volt-mobile-profile .volt-seg-tile .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+/* The connection in a dot and a word, then how many chats the computer has. */
+.volt-mobile-profile-status {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: color-mix(in srgb, var(--vscode-foreground) 72%, transparent);
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.volt-mobile-profile-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--vscode-charts-green, #3fb950);
+}
+
+.volt-mobile-profile-computer[data-state='reconnecting'] .volt-mobile-profile-dot {
+	background: var(--vscode-charts-orange, #d18616);
+}
+
+.volt-mobile-profile-computer[data-state='offline'] .volt-mobile-profile-dot {
+	background: var(--vscode-errorForeground, #f85149);
+}
+
+.volt-mobile-profile-status-label {
+	flex: none;
+}
+
+.volt-mobile-profile-chats {
+	min-width: 0;
+	overflow: hidden;
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A middle dot between the connection and the count. */
+.volt-mobile-profile-chats::before {
+	content: '\00b7';
+	margin-right: 6px;
+}
+
+/* Retry, or Reload: words in the accent, a finger's height tall. */
+.volt-mobile-profile-retry {
+	flex: none;
+	height: 40px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 20px;
+	background: none;
+	color: var(--volt-seg-accent, var(--vscode-textLink-foreground));
+	font: inherit;
+	font-size: 14px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.volt-mobile-profile-retry.volt-pressed {
+	background: var(--volt-seg-fill-pressed);
+}
+
+/* A group's name, on the line its rows' words start at: 44px with the room above and under it. */
+.volt-mobile-profile-label {
+	box-sizing: border-box;
+	height: 44px;
+	padding: 20px 32px 8px;
+	overflow: hidden;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A row: the tile 8px from its start, so the tile sits as far from the side as from top and bottom. */
+.volt-mobile-phone .volt-mobile-profile-group > .volt-mobile-profile-item {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	height: 56px;
+	padding: 0 16px 0 8px;
+	color: var(--vscode-foreground);
+	font: inherit;
+	text-align: left;
+}
+
+.volt-mobile-profile-group > button.volt-mobile-profile-item {
+	cursor: pointer;
+}
+
+.volt-mobile-profile-item-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.volt-mobile-profile-item-text > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-profile-item-label {
+	font-size: 16px;
 	line-height: 20px;
 }
 
-.volt-mobile-profile-detail {
-	color: var(--vscode-descriptionForeground);
+.volt-mobile-profile-item-detail {
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
 	font-size: 13px;
 	line-height: 17px;
 }
 
-.volt-mobile-profile-row > .codicon {
-	color: var(--vscode-descriptionForeground);
+/* A chevron for a page, a check for the computer in use. */
+.volt-mobile-profile-item-end {
+	flex: none;
+	display: flex;
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+}
+
+/* Signing out: its icon and its words in red. */
+.volt-mobile-phone .volt-mobile-profile-group > .volt-mobile-profile-item.danger {
+	color: var(--vscode-errorForeground, #f85149);
+}
+
+/*
+ * What the computers are for, under their group: 8px above two lines. The height is the list's to
+ * know, so a third line is cut rather than let onto the next group.
+ */
+.volt-mobile-profile-note {
+	display: -webkit-box;
+	box-sizing: border-box;
+	height: 44px;
+	padding: 8px 16px 0 32px;
+	overflow: hidden;
+	color: color-mix(in srgb, var(--vscode-foreground) 56%, transparent);
+	font-size: 13px;
+	line-height: 18px;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
 }
 
 /* ---- Tablets: the desktop's layout under a finger ---------------------------------------- */
