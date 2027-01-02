@@ -3,12 +3,13 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// What the phone's Inbox and Chats list (voltMobileHome.ts), worked out from the same chats, Inbox
-// and live work the agent list uses on the desktop. No DOM here: the tabs, their counts, the rows
-// in order and each row's height.
+// What the phone's Home, Inbox and list of chats show (voltMobileHome.ts), worked out from the same
+// chats, Inbox and live work the agent list uses on the desktop. No DOM here: Home's counts, groups,
+// usage and latest chats, the tabs and their counts, the rows in order and each row's height.
 
 import { localize } from '../../../../../../nls.js';
-import { IAgentSessionMeta } from '../../../../../services/voltRuntime/common/history/agentHistory.js';
+import type { IVoltUsageLimitGroup, IVoltUsageSnapshot, VoltUsageProvider } from '../../../../../../platform/voltUsage/common/voltUsage.js';
+import { AgentSessionAttention, IAgentSessionMeta } from '../../../../../services/voltRuntime/common/history/agentHistory.js';
 import { IAgentInboxEntry } from '../../../common/agentInbox.js';
 import { sessionHomeShelf, sessionStamp } from '../../../common/agentSessionStatus.js';
 import { AgentHomeStatusBadgeKind, AgentHomeWorkState, IAgentHomeStatusBadge, sessionWorkState } from '../../home/agentHomeModel.js';
@@ -139,7 +140,10 @@ export function chatsTabHas(tab: VoltMobileChatsTab, session: IAgentSessionMeta,
 	}
 }
 
-export function chatsTabCounts(sessions: readonly IAgentSessionMeta[], context: IVoltMobileHomeContext): Record<Exclude<VoltMobileChatsTab, 'projects'>, number> {
+/** How many chats each of the list's tabs has. Projects are counted by {@link mobileProjects}. */
+export type VoltMobileChatsCounts = Record<Exclude<VoltMobileChatsTab, 'projects'>, number>;
+
+export function chatsTabCounts(sessions: readonly IAgentSessionMeta[], context: IVoltMobileHomeContext): VoltMobileChatsCounts {
 	const counts = { all: 0, needs: 0, working: 0, unread: 0, pinned: 0, settled: 0, archived: 0 };
 	for (const session of sessions) {
 		for (const tab of Object.keys(counts) as (keyof typeof counts)[]) {
@@ -254,6 +258,10 @@ export interface IVoltMobileChatView {
 	readonly avatar?: IVoltMobileAvatar;
 	/** How many things in the chat wait on the user (a reply not read, a question): the count at the row's end. */
 	readonly count?: number;
+	/** What the chat asks of the user: the Inbox tells a question from an approval by it. */
+	readonly attention?: AgentSessionAttention;
+	/** The lines the title takes in the Inbox, measured against the row's width; one when not given. */
+	readonly titleLines?: 1 | 2;
 }
 
 /** What waits on the user in a chat: a finished reply not read yet, and an approval or a question. */
@@ -272,11 +280,295 @@ export function chatWhereLine(view: Pick<IVoltMobileChatView, 'project' | 'branc
 	return parts.join(' · ');
 }
 
+/** The model a chat last ran on, from its labels. */
+export function chatModelName(view: Pick<IVoltMobileChatView, 'tags'>): string | undefined {
+	return view.tags.find(tag => tag.icon === 'model')?.text;
+}
+
+/** Where a chat works, for the quiet line over its title on Home and in the Inbox: the project, then the branch. */
+export function chatPlaceLine(view: Pick<IVoltMobileChatView, 'project' | 'branch'>): string {
+	// allow-any-unicode-next-line
+	return [view.project, view.branch].filter(Boolean).join(' · ');
+}
+
+/** What a chat carries beside its model ("Draft", "2 queued", "1 subagent"), after the model's name. */
+export function chatCarriesLine(view: Pick<IVoltMobileChatView, 'tags'>): string {
+	// allow-any-unicode-next-line
+	return view.tags.filter(tag => tag.icon !== 'model').map(tag => tag.text).join(' · ');
+}
+
+/** Model families with a colour people know them by; any other model gets a hue of its own from its name. */
+const MODEL_HUES: readonly (readonly [RegExp, number])[] = [
+	[/claude|opus|sonnet|haiku|fable|mythos/i, 18],
+	[/gpt|codex|openai|\bo\d/i, 160],
+	[/gemini|antigravity/i, 217],
+	[/grok/i, 268],
+	[/deepseek/i, 232],
+	[/kimi|moonshot/i, 196],
+];
+
+/** The hue (0 to 359) of the dot before a model's name: the same model always gets the same one. */
+export function modelHue(model: string | undefined): number {
+	const name = (model ?? '').trim();
+	for (const [family, hue] of MODEL_HUES) {
+		if (family.test(name)) {
+			return hue;
+		}
+	}
+	return mobileAvatar(name).hue;
+}
+
+//#region The Inbox's rows: what a chat waits on, as an icon and a word in its colour
+
+export type VoltMobileInboxStatusIcon = 'limit' | 'question' | 'approval' | 'working' | 'failed' | 'stopped' | 'done' | 'other';
+export type VoltMobileStatusTone = 'warning' | 'info' | 'danger' | 'success' | 'neutral';
+
+export interface IVoltMobileInboxStatus {
+	readonly icon: VoltMobileInboxStatusIcon;
+	/** The word at the row's top right ("Has a question", "Failed"). */
+	readonly label: string;
+	readonly tone: VoltMobileStatusTone;
+}
+
+/**
+ * A chat's status as the Inbox draws it: a clock at a usage limit, a question mark for a question,
+ * a shield for an approval, a spinner while it works, a cross when it failed and a check when it is
+ * done. A chat whose subagent asks keeps the badge's own words ("Needs you").
+ */
+export function inboxStatus(badge: IAgentHomeStatusBadge | undefined, attention: AgentSessionAttention | undefined): IVoltMobileInboxStatus | undefined {
+	if (!badge) {
+		return undefined;
+	}
+	switch (badge.kind) {
+		case 'limited': return { icon: 'limit', label: localize('voltMobile.inbox.status.usage', "Usage"), tone: 'warning' };
+		case 'input':
+			if (attention === 'question') {
+				return { icon: 'question', label: localize('voltMobile.inbox.status.question', "Has a question"), tone: 'warning' };
+			}
+			if (attention === 'approval') {
+				return { icon: 'approval', label: localize('voltMobile.inbox.status.approval', "Needs approval"), tone: 'warning' };
+			}
+			return { icon: 'question', label: badge.label, tone: 'warning' };
+		case 'working': return { icon: 'working', label: localize('voltMobile.inbox.status.working', "Working"), tone: 'info' };
+		case 'failed': return { icon: 'failed', label: localize('voltMobile.inbox.status.failed', "Failed"), tone: 'danger' };
+		case 'interrupted':
+		case 'stopped': return { icon: 'stopped', label: badge.label, tone: 'warning' };
+		case 'done':
+		case 'woke': return { icon: 'done', label: localize('voltMobile.inbox.status.done', "Done"), tone: 'success' };
+		default: return { icon: 'other', label: badge.label, tone: 'neutral' };
+	}
+}
+
+/**
+ * The line under an Inbox row's title. A chat parked at a usage limit with nothing else to say
+ * says when it resumes (the badge's own words), since its status reads only "Usage".
+ */
+export function inboxPreview(view: Pick<IVoltMobileChatView, 'preview' | 'badge'>): { readonly text: string; readonly error: boolean } | undefined {
+	if (view.preview) {
+		return view.preview;
+	}
+	return view.badge?.kind === 'limited' && view.badge.label ? { text: view.badge.label, error: false } : undefined;
+}
+
+/** Whether a title of `textWidth` pixels needs the second line a row `available` pixels wide allows it. */
+export function inboxTitleLines(textWidth: number, available: number): 1 | 2 {
+	return available > 0 && textWidth > available ? 2 : 1;
+}
+
+//#endregion
+
+//#region Home: the counts, the groups, usage and the latest chats over the full list
+
+/** The four counts at the top of Home. Each opens the list of chats on its tab. */
+export type VoltMobileHomeStatTab = 'needs' | 'working' | 'unread' | 'pinned';
+export const VOLT_MOBILE_HOME_STATS: readonly VoltMobileHomeStatTab[] = ['needs', 'working', 'unread', 'pinned'];
+
+export interface IVoltMobileHomeStat {
+	readonly tab: VoltMobileHomeStatTab;
+	readonly label: string;
+	readonly count: number;
+	/** Something waits on the user: the count is drawn in the warning colour. */
+	readonly attention: boolean;
+}
+
+export function homeStats(counts: Pick<VoltMobileChatsCounts, VoltMobileHomeStatTab>): IVoltMobileHomeStat[] {
+	return VOLT_MOBILE_HOME_STATS.map(tab => ({ tab, label: chatsTabLabel(tab), count: counts[tab], attention: tab === 'needs' && counts[tab] > 0 }));
+}
+
+/** The rows of Home's grouped card: every chat, and the three ways chats are put together or away. */
+export type VoltMobileHomeGroupTab = 'all' | 'projects' | 'settled' | 'archived';
+export const VOLT_MOBILE_HOME_GROUPS: readonly VoltMobileHomeGroupTab[] = ['all', 'projects', 'settled', 'archived'];
+
+export interface IVoltMobileHomeGroup {
+	readonly tab: VoltMobileHomeGroupTab;
+	readonly label: string;
+	readonly count: number;
+}
+
+export function homeGroups(counts: Pick<VoltMobileChatsCounts, 'all' | 'settled' | 'archived'>, projects: number): IVoltMobileHomeGroup[] {
+	return VOLT_MOBILE_HOME_GROUPS.map(tab => ({
+		tab,
+		label: tab === 'all' ? localize('voltMobile.home.group.all', "All chats") : chatsTabLabel(tab),
+		count: tab === 'projects' ? projects : counts[tab],
+	}));
+}
+
+/** Chats under Home's "Recent". */
+export const VOLT_MOBILE_HOME_RECENT = 5;
+
+/** The chats touched last, of the ones the list's All tab has (not snoozed, not archived). */
+export function recentChats(sessions: readonly IAgentSessionMeta[], context: IVoltMobileHomeContext, limit = VOLT_MOBILE_HOME_RECENT): IAgentSessionMeta[] {
+	return newestFirst(sessions.filter(session => chatsTabHas('all', session, context))).slice(0, limit);
+}
+
+/** What Home knows of the user's usage: today's spend and the subscription window nearest its limit. */
+export interface IVoltMobileHomeUsage {
+	readonly spendTodayUsd?: number;
+	readonly limit?: { readonly label: string; readonly usedPercent: number; readonly resetsAt?: number };
+}
+
+const USAGE_PROVIDER_NAMES: Readonly<Record<VoltUsageProvider, string>> = { claude: 'Claude', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', grok: 'Grok' };
+
+/**
+ * Usage for Home's card, from what the usage service has at hand. The spend is what the hours since
+ * `dayStart` cost; the limit is the window that is fullest now (one whose reset has passed is stale
+ * and left out). Undefined when neither is known.
+ */
+export function homeUsage(
+	snapshot: { readonly buckets: readonly Pick<IVoltUsageSnapshot['buckets'][number], 'hour' | 'costUsd'>[] } | undefined,
+	limits: readonly Pick<IVoltUsageLimitGroup, 'provider' | 'windows' | 'error'>[] | undefined,
+	now: number,
+	dayStart: number,
+): IVoltMobileHomeUsage | undefined {
+	let spendTodayUsd: number | undefined;
+	if (snapshot) {
+		spendTodayUsd = 0;
+		for (const bucket of snapshot.buckets) {
+			if (bucket.hour >= dayStart) {
+				spendTodayUsd += bucket.costUsd;
+			}
+		}
+	}
+	let limit: IVoltMobileHomeUsage['limit'];
+	for (const group of limits ?? []) {
+		if (group.error) {
+			continue;
+		}
+		for (const window of group.windows) {
+			if (window.resetsAt !== undefined && window.resetsAt <= now) {
+				continue;
+			}
+			const usedPercent = Math.min(100, Math.max(0, Math.round(window.usedPercent)));
+			if (!limit || usedPercent > limit.usedPercent) {
+				// allow-any-unicode-next-line
+				limit = { label: `${USAGE_PROVIDER_NAMES[group.provider]} · ${window.label}`, usedPercent, ...(window.resetsAt !== undefined ? { resetsAt: window.resetsAt } : {}) };
+			}
+		}
+	}
+	if (spendTodayUsd === undefined && !limit) {
+		return undefined;
+	}
+	return { ...(spendTodayUsd !== undefined ? { spendTodayUsd } : {}), ...(limit ? { limit } : {}) };
+}
+
+/** "$4.20 today": under a cent still reads as something spent, and large sums drop their cents. */
+export function usageSpendLabel(usd: number): string {
+	const amount = usd > 0 && usd < 0.01 ? '<$0.01' : usd >= 100 ? `$${Math.round(usd)}` : `$${usd.toFixed(2)}`;
+	return localize('voltMobile.home.usage.today', "{0} today", amount);
+}
+
+/** "Resets in 2h 10m", for a window that says when it starts over. */
+export function usageResetLabel(resetsAt: number | undefined, now: number): string | undefined {
+	if (resetsAt === undefined) {
+		return undefined;
+	}
+	const minutes = Math.max(1, Math.round((resetsAt - now) / 60_000));
+	if (minutes < 60) {
+		return localize('voltMobile.home.usage.resetsMinutes', "Resets in {0}m", minutes);
+	}
+	const hours = Math.floor(minutes / 60);
+	if (hours < 24) {
+		const rest = minutes % 60;
+		return rest ? localize('voltMobile.home.usage.resetsHoursMinutes', "Resets in {0}h {1}m", hours, rest) : localize('voltMobile.home.usage.resetsHours', "Resets in {0}h", hours);
+	}
+	return localize('voltMobile.home.usage.resetsDays', "Resets in {0}d", Math.round(hours / 24));
+}
+
+/** Home's Usage card, in the words it shows. Without a limit it is the compact card: a name and one line. */
+export interface IVoltMobileHomeUsageCard {
+	/** The line under "Usage" on the compact card. */
+	readonly subtitle: string;
+	/** "$4.20 today", at the card's end when the limit has the rest of it. */
+	readonly spend?: string;
+	readonly limit?: { readonly label: string; readonly percent: number; readonly tone: 'normal' | 'warning' | 'danger'; readonly resets?: string };
+}
+
+/** A window this full is about to stop the agents; this full, it is worth a look. */
+const USAGE_DANGER_PERCENT = 90;
+const USAGE_WARNING_PERCENT = 75;
+
+export function homeUsageCard(usage: IVoltMobileHomeUsage | undefined, now: number): IVoltMobileHomeUsageCard {
+	const spend = usage?.spendTodayUsd === undefined ? undefined : usageSpendLabel(usage.spendTodayUsd);
+	const subtitle = spend ?? localize('voltMobile.home.usage.subtitle', "Spend and limits across your agents");
+	if (!usage?.limit) {
+		return { subtitle };
+	}
+	const percent = usage.limit.usedPercent;
+	const tone = percent >= USAGE_DANGER_PERCENT ? 'danger' : percent >= USAGE_WARNING_PERCENT ? 'warning' : 'normal';
+	const resets = usageResetLabel(usage.limit.resetsAt, now);
+	return { subtitle, ...(spend ? { spend } : {}), limit: { label: usage.limit.label, percent, tone, ...(resets ? { resets } : {}) } };
+}
+
+/** The card Home leads with while the page has lost the computer it works on. */
+export interface IVoltMobileHomeNotice {
+	readonly title: string;
+	readonly body: string;
+	/** The button's word. */
+	readonly action: string;
+}
+
+/**
+ * `reconnecting`: the connection dropped and is being tried again (Retry tries now). `failed`: it
+ * gave up, and only loading the page again connects.
+ */
+export function reconnectNotice(state: 'reconnecting' | 'failed', computer: string | undefined): IVoltMobileHomeNotice {
+	const name = computer?.trim() || localize('voltMobile.home.notice.computer', "your computer");
+	if (state === 'failed') {
+		return {
+			title: localize('voltMobile.home.notice.failed', "Disconnected from {0}", name),
+			body: localize('voltMobile.home.notice.failedBody', "Reload to connect again."),
+			action: localize('voltMobile.home.notice.reload', "Reload"),
+		};
+	}
+	return {
+		title: localize('voltMobile.home.notice.reconnecting', "Reconnecting to {0}", name),
+		body: localize('voltMobile.home.notice.reconnectingBody', "Chats update again once it is back."),
+		action: localize('voltMobile.home.notice.retry', "Retry"),
+	};
+}
+
+//#endregion
+
 export type VoltMobileHomeRow =
 	| { readonly type: 'section'; readonly id: string; readonly label: string; readonly count?: number }
 	| { readonly type: 'chat'; readonly id: string; readonly session: IAgentSessionMeta; readonly view: IVoltMobileChatView }
 	| { readonly type: 'project'; readonly id: string; readonly project: IVoltMobileProject }
-	| { readonly type: 'runGroup'; readonly id: string; readonly group: IVoltMobileRunGroup; readonly age: string };
+	| { readonly type: 'runGroup'; readonly id: string; readonly group: IVoltMobileRunGroup; readonly age: string }
+	/** The Inbox: a chat with what it waits on. */
+	| { readonly type: 'inbox'; readonly id: string; readonly session: IAgentSessionMeta; readonly view: IVoltMobileChatView; readonly status: IVoltMobileInboxStatus | undefined }
+	/** Home: the connection is down. */
+	| { readonly type: 'notice'; readonly id: string; readonly notice: IVoltMobileHomeNotice }
+	/** Home: the four counts, two by two. */
+	| { readonly type: 'stats'; readonly id: string; readonly stats: readonly IVoltMobileHomeStat[] }
+	/** Home: one row of the grouped card. */
+	| { readonly type: 'nav'; readonly id: string; readonly group: IVoltMobileHomeGroup; readonly first: boolean; readonly last: boolean }
+	| { readonly type: 'usage'; readonly id: string; readonly card: IVoltMobileHomeUsageCard }
+	/** Home: "Recent", with the words that open the full list at its end. */
+	| { readonly type: 'heading'; readonly id: string; readonly label: string; readonly action: string }
+	/** Home: one of the latest chats. */
+	| { readonly type: 'recent'; readonly id: string; readonly session: IAgentSessionMeta; readonly view: IVoltMobileChatView }
+	/** Home: no chat to list yet. */
+	| { readonly type: 'blank'; readonly id: string };
 
 /** The line under a chat's title: its failure, else its latest reply, unless that only repeats the title. */
 export function chatPreview(session: IAgentSessionMeta, title: string): { readonly text: string; readonly error: boolean } | undefined {
@@ -380,6 +672,43 @@ export function chatsRows(input: IVoltMobileChatsInput): VoltMobileHomeRow[] {
 	return rows;
 }
 
+export interface IVoltMobileHomeInput {
+	/** {@link listedChats}. */
+	readonly sessions: readonly IAgentSessionMeta[];
+	readonly context: IVoltMobileHomeContext;
+	readonly projectOf: (session: IAgentSessionMeta) => IVoltMobileChatProject;
+	readonly viewOf: (session: IAgentSessionMeta) => IVoltMobileChatView;
+	/** Set while the page has lost its computer. */
+	readonly notice?: IVoltMobileHomeNotice;
+	readonly usage: IVoltMobileHomeUsage | undefined;
+	readonly now: number;
+}
+
+/**
+ * Home's rows, top to bottom: the connection's card while it is down, the four counts, the grouped
+ * card (every chat, projects, settled, archived), usage, then the latest chats under "Recent".
+ */
+export function homeRows(input: IVoltMobileHomeInput): VoltMobileHomeRow[] {
+	const { sessions, context } = input;
+	const counts = chatsTabCounts(sessions, context);
+	const rows: VoltMobileHomeRow[] = [];
+	if (input.notice) {
+		rows.push({ type: 'notice', id: 'home:notice', notice: input.notice });
+	}
+	rows.push({ type: 'stats', id: 'home:stats', stats: homeStats(counts) });
+	const groups = homeGroups(counts, mobileProjects(sessions, input.projectOf, context).length);
+	groups.forEach((group, index) => rows.push({ type: 'nav', id: `home:nav:${group.tab}`, group, first: index === 0, last: index === groups.length - 1 }));
+	rows.push({ type: 'usage', id: 'home:usage', card: homeUsageCard(input.usage, input.now) });
+	const recent = recentChats(sessions, context);
+	if (!recent.length) {
+		rows.push({ type: 'blank', id: 'home:blank' });
+		return rows;
+	}
+	rows.push({ type: 'heading', id: 'home:recent', label: localize('voltMobile.home.section.recent', "Recent"), action: localize('voltMobile.home.seeAll', "See all") });
+	rows.push(...recent.map((session): VoltMobileHomeRow => ({ type: 'recent', id: `recent:${session.id}`, session, view: input.viewOf(session) })));
+	return rows;
+}
+
 //#region Row heights (the list is virtual: every row's height is known before it is drawn)
 
 /** A chat's row: a 48px avatar, the title, then one line (where it works) or two (its latest lines). */
@@ -392,12 +721,42 @@ export function chatRowHeight(view: Pick<IVoltMobileChatView, 'preview'>): numbe
 	return view.preview ? VOLT_MOBILE_CHAT_ROW_TALL : VOLT_MOBILE_CHAT_ROW_HEIGHT;
 }
 
+/**
+ * A row of Home's "Recent" and of the Inbox: where the chat works over its title, then a line each
+ * for its latest words and for its model, when it has them. The Inbox's title may take two lines.
+ */
+export const VOLT_MOBILE_DETAIL_ROW_HEIGHT = 72;
+export const VOLT_MOBILE_DETAIL_ROW_LINE = 22;
+
+export function detailRowHeight(view: Pick<IVoltMobileChatView, 'tags'>, hasPreview: boolean, titleLines: 1 | 2 = 1): number {
+	return VOLT_MOBILE_DETAIL_ROW_HEIGHT + (titleLines - 1 + (hasPreview ? 1 : 0) + (view.tags.length ? 1 : 0)) * VOLT_MOBILE_DETAIL_ROW_LINE;
+}
+
+/** Home's blocks: the card's own height with the room over or under it. */
+export const VOLT_MOBILE_HOME_NOTICE_HEIGHT = 104;
+/** Two rows of 64px cards, 8px between them, 8px over and 16px under. */
+export const VOLT_MOBILE_HOME_STATS_HEIGHT = 160;
+export const VOLT_MOBILE_HOME_NAV_HEIGHT = 52;
+/** The compact Usage card, and the one with a limit's bar and its lines. */
+export const VOLT_MOBILE_HOME_USAGE_HEIGHT = 88;
+export const VOLT_MOBILE_HOME_USAGE_TALL = 120;
+export const VOLT_MOBILE_HOME_HEADING_HEIGHT = 60;
+export const VOLT_MOBILE_HOME_BLANK_HEIGHT = 296;
+
 export function mobileHomeRowHeight(row: VoltMobileHomeRow): number {
 	switch (row.type) {
 		case 'section': return VOLT_MOBILE_SECTION_HEIGHT;
 		case 'project': return VOLT_MOBILE_PROJECT_HEIGHT;
 		case 'runGroup': return VOLT_MOBILE_CHAT_ROW_HEIGHT;
 		case 'chat': return chatRowHeight(row.view);
+		case 'inbox': return detailRowHeight(row.view, !!inboxPreview(row.view), row.view.titleLines);
+		case 'recent': return detailRowHeight(row.view, !!row.view.preview);
+		case 'notice': return VOLT_MOBILE_HOME_NOTICE_HEIGHT;
+		case 'stats': return VOLT_MOBILE_HOME_STATS_HEIGHT;
+		case 'nav': return VOLT_MOBILE_HOME_NAV_HEIGHT;
+		case 'usage': return row.card.limit ? VOLT_MOBILE_HOME_USAGE_TALL : VOLT_MOBILE_HOME_USAGE_HEIGHT;
+		case 'heading': return VOLT_MOBILE_HOME_HEADING_HEIGHT;
+		case 'blank': return VOLT_MOBILE_HOME_BLANK_HEIGHT;
 	}
 }
 

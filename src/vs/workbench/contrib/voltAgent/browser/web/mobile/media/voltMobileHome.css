@@ -4,10 +4,14 @@
  *--------------------------------------------------------------------------------------------*/
 
 /*
- * The phone's Inbox and Chats (voltMobileHome.ts): a page over the agent list. A large title with
- * round actions beside it, a search pill that opens from the magnifier, the tabs as one segmented
- * pill, and rows that read avatar, title, time, latest lines, count. Colours are the workbench
- * theme's, so every Volt theme gets the page.
+ * The phone's Home and Inbox (voltMobileHome.ts): a page over the agent list. A large title with
+ * round actions beside it; on Home four counts, a grouped card, usage and the latest chats; in the
+ * list of chats (pushed over Home, a chevron back) a search pill that opens from the magnifier, the
+ * tabs as one segmented pill and a row per chat; in the Inbox a row per chat with its status as an
+ * icon and a word. Everything is one VS Code list, so the page scrolls as one. Type: 30/700 title,
+ * 20/600 section title, 16 body, 14 secondary, 12 captions, on an 8px grid with 16px margins.
+ * Colours are the workbench theme's, so every Volt theme gets the page. Motion is translate, scale
+ * and opacity only, 180 to 240ms, and none with reduced motion.
  */
 
 /* The part the agent list lives in becomes the page's box (only where it is not positioned already). */
@@ -28,6 +32,10 @@
 	--vmh-fg-quaternary: color-mix(in srgb, var(--vscode-foreground) 38%, transparent);
 	--vmh-fill: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
 	--vmh-stroke: color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+	/* A card's fill and its pressed fill: opaque, a step and two steps off the page. */
+	--vmh-card: color-mix(in srgb, var(--vscode-foreground) 6%, var(--vmh-surface));
+	--vmh-card-pressed: color-mix(in srgb, var(--vscode-foreground) 12%, var(--vmh-surface));
+	--vmh-hairline: color-mix(in srgb, var(--vscode-foreground) 10%, transparent);
 	--vmh-accent: var(--vscode-button-background, #3794ff);
 	--vmh-tonal: color-mix(in srgb, var(--vmh-accent) 26%, var(--vmh-surface));
 	--vmh-info: var(--vscode-charts-blue, #3794ff);
@@ -40,6 +48,8 @@
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
+	/* A page sliding in never widens the part it is in. */
+	overflow: hidden;
 	background: var(--vmh-surface);
 	color: var(--vmh-fg);
 	font-size: 14px;
@@ -52,6 +62,16 @@
 	display: none !important;
 }
 
+/* A finger shows where it is by the press, not by a ring left on what it tapped. */
+.monaco-workbench .volt-mobile-home :is(button, input, [role='button'], .monaco-button):is(:focus, :focus-visible) {
+	outline: 0;
+}
+
+.monaco-workbench .volt-mobile-home-list .monaco-list,
+.monaco-workbench .volt-mobile-home-list .monaco-list .monaco-list-row {
+	outline: 0 !important;
+}
+
 /* ---- The large title and its actions ------------------------------------------------------- */
 
 .volt-mobile-home-header {
@@ -60,7 +80,7 @@
 	align-items: center;
 	gap: 8px;
 	min-height: 60px;
-	padding: 10px 16px 6px 20px;
+	padding: 8px 16px;
 	box-sizing: border-box;
 }
 
@@ -71,10 +91,54 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: 32px;
-	line-height: 40px;
+	font-size: 30px;
+	line-height: 36px;
 	font-weight: 700;
-	letter-spacing: -0.8px;
+	letter-spacing: -0.6px;
+}
+
+/*
+ * A page pushed over Home (the list of chats, one project's chats): the chevron's glyph, not its
+ * 44px box, stands on the page's margin, and the title is a section's.
+ */
+.volt-mobile-home.is-pushed > .volt-mobile-home-header {
+	padding-left: 4px;
+	gap: 4px;
+}
+
+.volt-mobile-home.is-pushed > .volt-mobile-home-header > .title {
+	font-size: 20px;
+	line-height: 28px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+
+.volt-mobile-home.is-pushed > .volt-mobile-home-header > .actions {
+	margin-left: 4px;
+}
+
+.volt-mobile-home-back {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 22px;
+	background: transparent;
+	color: var(--vmh-fg);
+	cursor: pointer;
+}
+
+.volt-mobile-home-back:is(.volt-pressed, :active) {
+	background: var(--vmh-fill);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-back .codicon[class*='codicon-'] {
+	font-size: 24px;
+	color: inherit;
 }
 
 .volt-mobile-home-header > .actions {
@@ -110,11 +174,6 @@
 	background: var(--vmh-tonal);
 }
 
-.volt-mobile-home-action:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
-}
-
 .monaco-workbench .volt-mobile-home .volt-mobile-home-action .codicon[class*='codicon-'] {
 	font-size: 20px;
 	color: inherit;
@@ -143,11 +202,6 @@
 
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-search {
 	animation: none;
-}
-
-.volt-mobile-home-search:focus-within {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
 }
 
 .volt-mobile-home-search > .glass {
@@ -271,11 +325,6 @@
 	font-weight: 600;
 }
 
-.volt-mobile-home-tab:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: 1px;
-}
-
 .volt-mobile-home-tab > .count {
 	min-width: 18px;
 	height: 18px;
@@ -297,55 +346,6 @@
 	color: #111;
 }
 
-/* ---- One project's chats: back to the projects ---------------------------------------------- */
-
-.volt-mobile-home-crumb {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 50px;
-	padding: 0 16px 0 8px;
-	box-sizing: border-box;
-}
-
-.volt-mobile-home-crumb > .back {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	height: 34px;
-	padding: 0 12px 0 6px;
-	border: 0;
-	border-radius: 17px;
-	background: transparent;
-	color: var(--vmh-fg-secondary);
-	font: inherit;
-	font-size: 14px;
-	font-weight: 500;
-	cursor: pointer;
-}
-
-.volt-mobile-home-crumb > .back:is(.volt-pressed, :active) {
-	background: var(--vmh-fill);
-}
-
-.monaco-workbench .volt-mobile-home .volt-mobile-home-crumb .codicon[class*='codicon-'] {
-	font-size: 18px;
-	color: inherit;
-}
-
-.volt-mobile-home-crumb > .name {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 16px;
-	line-height: 21px;
-	font-weight: 600;
-}
-
 /* ---- The list: VS Code's list, rows edge to edge ------------------------------------------- */
 
 .volt-mobile-home-list {
@@ -362,11 +362,19 @@
 	border-radius: 0;
 }
 
-/* A section's title is not a row: no hover, no press, no selection. */
-.monaco-workbench .volt-mobile-home-list .monaco-list .monaco-list-row.volt-mobile-home-section-row {
+/*
+ * A row that frames cards, or a title over rows: not a row to press. No hover, no press, no
+ * selection; the cards in it answer the finger, and the ripple gets a host without a size.
+ */
+.monaco-workbench .volt-mobile-home-list .monaco-list .monaco-list-row.volt-mobile-home-frame-row {
 	background: transparent !important;
-	outline: 0 !important;
 	cursor: default;
+}
+
+.volt-mobile-home-no-ripple {
+	position: absolute;
+	width: 0;
+	height: 0;
 }
 
 .volt-mobile-home-section {
@@ -374,7 +382,7 @@
 	align-items: baseline;
 	gap: 8px;
 	height: 44px;
-	padding: 17px 20px 6px;
+	padding: 17px 16px 6px;
 	box-sizing: border-box;
 	font-size: 16px;
 	line-height: 21px;
@@ -390,8 +398,9 @@
 }
 
 /*
- * A row: a round avatar, the title with its time at the row's end, then the quiet lines and a
- * count. The padding is inside the row, so its hover and press reach both edges of the page.
+ * A row of the list of chats: a round avatar, the title with its time at the row's end, then the
+ * quiet lines and a count. The padding is inside the row, so its hover and press reach both edges
+ * of the page.
  */
 .volt-mobile-home-row {
 	position: relative;
@@ -399,7 +408,7 @@
 	align-items: center;
 	gap: 14px;
 	height: 100%;
-	padding: 0 16px 0 18px;
+	padding: 0 16px;
 	box-sizing: border-box;
 	color: var(--vmh-fg);
 	--vmh-tone: var(--vmh-fg-tertiary);
@@ -409,7 +418,7 @@
 .volt-mobile-home-row::after {
 	content: '';
 	position: absolute;
-	left: 80px;
+	left: 78px;
 	right: 0;
 	bottom: 0;
 	height: 1px;
@@ -586,6 +595,629 @@
 	scale: none;
 }
 
+/* ---- Home's Recent and the Inbox: where a chat works, its title, its latest words, its model -- */
+
+/*
+ * The lines are stacked from the top with fixed heights (18, then 22 a line, 20 and 20, 2 between)
+ * inside 15px of padding: detailRowHeight in voltMobileHomeModel.ts adds them up the same way.
+ */
+.volt-mobile-home-detail {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	height: 100%;
+	padding: 15px 16px;
+	box-sizing: border-box;
+	color: var(--vmh-fg);
+	--vmh-tone: var(--vmh-fg-tertiary);
+}
+
+/* The hairline starts where the text does: past the status icon in the Inbox, past the dot on Home. */
+.volt-mobile-home-detail::after {
+	content: '';
+	position: absolute;
+	left: 56px;
+	right: 0;
+	bottom: 0;
+	height: 1px;
+	background: var(--vmh-hairline);
+	pointer-events: none;
+}
+
+.volt-mobile-home-detail.recent::after {
+	left: 36px;
+}
+
+.volt-mobile-home-detail.tone-warning { --vmh-tone: var(--vmh-warning); }
+.volt-mobile-home-detail.tone-info { --vmh-tone: var(--vmh-info); }
+.volt-mobile-home-detail.tone-danger { --vmh-tone: var(--vmh-danger); }
+.volt-mobile-home-detail.tone-success { --vmh-tone: var(--vmh-success); }
+
+/* The Inbox: what the chat waits on, as an icon on a disc of its own colour, beside the first two lines. */
+.volt-mobile-home-detail.inbox > .lead {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	margin-top: 7px;
+	border-radius: 14px;
+	background: color-mix(in srgb, var(--vmh-tone) 16%, transparent);
+	color: var(--vmh-tone);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-detail.inbox > .lead .codicon[class*='codicon-'] {
+	font-size: 18px;
+	color: inherit;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home .volt-mobile-home-detail > .lead .codicon[class*='codicon-'] {
+	animation: none;
+}
+
+/* Home: a dot for a reply not read yet, or for what the chat is doing; no dot for a chat at rest. */
+.volt-mobile-home-detail.recent > .lead {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin-top: 5px;
+	border-radius: 4px;
+}
+
+.volt-mobile-home-detail.recent.is-unread > .lead { background: var(--vmh-accent); }
+.volt-mobile-home-detail.recent.kind-working > .lead { background: var(--vmh-info); }
+.volt-mobile-home-detail.recent:is(.kind-failed, .kind-interrupted) > .lead { background: var(--vmh-danger); }
+.volt-mobile-home-detail.recent:is(.kind-input, .kind-limited) > .lead { background: var(--vmh-warning); }
+
+.volt-mobile-home-detail > .body {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.volt-mobile-home-detail.dim > .body {
+	opacity: 0.62;
+}
+
+.volt-mobile-home-detail .meta {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 18px;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--vmh-fg-secondary);
+}
+
+.volt-mobile-home-detail .meta > .where {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-home-detail .meta > .pin {
+	flex: none;
+	display: flex;
+	color: var(--vmh-fg-quaternary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-detail .meta > .pin .codicon[class*='codicon-'] {
+	font-size: 12px;
+	color: inherit;
+}
+
+/* The chat's age, or in the Inbox what it waits on in that status' colour, at the line's end. */
+.volt-mobile-home-detail .meta > .state {
+	flex: none;
+	margin-left: auto;
+	padding-left: 8px;
+	color: var(--vmh-fg-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.volt-mobile-home-detail .meta > .state.is-status {
+	color: var(--vmh-tone);
+	font-weight: 600;
+}
+
+/* No letter spacing: the Inbox measures the title's width to know its lines before it is drawn. */
+.volt-mobile-home-detail .title {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 1;
+	overflow: hidden;
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.volt-mobile-home-detail.two-line .title {
+	-webkit-line-clamp: 2;
+}
+
+.volt-mobile-home-detail .preview {
+	height: 20px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-secondary);
+}
+
+.volt-mobile-home-detail .preview.error {
+	color: var(--vmh-danger);
+}
+
+.volt-mobile-home-detail .model {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 20px;
+	min-width: 0;
+	font-size: 12px;
+	line-height: 20px;
+	color: var(--vmh-fg-tertiary);
+}
+
+.volt-mobile-home-detail .model > .dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 4px;
+}
+
+.volt-mobile-home-detail .model > :is(.name, .carries) {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-home-detail .model > .name {
+	flex: 0 1 auto;
+}
+
+.volt-mobile-home-detail .model > .carries {
+	flex: 0 100 auto;
+}
+
+/* ---- Home: the four counts -------------------------------------------------------------------- */
+
+.volt-mobile-home-stats {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	grid-auto-rows: 64px;
+	gap: 8px;
+	padding: 8px 16px 16px;
+	box-sizing: border-box;
+}
+
+/* Icon and name on the left, the count on the right. */
+.volt-mobile-home-stat {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	padding: 0 16px;
+	box-sizing: border-box;
+	border-radius: 16px;
+	background: var(--vmh-card);
+	color: var(--vmh-fg);
+	cursor: pointer;
+	transition: scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.volt-mobile-home-stat > .icon {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	color: var(--vmh-fg-secondary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-stat > .icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+	color: inherit;
+}
+
+/* Working: a dashed ring. */
+.volt-mobile-home-stat > .icon > .ring {
+	width: 16px;
+	height: 16px;
+	box-sizing: border-box;
+	border: 2px dashed currentColor;
+	border-radius: 50%;
+}
+
+.volt-mobile-home-stat > .label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 500;
+}
+
+.volt-mobile-home-stat > .count {
+	flex: none;
+	font-size: 20px;
+	line-height: 28px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-mobile-home-stat.none > .count {
+	color: var(--vmh-fg-quaternary);
+}
+
+/* What waits on the user is the one count in colour. */
+.volt-mobile-home-stat.attention > :is(.icon, .count) {
+	color: var(--vmh-warning);
+}
+
+/* ---- Home: the grouped card (every chat, projects, settled, archived) ------------------------- */
+
+/* One card cut into 52px rows: the first and the last carry its corners. */
+.volt-mobile-home-nav {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 100%;
+	margin: 0 16px;
+	padding: 0 12px 0 16px;
+	box-sizing: border-box;
+	background: var(--vmh-card);
+	color: var(--vmh-fg);
+	cursor: pointer;
+}
+
+.volt-mobile-home-nav.first {
+	border-top-left-radius: 16px;
+	border-top-right-radius: 16px;
+}
+
+.volt-mobile-home-nav.last {
+	border-bottom-left-radius: 16px;
+	border-bottom-right-radius: 16px;
+}
+
+/* The hairline between two rows starts where their text does. */
+.volt-mobile-home-nav:not(.last)::after {
+	content: '';
+	position: absolute;
+	left: 48px;
+	right: 0;
+	bottom: 0;
+	height: 1px;
+	background: var(--vmh-hairline);
+	pointer-events: none;
+}
+
+/* The list's row is what is pressed: the card's part in it takes the tint. */
+.monaco-workbench .volt-mobile-home-list .monaco-list-row.volt-pressed > .volt-mobile-home-nav {
+	background: var(--vmh-card-pressed);
+}
+
+.volt-mobile-home-nav > .icon {
+	flex: none;
+	display: flex;
+	color: var(--vmh-fg-secondary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-nav > .icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+	color: inherit;
+}
+
+.volt-mobile-home-nav > .label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 16px;
+	line-height: 22px;
+}
+
+.volt-mobile-home-nav > .count {
+	flex: none;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-tertiary);
+	font-variant-numeric: tabular-nums;
+}
+
+.volt-mobile-home-nav > .chevron,
+.volt-mobile-home-usage .chevron {
+	flex: none;
+	display: flex;
+	color: var(--vmh-fg-quaternary);
+}
+
+.monaco-workbench .volt-mobile-home :is(.volt-mobile-home-nav, .volt-mobile-home-usage) .chevron .codicon[class*='codicon-'] {
+	font-size: 16px;
+	color: inherit;
+}
+
+/* ---- Home: usage ------------------------------------------------------------------------------ */
+
+/* Compact: the name and one line. With a limit: the name and today's spend, the bar, two captions. */
+.volt-mobile-home-usage {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	height: 72px;
+	margin: 16px 16px 0;
+	padding: 0 12px 0 16px;
+	box-sizing: border-box;
+	border-radius: 16px;
+	background: var(--vmh-card);
+	color: var(--vmh-fg);
+	cursor: pointer;
+	transition: scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.volt-mobile-home-usage.has-limit {
+	height: 104px;
+}
+
+.volt-mobile-home-usage > .top {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.volt-mobile-home-usage > .top > .icon {
+	flex: none;
+	display: flex;
+	color: var(--vmh-fg-secondary);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-usage > .top > .icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+	color: inherit;
+}
+
+.volt-mobile-home-usage > .top > .text {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-mobile-home-usage .name {
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 600;
+}
+
+.volt-mobile-home-usage .subtitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-secondary);
+}
+
+.volt-mobile-home-usage > .top > .spend {
+	flex: none;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A thin bar: how full the fullest window is. */
+.volt-mobile-home-usage > .meter {
+	height: 4px;
+	margin: 12px 4px 8px 0;
+	overflow: hidden;
+	border-radius: 2px;
+	background: var(--vmh-fill);
+}
+
+.volt-mobile-home-usage > .meter > .fill {
+	display: block;
+	height: 100%;
+	border-radius: 2px;
+	background: var(--vmh-accent);
+}
+
+.volt-mobile-home-usage.tone-warning > .meter > .fill {
+	background: var(--vmh-warning);
+}
+
+.volt-mobile-home-usage.tone-danger > .meter > .fill {
+	background: var(--vmh-danger);
+}
+
+.volt-mobile-home-usage > .caption {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	margin-right: 4px;
+	font-size: 12px;
+	line-height: 16px;
+	color: var(--vmh-fg-tertiary);
+}
+
+.volt-mobile-home-usage > .caption > .limit {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.volt-mobile-home-usage > .caption > .resets {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A card under a finger sinks a little and darkens a step. */
+.monaco-workbench .volt-mobile-home :is(.volt-mobile-home-stat, .volt-mobile-home-usage).volt-pressed {
+	background: var(--vmh-card-pressed);
+	scale: 0.97;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home :is(.volt-mobile-home-stat, .volt-mobile-home-usage) {
+	transition: none;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home :is(.volt-mobile-home-stat, .volt-mobile-home-usage).volt-pressed {
+	scale: none;
+}
+
+/* ---- Home: "Recent" and the way to every chat ------------------------------------------------- */
+
+.volt-mobile-home-heading {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 8px;
+	height: 100%;
+	padding: 0 16px 8px;
+	box-sizing: border-box;
+	color: var(--vmh-fg);
+}
+
+.volt-mobile-home-heading > .label {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 20px;
+	line-height: 28px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+
+/* A finger's 44px around the words, which stay on the title's line and the page's margin. */
+.volt-mobile-home-heading > .see-all {
+	flex: none;
+	display: flex;
+	align-items: center;
+	height: 44px;
+	margin: 0 -12px -8px 0;
+	padding: 0 12px;
+	border-radius: 22px;
+	color: var(--vscode-textLink-foreground, var(--vmh-accent));
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.volt-mobile-home-heading > .see-all.volt-pressed {
+	opacity: 0.6;
+}
+
+/* ---- Home: the connection is down ------------------------------------------------------------- */
+
+.volt-mobile-home-notice {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	height: 96px;
+	margin: 8px 16px 0;
+	padding: 0 16px;
+	box-sizing: border-box;
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--vmh-warning) 14%, var(--vmh-surface));
+	color: var(--vmh-fg);
+}
+
+.volt-mobile-home-notice > .icon {
+	flex: none;
+	display: flex;
+	color: var(--vmh-warning);
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-notice > .icon .codicon[class*='codicon-'] {
+	font-size: 20px;
+	color: inherit;
+}
+
+.volt-mobile-home-notice > .text {
+	flex: 1;
+	min-width: 0;
+}
+
+.volt-mobile-home-notice .title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 16px;
+	line-height: 22px;
+	font-weight: 600;
+}
+
+.volt-mobile-home-notice .body {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--vmh-fg-secondary);
+}
+
+.volt-mobile-home-notice > .action {
+	flex: none;
+}
+
+/* ---- Pills: Retry on the card, New Chat under an empty page ----------------------------------- */
+
+/*
+ * Concentric geometry: the radius is half the height; the side with the icon is padded so the icon
+ * sits on the end's centre, (height - icon) / 2; the side with text gets the pad plus 0.21 of the
+ * radius, which keeps the text clear of the curve by the same eye.
+ */
+.monaco-workbench .volt-mobile-home .volt-button.volt-mobile-home-pill {
+	--volt-pill-h: 36px;
+	--volt-pill-icon: 16px;
+	--volt-pill-pad: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	position: relative;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
+	border-radius: var(--volt-pill-r);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+/* A finger's 44px over the 36px pill. */
+.monaco-workbench .volt-mobile-home .volt-button.volt-mobile-home-pill:not(.with-icon)::after {
+	content: '';
+	position: absolute;
+	inset: -4px 0;
+}
+
+/* The page's one call to action: a finger tall, its icon on the left end's centre. */
+.monaco-workbench .volt-mobile-home .volt-button.volt-mobile-home-pill.with-icon {
+	--volt-pill-h: 44px;
+	padding-left: var(--volt-pill-pad-icon);
+	font-size: 16px;
+}
+
+.monaco-workbench .volt-mobile-home .volt-button.volt-mobile-home-pill .codicon[class*='codicon-'] {
+	font-size: var(--volt-pill-icon);
+}
+
 /* ---- Nothing to list ------------------------------------------------------------------------ */
 
 .volt-mobile-home-empty {
@@ -594,43 +1226,114 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: 8px;
-	padding: 40px 32px;
+	padding: 48px 32px;
 	box-sizing: border-box;
 	overflow-y: auto;
+}
+
+/* Home without a chat yet: the same words, as the row under its cards. */
+.volt-mobile-home-blank {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	height: 100%;
+	padding: 40px 32px 0;
+	box-sizing: border-box;
+}
+
+.volt-mobile-home-empty-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 8px;
+	max-width: 280px;
+	color: var(--vmh-fg);
 	text-align: center;
 }
 
-.volt-mobile-home-empty > .glyph {
+.volt-mobile-home-empty > .volt-mobile-home-empty-state {
+	animation: volt-mobile-home-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes volt-mobile-home-rise {
+	from { opacity: 0; translate: 0 8px; }
+}
+
+/* The icon on a two-tone disc, 64px across. */
+.volt-mobile-home-empty-state > .badge {
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 56px;
-	height: 56px;
-	margin-bottom: 4px;
-	border-radius: 28px;
-	background: var(--vmh-fill);
-	color: var(--vmh-fg-secondary);
+	width: 64px;
+	height: 64px;
+	margin: 6px 6px 14px;
+	border-radius: 32px;
+	background: linear-gradient(145deg, color-mix(in srgb, var(--vmh-accent) 34%, var(--vmh-surface)), color-mix(in srgb, var(--vmh-accent) 12%, var(--vmh-surface)));
+	color: color-mix(in srgb, var(--vmh-accent) 56%, var(--vmh-fg));
 }
 
-.monaco-workbench .volt-mobile-home .volt-mobile-home-empty > .glyph .codicon[class*='codicon-'] {
+/* A ring on the disc's own centre: its radius is the disc's plus the 6px between them. */
+.volt-mobile-home-empty-state > .badge::after {
+	content: '';
+	position: absolute;
+	inset: -6px;
+	border: 1px solid color-mix(in srgb, var(--vmh-accent) 26%, transparent);
+	border-radius: 38px;
+	pointer-events: none;
+}
+
+.monaco-workbench .volt-mobile-home .volt-mobile-home-empty-state > .badge .codicon[class*='codicon-'] {
 	font-size: 28px;
 	color: inherit;
 }
 
-.volt-mobile-home-empty > .title {
-	font-size: 18px;
-	line-height: 24px;
+.volt-mobile-home-empty-state > .title {
+	font-size: 17px;
+	line-height: 22px;
 	font-weight: 600;
 }
 
-.volt-mobile-home-empty > .body {
-	max-width: 300px;
+.volt-mobile-home-empty-state > .body {
 	font-size: 14px;
 	line-height: 20px;
-	color: var(--vmh-fg-tertiary);
+	color: var(--vmh-fg-secondary);
 }
 
-.volt-mobile-home-empty > .action {
-	margin-top: 8px;
+.volt-mobile-home-empty-state > .action {
+	margin-top: 12px;
+}
+
+/* ---- A page coming over Home, and going back to it ------------------------------------------ */
+
+/* The list pushed over Home comes in from the right; back, Home comes in from the left. */
+.volt-mobile-home.nav-push > :is(.volt-mobile-home-tabs, .volt-mobile-home-list, .volt-mobile-home-empty) {
+	animation: volt-mobile-home-push 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.volt-mobile-home.nav-pop > :is(.volt-mobile-home-tabs, .volt-mobile-home-list, .volt-mobile-home-empty) {
+	animation: volt-mobile-home-pop 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.volt-mobile-home:is(.nav-push, .nav-pop) > .volt-mobile-home-header > .title {
+	animation: volt-mobile-home-fade 180ms ease-out;
+}
+
+@keyframes volt-mobile-home-push {
+	from { opacity: 0; translate: 24px 0; }
+}
+
+@keyframes volt-mobile-home-pop {
+	from { opacity: 0; translate: -24px 0; }
+}
+
+@keyframes volt-mobile-home-fade {
+	from { opacity: 0; }
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home.nav-push > *,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home.nav-pop > *,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home:is(.nav-push, .nav-pop) > .volt-mobile-home-header > .title,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-empty > .volt-mobile-home-empty-state {
+	animation: none;
 }

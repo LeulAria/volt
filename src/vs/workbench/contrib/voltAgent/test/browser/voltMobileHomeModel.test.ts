@@ -8,8 +8,11 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { AgentHomeWorkState } from '../../browser/home/agentHomeModel.js';
 import {
-	chatMatchesQuery, chatPreview, chatRowHeight, chatsRows, chatsTabCounts, chatWaitingCount, chatWhereLine, inboxBadge, inboxTabChats, inboxTabCounts, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats,
-	mobileAvatar, mobileHomeRowHeight, mobileProjects, runGroupSummary, VOLT_MOBILE_CHAT_ROW_HEIGHT, VOLT_MOBILE_CHAT_ROW_TALL, VOLT_MOBILE_PROJECT_HEIGHT, VOLT_MOBILE_SECTION_HEIGHT, VoltMobileHomeRow,
+	chatCarriesLine, chatMatchesQuery, chatModelName, chatPlaceLine, chatPreview, chatRowHeight, chatsRows, chatsTabCounts, chatWaitingCount, chatWhereLine, detailRowHeight, homeGroups, homeRows, homeStats, homeUsage, homeUsageCard, inboxBadge,
+	inboxPreview, inboxStatus, inboxTabChats, inboxTabCounts, inboxTitleLines, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, mobileProjects, modelHue, recentChats,
+	reconnectNotice, runGroupSummary, usageResetLabel, usageSpendLabel, VOLT_MOBILE_CHAT_ROW_HEIGHT, VOLT_MOBILE_CHAT_ROW_TALL, VOLT_MOBILE_DETAIL_ROW_HEIGHT, VOLT_MOBILE_DETAIL_ROW_LINE, VOLT_MOBILE_HOME_BLANK_HEIGHT,
+	VOLT_MOBILE_HOME_HEADING_HEIGHT, VOLT_MOBILE_HOME_NAV_HEIGHT, VOLT_MOBILE_HOME_NOTICE_HEIGHT, VOLT_MOBILE_HOME_RECENT, VOLT_MOBILE_HOME_STATS_HEIGHT, VOLT_MOBILE_HOME_USAGE_HEIGHT, VOLT_MOBILE_HOME_USAGE_TALL, VOLT_MOBILE_PROJECT_HEIGHT,
+	VOLT_MOBILE_SECTION_HEIGHT, VoltMobileHomeRow,
 } from '../../browser/web/mobile/voltMobileHomeModel.js';
 import { buildInbox } from '../../common/agentInbox.js';
 
@@ -208,5 +211,185 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 		// allow-any-unicode-next-line
 		assert.strictEqual(runGroupSummary({ id: 'g', title: 't', createdAt: 1, models: 3, status: 'running', live: 1, done: 1, failed: 1 }), '3 models · 1 running · 1 done · 1 failed');
 		assert.strictEqual(runGroupSummary({ id: 'g', title: 't', createdAt: 1, models: 1, status: 'done', live: 0, done: 0, failed: 0 }), '1 model');
+	});
+
+	test('Home: the four counts, the grouped card, usage, then the five latest chats', () => {
+		const sessions = [
+			chat('old', { updatedAt: 10 }),
+			chat('new', { updatedAt: 90 }),
+			chat('pin', { pinned: true, updatedAt: 20 }),
+			chat('settled', { settled: true, updatedAt: 95 }),
+			chat('snoozed', { snoozed: true, updatedAt: 99 }),
+			chat('archived', { archived: true, updatedAt: 100 }),
+			chat('running', { status: 'running', updatedAt: 50 }),
+			chat('unread', { unread: true, updatedAt: 40 }),
+			chat('asks', { attention: 'question', updatedAt: 30, workspaceFolder: '/code/shopfront', workspaceLabel: 'shopfront' }),
+		];
+		const context = contextOf(sessions);
+		const counts = chatsTabCounts(sessions, context);
+		assert.deepStrictEqual(counts, { all: 7, needs: 1, working: 1, unread: 1, pinned: 1, settled: 1, archived: 1 });
+
+		// Only what waits on the user is drawn in colour.
+		assert.deepStrictEqual(homeStats(counts), [
+			{ tab: 'needs', label: 'Needs you', count: 1, attention: true },
+			{ tab: 'working', label: 'Working', count: 1, attention: false },
+			{ tab: 'unread', label: 'Unread', count: 1, attention: false },
+			{ tab: 'pinned', label: 'Pinned', count: 1, attention: false },
+		]);
+		assert.strictEqual(homeStats({ needs: 0, working: 0, unread: 0, pinned: 0 })[0].attention, false);
+		assert.deepStrictEqual(homeGroups(counts, 2), [
+			{ tab: 'all', label: 'All chats', count: 7 },
+			{ tab: 'projects', label: 'Projects', count: 2 },
+			{ tab: 'settled', label: 'Settled', count: 1 },
+			{ tab: 'archived', label: 'Archived', count: 1 },
+		]);
+
+		// The latest chats of the All tab: nothing snoozed or archived, and no more than five.
+		assert.strictEqual(VOLT_MOBILE_HOME_RECENT, 5);
+		assert.deepStrictEqual(recentChats(sessions, context).map(session => session.id), ['settled', 'new', 'running', 'unread', 'asks']);
+		assert.deepStrictEqual(recentChats(sessions, context, 2).map(session => session.id), ['settled', 'new']);
+
+		const rows = homeRows({ sessions, context, projectOf, viewOf, usage: undefined, now: 1_000 });
+		assert.deepStrictEqual(ids(rows), [
+			'home:stats',
+			'home:nav:all', 'home:nav:projects', 'home:nav:settled', 'home:nav:archived',
+			'home:usage',
+			'home:recent', 'recent:settled', 'recent:new', 'recent:running', 'recent:unread', 'recent:asks',
+		]);
+		// The grouped card's corners are on its first and last row, and Projects counts folders.
+		const nav = rows.flatMap(row => row.type === 'nav' ? [[row.group.count, row.first, row.last]] : []);
+		assert.deepStrictEqual(nav, [[7, true, false], [2, false, false], [1, false, false], [1, false, true]]);
+
+		// The connection's card leads while it is down; without a chat the words for it take Recent's place.
+		const notice = reconnectNotice('reconnecting', 'Work Mac');
+		assert.strictEqual(ids(homeRows({ sessions, context, projectOf, viewOf, notice, usage: undefined, now: 1_000 }))[0], 'home:notice');
+		assert.deepStrictEqual(ids(homeRows({ sessions: [], context: contextOf([]), projectOf, viewOf, usage: undefined, now: 1_000 })), [
+			'home:stats', 'home:nav:all', 'home:nav:projects', 'home:nav:settled', 'home:nav:archived', 'home:usage', 'home:blank',
+		]);
+	});
+
+	test('Home\'s usage: today\'s spend and the fullest window that has not reset', () => {
+		const hour = 3_600_000;
+		const dayStart = 100 * hour;
+		const now = dayStart + 5 * hour;
+		const snapshot = { buckets: [{ hour: dayStart - hour, costUsd: 9 }, { hour: dayStart, costUsd: 1.25 }, { hour: dayStart + 2 * hour, costUsd: 2.5 }] };
+		const resetsAt = now + 130 * 60_000;
+		const limits = [
+			{ provider: 'claude', windows: [{ id: 's', label: 'Current session', usedPercent: 41.6, resetsAt }, { id: 'w', label: 'Weekly', usedPercent: 80, resetsAt: now - 1 }] },
+			{ provider: 'codex', windows: [{ id: 's', label: '5h limit', usedPercent: 12 }] },
+			{ provider: 'cursor', error: 'Signed out', windows: [{ id: 'm', label: 'Monthly', usedPercent: 99 }] },
+		] as const;
+
+		// A window whose reset has passed and an account that could not be read are left out.
+		// allow-any-unicode-next-line
+		const fullest = { label: 'Claude · Current session', usedPercent: 42, resetsAt };
+		assert.deepStrictEqual(homeUsage(snapshot, limits, now, dayStart), { spendTodayUsd: 3.75, limit: fullest });
+		assert.deepStrictEqual(homeUsage(snapshot, [], now, dayStart), { spendTodayUsd: 3.75 });
+		// allow-any-unicode-next-line
+		assert.deepStrictEqual(homeUsage(undefined, [limits[1]], now, dayStart), { limit: { label: 'Codex · 5h limit', usedPercent: 12 } });
+		assert.strictEqual(homeUsage(undefined, undefined, now, dayStart), undefined);
+		assert.strictEqual(homeUsage(undefined, [limits[2]], now, dayStart), undefined);
+
+		// Nothing known: the compact card. A spend alone is its one line; with a limit it moves to the card's end.
+		assert.deepStrictEqual(homeUsageCard(undefined, now), { subtitle: 'Spend and limits across your agents' });
+		assert.deepStrictEqual(homeUsageCard({ spendTodayUsd: 3.75 }, now), { subtitle: '$3.75 today' });
+		assert.deepStrictEqual(homeUsageCard({ spendTodayUsd: 3.75, limit: fullest }, now), {
+			subtitle: '$3.75 today',
+			spend: '$3.75 today',
+			limit: { label: fullest.label, percent: 42, tone: 'normal', resets: 'Resets in 2h 10m' },
+		});
+		assert.deepStrictEqual(homeUsageCard({ limit: { label: 'Codex', usedPercent: 75 } }, now).limit, { label: 'Codex', percent: 75, tone: 'warning' });
+		assert.strictEqual(homeUsageCard({ limit: { label: 'Codex', usedPercent: 90 } }, now).limit?.tone, 'danger');
+
+		assert.strictEqual(usageSpendLabel(0), '$0.00 today');
+		assert.strictEqual(usageSpendLabel(0.004), '<$0.01 today');
+		assert.strictEqual(usageSpendLabel(123.6), '$124 today');
+		assert.strictEqual(usageResetLabel(undefined, now), undefined);
+		assert.strictEqual(usageResetLabel(now + 20_000, now), 'Resets in 1m');
+		assert.strictEqual(usageResetLabel(now + 45 * 60_000, now), 'Resets in 45m');
+		assert.strictEqual(usageResetLabel(now + 3 * hour, now), 'Resets in 3h');
+		assert.strictEqual(usageResetLabel(now + 50 * hour, now), 'Resets in 2d');
+	});
+
+	test('the card for a lost connection names the computer and what its button does', () => {
+		assert.deepStrictEqual(reconnectNotice('reconnecting', 'Work Mac'), { title: 'Reconnecting to Work Mac', body: 'Chats update again once it is back.', action: 'Retry' });
+		assert.strictEqual(reconnectNotice('reconnecting', '  ').title, 'Reconnecting to your computer');
+		assert.deepStrictEqual(reconnectNotice('failed', undefined), { title: 'Disconnected from your computer', body: 'Reload to connect again.', action: 'Reload' });
+	});
+
+	test('an Inbox row says what the chat waits on, with an icon and a word', () => {
+		assert.deepStrictEqual(inboxStatus({ kind: 'limited', label: 'Resumes in 2h' }, undefined), { icon: 'limit', label: 'Usage', tone: 'warning' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'input', label: 'Input' }, 'question'), { icon: 'question', label: 'Has a question', tone: 'warning' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'input', label: 'Input' }, 'approval'), { icon: 'approval', label: 'Needs approval', tone: 'warning' });
+		// A subagent asks and the chat itself waits on nothing: the badge's own words stay.
+		assert.deepStrictEqual(inboxStatus({ kind: 'input', label: 'Needs you' }, undefined), { icon: 'question', label: 'Needs you', tone: 'warning' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'working', label: 'Working 2m' }, undefined), { icon: 'working', label: 'Working', tone: 'info' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'failed', label: 'Failed' }, undefined), { icon: 'failed', label: 'Failed', tone: 'danger' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'interrupted', label: 'Interrupted' }, undefined), { icon: 'stopped', label: 'Interrupted', tone: 'warning' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'done', label: 'Done 5m' }, undefined), { icon: 'done', label: 'Done', tone: 'success' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'woke', label: 'Woke' }, undefined), { icon: 'done', label: 'Done', tone: 'success' });
+		assert.deepStrictEqual(inboxStatus({ kind: 'draft', label: 'Draft' }, undefined), { icon: 'other', label: 'Draft', tone: 'neutral' });
+		assert.strictEqual(inboxStatus(undefined, 'question'), undefined);
+
+		// A chat parked at a limit with nothing else to say says when it resumes: its status reads only "Usage".
+		const preview = { text: 'Rate limit reached', error: true };
+		assert.deepStrictEqual(inboxPreview({ preview, badge: { kind: 'limited', label: 'Resumes in 2h' } }), preview);
+		assert.deepStrictEqual(inboxPreview({ preview: undefined, badge: { kind: 'limited', label: 'Resumes in 2h' } }), { text: 'Resumes in 2h', error: false });
+		assert.strictEqual(inboxPreview({ preview: undefined, badge: { kind: 'done', label: 'Done' } }), undefined);
+		assert.strictEqual(inboxPreview({ preview: undefined, badge: undefined }), undefined);
+
+		// A title wider than its row gets the second line; before the list has a width, one.
+		assert.strictEqual(inboxTitleLines(200, 300), 1);
+		assert.strictEqual(inboxTitleLines(300, 300), 1);
+		assert.strictEqual(inboxTitleLines(301, 300), 2);
+		assert.strictEqual(inboxTitleLines(500, 0), 1);
+	});
+
+	test('a row of Home\'s Recent and of the Inbox: its quiet lines, its model\'s dot and its height', () => {
+		const tags = [{ icon: 'draft' as const, text: 'Draft' }, { icon: 'queue' as const, text: '2 queued' }, { icon: 'model' as const, text: 'Fable 5.2' }];
+		// allow-any-unicode-next-line
+		assert.strictEqual(chatPlaceLine({ project: 'shopfront', branch: 'fix/ci' }), 'shopfront · fix/ci');
+		assert.strictEqual(chatPlaceLine({ project: 'shopfront', branch: undefined }), 'shopfront');
+		assert.strictEqual(chatPlaceLine({ project: undefined, branch: undefined }), '');
+		assert.strictEqual(chatModelName({ tags }), 'Fable 5.2');
+		assert.strictEqual(chatModelName({ tags: [tags[0]] }), undefined);
+		// allow-any-unicode-next-line
+		assert.strictEqual(chatCarriesLine({ tags }), 'Draft · 2 queued');
+		assert.strictEqual(chatCarriesLine({ tags: [tags[2]] }), '');
+
+		// A family people know keeps its colour; any other model gets a hue of its own, always the same.
+		assert.strictEqual(modelHue('Claude Fable 5.2'), modelHue('claude-opus-5'));
+		assert.strictEqual(modelHue('GPT-6 Sol'), modelHue('o3'));
+		assert.notStrictEqual(modelHue('Claude Fable 5.2'), modelHue('GPT-6 Sol'));
+		assert.notStrictEqual(modelHue('Gemini 4 Pro'), modelHue('Grok 5'));
+		const hue = modelHue('Llama 4');
+		assert.strictEqual(hue, modelHue('Llama 4'));
+		assert.ok(Number.isInteger(hue) && hue >= 0 && hue < 360);
+
+		// 72px with the place and the title alone; a line more for the latest words, the model, and a title's second line.
+		assert.strictEqual(VOLT_MOBILE_DETAIL_ROW_HEIGHT, 72);
+		assert.strictEqual(detailRowHeight({ tags: [] }, false), 72);
+		assert.strictEqual(detailRowHeight({ tags: [] }, true), 72 + VOLT_MOBILE_DETAIL_ROW_LINE);
+		assert.strictEqual(detailRowHeight({ tags }, true), 72 + 2 * VOLT_MOBILE_DETAIL_ROW_LINE);
+		assert.strictEqual(detailRowHeight({ tags }, true, 2), 72 + 3 * VOLT_MOBILE_DETAIL_ROW_LINE);
+
+		const view = (extra: Partial<IVoltMobileChatView>): IVoltMobileChatView => ({ title: 't', age: '1m', unread: false, pinned: false, dim: false, tags: [], ...extra });
+		const session = chat('c');
+		const preview = { text: 'x', error: false };
+		assert.strictEqual(mobileHomeRowHeight({ type: 'recent', id: 'r', session, view: view({ preview, tags }) }), 72 + 2 * VOLT_MOBILE_DETAIL_ROW_LINE);
+		// Home's titles stay on one line, whatever the Inbox measured.
+		assert.strictEqual(mobileHomeRowHeight({ type: 'recent', id: 'r', session, view: view({ titleLines: 2 }) }), 72);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'inbox', id: 'i', session, view: view({ titleLines: 2 }), status: undefined }), 72 + VOLT_MOBILE_DETAIL_ROW_LINE);
+		// The line a parked chat gets for when it resumes counts as its latest words.
+		assert.strictEqual(mobileHomeRowHeight({ type: 'inbox', id: 'i', session, view: view({ badge: { kind: 'limited', label: 'Resumes in 2h' } }), status: undefined }), 72 + VOLT_MOBILE_DETAIL_ROW_LINE);
+
+		assert.strictEqual(mobileHomeRowHeight({ type: 'notice', id: 'n', notice: reconnectNotice('reconnecting', undefined) }), VOLT_MOBILE_HOME_NOTICE_HEIGHT);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'stats', id: 's', stats: [] }), VOLT_MOBILE_HOME_STATS_HEIGHT);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'nav', id: 'n', group: { tab: 'all', label: 'All chats', count: 1 }, first: true, last: false }), VOLT_MOBILE_HOME_NAV_HEIGHT);
+		assert.strictEqual(VOLT_MOBILE_HOME_NAV_HEIGHT, 52);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'usage', id: 'u', card: { subtitle: 's' } }), VOLT_MOBILE_HOME_USAGE_HEIGHT);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'usage', id: 'u', card: { subtitle: 's', limit: { label: 'l', percent: 1, tone: 'normal' } } }), VOLT_MOBILE_HOME_USAGE_TALL);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'heading', id: 'h', label: 'Recent', action: 'See all' }), VOLT_MOBILE_HOME_HEADING_HEIGHT);
+		assert.strictEqual(mobileHomeRowHeight({ type: 'blank', id: 'b' }), VOLT_MOBILE_HOME_BLANK_HEIGHT);
 	});
 });
