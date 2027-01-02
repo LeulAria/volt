@@ -154,15 +154,19 @@ reloads.
 | **Settings** | **Install Volt** until it is installed, your account and every settings page. |
 
 The bar runs across the bottom edge, down to the end of the screen. Each tab is an icon with its name under it; the
-tab you are on is bright, with its name in bold, and the others are dimmed. A tab answers a touch with a ripple around
-its icon that fades, and nothing in the bar moves or changes size. The page ends above the bar, so
-nothing is hidden under it. It steps away while the keyboard is up.
+tab you are on is bright, with its name in bold, and the others are dimmed. A tab answers a touch with a round ripple
+over the whole tab, its icon and its name, that fades; nothing in the bar moves or changes size. The page ends above the
+bar, so nothing is hidden under it. It steps away while the keyboard is up.
 
 Lists on a phone are grouped cards. Each row is its own rounded surface, a shade lighter than the page, with a thin gap
 to the next row and a margin at the screen's edges; the first and the last row of a group carry the group's large
 corners, and a group's name sits above it as a quiet label. Home, the Inbox, the list of chats, **Settings** and its
 sections, **Providers & Models**, **More**, the model picker, menus and the sheets a chip opens are all drawn this way.
 A row lightens under your finger with a ripple inside it, and a long list still scrolls as one.
+
+Buttons and dropdowns are pills of one height, so a choice and the button beside it (a voice and **Play Sample**) read
+as a set. An icon sits on the centre of the pill's round end, and a filter is a row of outlined chips: the one you
+picked has a stronger outline and a light fill.
 
 The status bar is hidden on a phone. Hold a row for its menu.
 
@@ -180,6 +184,10 @@ screen: the bottom bar steps away and the composer sits at the bottom edge.
 Back returns to the tab you opened the chat from. A chat that Volt opened for you, such as the new chat it starts
 with, goes back to **Home**.
 
+The title bar's buttons are rounded tiles, the same shape as the icons on **Home**: **New Agent** at the left, and
+the chat's side toolbar, the editor and **…** at the right. A phone's title bar has no Back and Forward history arrows.
+Leave a page with the bottom bar, or with the page's own back arrow.
+
 Volt starts in a new chat, so that is also what getvolt.dev draws while it connects to your computer: the back
 button, **New Agent**, the chips and the composer, with **Connecting to Work Mac…** on one line at the bottom.
 
@@ -192,30 +200,30 @@ button, **New Agent**, the chips and the composer, with **Connecting to Work Mac
 
 ### Home and the Inbox
 
-On a phone your chats start at **Home**, and the Inbox is a page of its own. Both have a large title with round
-buttons beside it and scroll as one page.
+On a phone your chats start at **Home**, and the Inbox is a page of its own. Home has a large title with two buttons
+beside it; the Inbox opens on its search field. Both scroll as one page.
 
 **Home** shows, from the top:
 
 | Part | Shows | Tap it for |
 | --- | --- | --- |
-| Four cards | How many chats are under **Needs you**, **Working**, **Unread** and **Pinned**. The **Needs you** count is orange while a chat waits on you. | The list of chats on that tab. |
-| A grouped card | **All chats**, **Projects**, **Settled** and **Archived**, each with its count. | The list of chats on that tab. |
+| Four cards | How many chats are under **Needs you**, **Working**, **Unread** and **Pinned**, each with an icon on a tile. A count above zero lights its tile in its own colour (orange, blue, green, purple), and at zero the tile is grey. The **Needs you** count is orange while a chat waits on you, and the **Working** icon turns while a chat works. | The list of chats on that tab. |
+| A grouped card | **All chats**, **Projects**, **Settled** and **Archived**, each with an icon in its own colour and its count. | The list of chats on that tab. |
 | **Usage** | What today has cost, and the subscription window that is fullest, with a bar, its percent and when it resets. Before Volt has read any usage it is a short card with no numbers. | [Usage](/docs/agents/usage). |
-| **Recent** | Your five latest chats: the project and branch with the chat's age, the title, the latest reply, and the model with a dot in its colour. A dot before a row means a reply you have not read, a chat at work, or one that needs you. | The chat. **See all** opens every chat. |
+| **Recent** | Your five latest chats. The round picture is the chat's model (its provider's mark, or the paper plane before a model is picked), with a dot on it for a reply you have not read, a chat at work, or one that needs you. Beside it: the project, the branch and the pull request behind their icons with the chat's age, the title, the latest reply, and the model's name. | The chat. **See all** opens every chat. |
 
 While the page has lost your computer, a card at the top reads **Reconnecting to** and your computer's name.
 **Retry** tries again at once.
 
-Two round buttons sit beside the title. **Search** opens every chat with a search field under the title and puts the
-keyboard up. **New Chat** is the pencil.
+Two tile buttons sit beside the title. **Search** opens every chat with a search field under the title and puts the
+keyboard up. **New Chat** is the paper plane, the icon **New Agent** has in the title bar.
 
 #### The list of chats
 
 A card or **See all** opens the list of chats over Home. The chevron at the top left goes back to Home, and so does
 a second tap on **Home** in the bottom bar.
 
-The list has these tabs in one pill, with counts: **All**, **Needs you**, **Working**, **Unread**, **Pinned**,
+The list has these tabs as a row of chips, with counts: **All**, **Needs you**, **Working**, **Unread**, **Pinned**,
 **Projects**, **Settled** and **Archived**. **All** lists pinned chats first, then the rest, newest first, with your
 model comparisons above them when you have any. **Projects** lists each folder with its number of chats; tap one for
 its chats, and the chevron to go back to the projects.
@@ -224,7 +232,7 @@ A row of the list has:
 
 | Part | Shows |
 | --- | --- |
-| Avatar | The project's initial on a circle in the project's own colour. A dot on it says what the chat is doing: blue while it works, orange when it needs you, red when it failed, green when it finished and you have not read it. |
+| Avatar | The chat's model on a round face: its provider's mark, or the paper plane before a model is picked. A dot on it says what the chat is doing: blue while it works, orange when it needs you, red when it failed, green when it finished and you have not read it. |
 | Title and time | The chat's title, and at the end of the row its age or its status in colour (**Input**, **Working**, **Done**, **Failed**). |
 | Two lines | The project, the branch and what the chat carries (a draft, queued prompts, subagents), then the latest reply or why the run failed. |
 | Count | How many things in the chat wait on you: a reply you have not read, and an approval or a question. |
@@ -233,6 +241,9 @@ A row of the list has:
 on an empty field it closes the search.
 
 #### The Inbox
+
+The Inbox opens on a search field with **New Thread** beside it, and its tabs as chips under them. Type in the field
+to narrow the tab you are on by title, project or branch.
 
 A row of the Inbox says what the chat waits on:
 
@@ -290,9 +301,21 @@ at most, then a count of the rest.
 
 ### Automations
 
-On a phone **Automations** lists your automations as cards, two to a row, in place of the desktop's table.
+On a phone **Automations** opens on its list. The page has no title of its own (the title bar names it), so the first
+thing under the bar is what you came for:
 
-<Screenshot src="/docs/shots/remote/web-and-phone-7.webp" alt="Automations on a phone: the summary tiles, the List, Day, Week and Month tabs, and a card with a clock icon, an on switch, the automation's name and Today 9:00 AM" caption="Automations as cards on a phone." />
+| From the top | Shows |
+| --- | --- |
+| Search and **New Automation** | One line: the search field, and **New Automation** beside it. |
+| Chips | **List**, **Day**, **Week** and **Month**, then **All Runs** and **Workflows**. Swipe the row sideways when it is wider than the screen. |
+| Your automations | Cards, two to a row, in place of the desktop's table. |
+| Summary | Active automations, runs today, the week's success rate and the next run, after the cards. |
+| **From Volt** and the templates | Volt's own automations, then **Start from a template**. |
+
+With no automation yet there is nothing to search: the page shows the chips, then **What should run by itself?**
+with its box, the time, and **More Options** and **Create** side by side.
+
+<Screenshot src="/docs/shots/remote/web-and-phone-7.webp" alt="Automations on a phone: a search field with New Automation beside it, the List, Day, Week and Month chips with All Runs after them, a card with a clock icon, an on switch, the automation's name and Tomorrow 9:00 AM, and the summary tiles under it" caption="Automations on a phone: search, chips, then your automations." />
 
 | Part of a card | Shows |
 | --- | --- |
@@ -301,8 +324,17 @@ On a phone **Automations** lists your automations as cards, two to a row, in pla
 | Name | Up to two lines. |
 | Last line | When it runs next (**in 12 min**, a time), **On event**, **Manual**, **Off**, or **Running now**. |
 
-Tap a card to open the automation. Hold it for the automation's menu. **List**, **Day**, **Week** and **Month**
-above the cards still switch to the calendar.
+Tap a card to open the automation. Hold it for the automation's menu. **Day**, **Week** and **Month** above the
+cards switch to the calendar.
+
+#### Example: add an automation from your phone
+
+You are away from your desk and want a digest of yesterday's commits every morning.
+
+1. Tap **Automations** in the bottom bar.
+2. With none yet, type `Summarize yesterday's commits and post the digest` in the box under **What should run by
+   itself?**, leave the time at **9:00 AM**, and tap **Create**. With some already, tap **New Automation** first.
+3. The automation is a card under the chips, switched on, with **Tomorrow 9:00 AM** on its last line.
 
 An automation's own page is laid out for a phone too, and it scrolls under a finger.
 
@@ -317,8 +349,16 @@ An automation's own page is laid out for a phone too, and it scrolls under a fin
 
 ### Usage
 
-**Usage** works on a phone: what you spent in the range you pick, the next reset and the first limit to run dry as
-two cards, and the chart of your limits, which you drag sideways to see the whole week.
+**Usage** is one column on a phone, and the page never scrolls sideways:
+
+- **The top:** what you spent in the range you pick, then the next reset and the first limit to run dry as two cards.
+- **The chart of your limits:** drag it sideways inside its card to see the whole week.
+- **Where it went** and **What it was:** one under the other. A model's row has its cost beside its name, and its bar
+  and tokens on the line below.
+- **Activity:** the calendar fits the card, with its streaks two to a row and the legend under the sentence.
+- **Totals:** a heading over one card of figures in two columns. An odd last figure takes the full width.
+- **Breakdown:** each row is two lines, the model and its cost, then the agent, its share and its tokens.
+- **Accounts**, **Limit Resets** and **Machines:** a row's details wrap onto more lines instead of being cut.
 
 ### Extensions
 
@@ -359,6 +399,9 @@ A section that has a list of its own works the same way one step further:
 The back arrow returns one step: from a provider to the list of providers, then to Settings. Your phone's own Back
 does the same. The search fields do not open the keyboard until you tap them.
 
+A text or number setting is a field a finger can hit: 44 pixels tall, its value centred, with the stepper arrows of a
+number at its right end. Every search in Settings is the same rounded field with its magnifier inside.
+
 #### What a chat opens
 
 The chat's panels are pages too, so nothing is squeezed beside the chat:
@@ -366,6 +409,8 @@ The chat's panels are pages too, so nothing is squeezed beside the chat:
 - The **Explorer**, **Search** and **Source Control** fill the screen. The back arrow comes first in their row of
   icons.
 - A file you tap in the Explorer opens as the next page. Back returns to the Explorer, and Back again to the chat.
+  Its tab row has the back arrow, the tab, **+**, **…** and the Explorer's folder. The buttons that arrange the tools
+  beside the chat are not on a phone, where the page already has the whole screen.
 - The **Terminal** fills the screen, with the back arrow at the start of its bar.
 
 #### Example: change one extension's setting from your phone

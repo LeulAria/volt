@@ -749,3 +749,17 @@ them; the tag already on the page stays as it is.
 | Shot | Page and heading | Needs |
 | --- | --- | --- |
 | `web-and-phone-4.webp` | `remote/web-and-phone.mdx`, the composer's chips as sheets | A chat with a few turns; the Context Usage sheet open, then the Branch sheet. |
+
+## Phone: tiles, stroke icons, pills and the tools page
+
+`remote/web-and-phone.mdx` now describes the title bar's buttons as tiles with no history arrows, Home's icons on
+tinted tiles, chips for every filter, pills for buttons and dropdowns, 44px Settings fields, the tools page's tab row
+without the layout buttons, and Usage in one column. `web-and-phone-7.webp` (Automations) was retaken on 2027-01-02.
+The shots below still show the round buttons, the pill of tabs and the old bar, and want retaking; each needs a
+phone-sized browser window (390 wide) on a seeded profile with no real account, path or spend in it.
+
+| Shot | Page and heading | Needs |
+| --- | --- | --- |
+| `web-and-phone-2.webp` | `remote/web-and-phone.mdx`, The bottom bar | A chat, the list of chats with its chips, Settings and the account sheet, side by side. |
+| `web-and-phone-6.webp` | `remote/web-and-phone.mdx`, What your agents are doing | The list of chats with a working chat's pill over the bottom bar. |
+| `web-and-phone-5.webp` | `remote/web-and-phone.mdx`, Install Volt on your phone | Settings with the Install Volt row, in the segmented list. |
