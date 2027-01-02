@@ -72,7 +72,9 @@
 	user-select: none;
 }
 
-/* Volt: the app icon's bolt nearly as tall as the chat, in hairlines fading out toward the bottom. */
+/* Volt: the app icon's bolt nearly as tall as the chat, in hairlines fading out toward the bottom. The fade
+ * is a gradient on the strokes (agentChatDrawings.ts), not a mask: the GPU drew a masked layer again on
+ * every frame, every key typed over the empty chat. */
 .volt-agent-chat-volt {
 	position: absolute;
 	z-index: -1;
@@ -84,7 +86,6 @@
 	transform: translateX(-50%);
 	overflow: visible;
 	color: rgb(255 255 255 / 0.3);
-	mask-image: linear-gradient(to bottom, #000 30%, transparent 96%);
 	animation: volt-agent-chat-drawing-in 480ms ease backwards;
 }
 

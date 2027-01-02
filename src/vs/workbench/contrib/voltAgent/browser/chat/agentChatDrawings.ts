@@ -51,8 +51,17 @@ export const VOLT_BOLT_OUTLINE = 'M561.9 243.1 336.4 525.2A13 13 0 0 0 345 546.2
 export const VOLT_BOLT_FOLDS = 'M338.5 536.9 539.2 461 500.6 563 484.8 563M539.2 461 462.9 662.4 686.5 492.5';
 
 /**
+ * Where the bolt's hairlines fade, in the view box's units: full strength down to 30% of its height,
+ * gone at 96%. A gradient on the stroke and not a CSS mask: a masked layer is drawn again by the GPU
+ * on every frame of the window, and on a phone that was several milliseconds of every key typed.
+ */
+const VOLT_BOLT_FADE_FROM = 233 + 558 * 0.3;
+const VOLT_BOLT_FADE_TO = 233 + 558 * 0.96;
+let voltMarkIds = 0;
+
+/**
  * The Volt background: the app icon's bolt nearly as tall as the chat, in hairlines of the theme's
- * text color, fading out toward the bottom (agentChatBackground.css), like the outlined logo behind
+ * text color (agentChatBackground.css), fading out toward the bottom, like the outlined logo behind
  * Linear's empty views. Nothing to repaint: the lines scale with the view box.
  */
 class AgentChatVoltMark extends Disposable implements IAgentChatDrawing {
@@ -66,11 +75,29 @@ class AgentChatVoltMark extends Disposable implements IAgentChatDrawing {
 		svg.setAttribute('preserveAspectRatio', 'xMidYMin meet');
 		svg.setAttribute('fill', 'none');
 		svg.setAttribute('aria-hidden', 'true');
+		const fadeId = `volt-agent-chat-volt-fade-${++voltMarkIds}`;
+		const defs = doc.createElementNS(SVG_NS, 'defs');
+		const fade = doc.createElementNS(SVG_NS, 'linearGradient');
+		fade.setAttribute('id', fadeId);
+		fade.setAttribute('gradientUnits', 'userSpaceOnUse');
+		fade.setAttribute('x1', '0');
+		fade.setAttribute('x2', '0');
+		fade.setAttribute('y1', String(VOLT_BOLT_FADE_FROM));
+		fade.setAttribute('y2', String(VOLT_BOLT_FADE_TO));
+		for (const [offset, opacity] of [['0', '1'], ['1', '0']]) {
+			const stop = doc.createElementNS(SVG_NS, 'stop');
+			stop.setAttribute('offset', offset);
+			stop.setAttribute('stop-color', 'currentColor');
+			stop.setAttribute('stop-opacity', opacity);
+			fade.appendChild(stop);
+		}
+		defs.appendChild(fade);
+		svg.appendChild(defs);
 		for (const [shape, part] of [[VOLT_BOLT_OUTLINE, 'outline'], [VOLT_BOLT_FOLDS, 'folds']]) {
 			const path = doc.createElementNS(SVG_NS, 'path');
 			path.setAttribute('d', shape);
 			path.setAttribute('class', part);
-			path.setAttribute('stroke', 'currentColor');
+			path.setAttribute('stroke', `url(#${fadeId})`);
 			path.setAttribute('stroke-linejoin', 'round');
 			path.setAttribute('vector-effect', 'non-scaling-stroke');
 			svg.appendChild(path);
