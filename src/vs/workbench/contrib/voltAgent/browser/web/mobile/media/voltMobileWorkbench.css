@@ -4736,6 +4736,7 @@ body:not(.volt-slot-dragging) .monaco-workbench.volt-mobile-phone .volt-agent-to
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
+	gap: 8px;
 	box-sizing: border-box;
 	height: 48px;
 	min-height: 0;
@@ -4750,6 +4751,13 @@ body:not(.volt-slot-dragging) .monaco-workbench.volt-mobile-phone .volt-agent-to
 	white-space: nowrap;
 	transform: none;
 	transition: background-color 120ms ease-out;
+}
+
+/* An icon before the label, 18px, in the label's colour. */
+.monaco-workbench.volt-mobile-phone .volt-seg-buttons > button > .codicon[class*='codicon-'] {
+	flex: none;
+	font-size: 18px;
+	color: inherit;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-seg-buttons > button:first-child {
