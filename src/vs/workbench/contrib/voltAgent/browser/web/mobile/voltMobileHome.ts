@@ -54,6 +54,7 @@ import { IAgentInboxService } from '../../home/agentInboxService.js';
 import { IAgentThreadLifecycleService } from '../../home/agentThreadLifecycle.js';
 import { OPEN_RUN_GROUP_COMMAND_ID } from '../../runGroups/agentRunGroupCommands.js';
 import { avatarToneOf, createMobileAvatar, createNewChatMark, IVoltMobileAvatarElement } from './voltMobileAvatar.js';
+import { renderStrokeIcon, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
 import {
 	chatCarriesLine, chatModelName, chatPlaceLine, chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, chatWaitingCount, chatWhereLine, homeRows, homeRowSegments, homeUsage, inboxBadge, inboxEmptyText, inboxPreview, inboxRowMatches, inboxStatus, inboxTabChats,
 	inboxTabCounts, inboxTabLabel, inboxTitleLines, isWorkingChat, IVoltMobileChatProject, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, modelHue, reconnectNotice,
@@ -489,12 +490,29 @@ interface IStatCard {
 	readonly count: HTMLElement;
 }
 
-/** Working has no glyph of its own: a dashed ring, drawn by the stylesheet. */
-const STAT_ICONS: Readonly<Record<VoltMobileHomeStatTab, ThemeIcon | undefined>> = {
-	needs: Codicon.shield,
-	working: undefined,
-	unread: Codicon.pass,
-	pinned: Codicon.pinned,
+/**
+ * Home's tiles draw the bottom bar's kind of icon: strokes on the 24px grid (Lucide's shapes), which
+ * hold up at 20px on a tile where the editor's thin glyphs did not.
+ */
+const strokes = (...shapes: VoltMobileStrokeIcon): VoltMobileStrokeIcon => shapes;
+const line = (d: string) => ['path', { d }] as const;
+
+/** A bell with a dot, eight spokes, an envelope and a pin. */
+const STAT_ICONS: Readonly<Record<VoltMobileHomeStatTab, VoltMobileStrokeIcon>> = {
+	needs: strokes(
+		line('M10.268 21a2 2 0 0 0 3.464 0'),
+		line('M13.916 2.314A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.74 7.327A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673 9 9 0 0 1-.585-.665'),
+		['circle', { cx: '18', cy: '8', r: '3' }],
+	),
+	working: strokes(line('M12 2v4'), line('m16.2 7.8 2.9-2.9'), line('M18 12h4'), line('m16.2 16.2 2.9 2.9'), line('M12 18v4'), line('m4.9 19.1 2.9-2.9'), line('M2 12h4'), line('m4.9 4.9 2.9 2.9')),
+	unread: strokes(
+		line('m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7'),
+		['rect', { x: '2', y: '4', width: '20', height: '16', rx: '2' }],
+	),
+	pinned: strokes(
+		line('M12 17v5'),
+		line('M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'),
+	),
 };
 
 class StatsRenderer implements IListRenderer<VoltMobileHomeRow, ReadonlyMap<VoltMobileHomeStatTab, IStatCard>> {
@@ -511,12 +529,8 @@ class StatsRenderer implements IListRenderer<VoltMobileHomeRow, ReadonlyMap<Volt
 			card.dataset.stat = tab;
 			const icon = append(card, $('span.icon.volt-seg-tile'));
 			icon.setAttribute('aria-hidden', 'true');
-			const glyph = STAT_ICONS[tab];
-			if (glyph) {
-				icon.appendChild(renderIcon(glyph));
-			} else {
-				append(icon, $('span.ring'));
-			}
+			// In a span of its own: Working's turns while a chat works, and an SVG that turns repaints every frame.
+			append(icon, $('span.glyph')).appendChild(renderStrokeIcon(icon.ownerDocument, STAT_ICONS[tab], 'volt-mobile-home-glyph'));
 			cards.set(tab, { card, label: append(card, $('span.label')), count: append(card, $('span.count')) });
 		}
 		return cards;
@@ -539,11 +553,19 @@ class StatsRenderer implements IListRenderer<VoltMobileHomeRow, ReadonlyMap<Volt
 	disposeTemplate(): void { }
 }
 
-const GROUP_ICONS: Readonly<Record<VoltMobileHomeGroupTab, ThemeIcon>> = {
-	all: Codicon.commentDiscussion,
-	projects: Codicon.folder,
-	settled: Codicon.checkAll,
-	archived: Codicon.archive,
+/** Two speech bubbles, a folder, two checks and an archive box. */
+const GROUP_ICONS: Readonly<Record<VoltMobileHomeGroupTab, VoltMobileStrokeIcon>> = {
+	all: strokes(
+		line('M16 10a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 14.286V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z'),
+		line('M20 9a2 2 0 0 1 2 2v10.286a.71.71 0 0 1-1.212.502l-2.202-2.202A2 2 0 0 0 17.172 19H10a2 2 0 0 1-2-2v-1'),
+	),
+	projects: strokes(line('M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z')),
+	settled: strokes(line('M18 6 7 17l-5-5'), line('m22 10-7.5 7.5L13 16')),
+	archived: strokes(
+		['rect', { width: '20', height: '5', x: '2', y: '3', rx: '1' }],
+		line('M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8'),
+		line('M10 12h4'),
+	),
 };
 
 interface INavTemplate {
@@ -577,7 +599,9 @@ class NavRenderer implements IListRenderer<VoltMobileHomeRow, INavTemplate> {
 		setVoltSegment(template.row, this.segmentOf(element) ?? (first ? (last ? 'only' : 'first') : last ? 'last' : 'middle'));
 		if (template.drawn !== group.tab) {
 			template.drawn = group.tab;
-			setIcon(template.icon, GROUP_ICONS[group.tab]);
+			// The tile's hue is its group's (voltMobileHome.css).
+			template.row.dataset.group = group.tab;
+			template.icon.replaceChildren(renderStrokeIcon(template.icon.ownerDocument, GROUP_ICONS[group.tab], 'volt-mobile-home-glyph'));
 		}
 		template.label.textContent = group.label;
 		template.count.textContent = String(group.count);

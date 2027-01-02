@@ -156,7 +156,8 @@
 	gap: 8px;
 }
 
-/* Round, a finger wide, in the lists' fill: search and New Chat beside the title. */
+/* A finger wide, in the lists' fill, with a tile's corners (the counts' icons below are the same shape):
+ * search and New Chat beside the title. */
 .volt-mobile-home-action {
 	display: flex;
 	align-items: center;
@@ -165,7 +166,7 @@
 	height: 44px;
 	padding: 0;
 	border: 0;
-	border-radius: 22px;
+	border-radius: 14px;
 	background: var(--vmh-fill);
 	color: var(--vmh-fg);
 	cursor: pointer;
@@ -896,23 +897,48 @@
 	color: var(--vmh-fg-secondary);
 }
 
-/* What waits on the user: its tile takes the colour too. */
-.volt-mobile-home-stat.attention > .icon {
-	background: color-mix(in srgb, var(--vmh-warning) 18%, var(--vmh-card));
+/* A tile's icon: strokes on the 24px grid, 20px tall (voltMobileHome.ts, STAT_ICONS and GROUP_ICONS). */
+.volt-mobile-home-glyph {
+	display: block;
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	overflow: visible;
 }
 
-.monaco-workbench .volt-mobile-home .volt-mobile-home-stat > .icon .codicon[class*='codicon-'] {
-	font-size: 20px;
-	color: inherit;
+.volt-mobile-home-stat > .icon > .glyph {
+	display: flex;
 }
 
-/* Working: a dashed ring. */
-.volt-mobile-home-stat > .icon > .ring {
-	width: 16px;
-	height: 16px;
-	box-sizing: border-box;
-	border: 2px dashed currentColor;
-	border-radius: 50%;
+/*
+ * A count with something in it lights its tile in its own hue: the icon in the hue, the tile a wash of
+ * it. At zero the tile is the quiet grey of every other, so the eye goes to what has something.
+ */
+.volt-mobile-home-stat[data-stat='needs'] { --vmh-tone: var(--vmh-warning); }
+.volt-mobile-home-stat[data-stat='working'] { --vmh-tone: var(--vmh-info); }
+.volt-mobile-home-stat[data-stat='unread'] { --vmh-tone: var(--vmh-success); }
+.volt-mobile-home-stat[data-stat='pinned'] { --vmh-tone: var(--vscode-charts-purple, #b180d7); }
+
+.volt-mobile-home-stat:not(.none) > .icon {
+	background: color-mix(in srgb, var(--vmh-tone) 18%, var(--vmh-card));
+	color: color-mix(in srgb, var(--vmh-tone) 82%, var(--vmh-fg));
+}
+
+/* Working turns while a chat works: the span turns, not the SVG (an SVG that turns repaints every frame). */
+.volt-mobile-home-stat[data-stat='working']:not(.none) > .icon > .glyph {
+	animation: volt-mobile-home-working 2.4s linear infinite;
+}
+
+@keyframes volt-mobile-home-working {
+	to { rotate: 360deg; }
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-stat[data-stat='working'] > .icon > .glyph {
+	animation: none;
 }
 
 .volt-mobile-home-stat > .label {
@@ -939,7 +965,7 @@
 }
 
 /* What waits on the user is the one count in colour. */
-.volt-mobile-home-stat.attention > :is(.icon, .count) {
+.volt-mobile-home-stat.attention > .count {
 	color: var(--vmh-warning);
 }
 
@@ -960,8 +986,15 @@
 	cursor: pointer;
 }
 
+/* A group's tile keeps a hue of its own, as a settings list's rows do: the icon in the hue on a wash of it. */
+.volt-mobile-home-nav[data-group='all'] { --vmh-tone: var(--vmh-info); }
+.volt-mobile-home-nav[data-group='projects'] { --vmh-tone: var(--vscode-charts-yellow, #cca700); }
+.volt-mobile-home-nav[data-group='settled'] { --vmh-tone: var(--vmh-success); }
+.volt-mobile-home-nav[data-group='archived'] { --vmh-tone: var(--vmh-fg-secondary); }
+
 .volt-mobile-home-nav > .icon {
-	color: var(--vmh-fg-secondary);
+	background: color-mix(in srgb, var(--vmh-tone, var(--vmh-fg-secondary)) 16%, var(--vmh-card));
+	color: color-mix(in srgb, var(--vmh-tone, var(--vmh-fg-secondary)) 82%, var(--vmh-fg));
 }
 
 .monaco-workbench .volt-mobile-home .volt-mobile-home-nav > .icon .codicon[class*='codicon-'] {
