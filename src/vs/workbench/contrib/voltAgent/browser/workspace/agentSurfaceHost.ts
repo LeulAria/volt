@@ -1838,7 +1838,11 @@ export class AgentSurfaceHost extends Disposable {
 		this.area.classList.remove('hidden');
 	}
 
-	/** Full screen and Close Right Panel sit at the end of the tools' first tab row. */
+	/**
+	 * The files toggle, Move and Arrange and Close Right Panel sit at the end of the tools' first tab row.
+	 * A phone has no Move and Arrange: its tools have no side to move to and nothing to sit beside. As a
+	 * page over the chat they have no Close Right Panel either: Back leaves the page.
+	 */
 	private mountTitleButtons(entry: IToolsPart): void {
 		const actions = entry.element.querySelector('.editor-group-container.active > .title .editor-actions')
 			?? entry.element.querySelector('.editor-group-container > .title .editor-actions');
@@ -1847,10 +1851,22 @@ export class AgentSurfaceHost extends Disposable {
 		}
 		const toggle = this.filesSidebar.toggleButton;
 		toggle.style.display = isPseudoToolsSession(this.sessionId) ? 'none' : '';
-		if (toggle.parentElement !== actions || this.fullscreenButton.parentElement !== actions || this.closePanelButton.parentElement !== actions
-			|| this.emptyAddButton.parentElement !== actions
-			|| toggle.nextSibling !== this.fullscreenButton || this.fullscreenButton.nextSibling !== this.closePanelButton) {
-			actions.append(this.emptyAddButton, toggle, this.fullscreenButton, this.closePanelButton);
+		const phone = isVoltCompact();
+		const row: HTMLButtonElement[] = [this.emptyAddButton, toggle];
+		if (phone) {
+			this.layoutMenu.clear();
+			this.fullscreenButton.remove();
+		} else {
+			row.push(this.fullscreenButton);
+		}
+		if (phone && this.toolsOverChat()) {
+			this.closePanelButton.remove();
+		} else {
+			row.push(this.closePanelButton);
+		}
+		// The buttons after the empty area's + follow one another, in this order.
+		if (row.some((button, index) => button.parentElement !== actions || (index > 1 && row[index - 1].nextSibling !== button))) {
+			actions.append(...row);
 		}
 		this.scheduleOpenToolsButton(entry);
 	}
@@ -1993,6 +2009,10 @@ export class AgentSurfaceHost extends Disposable {
 		if (this.disposed || this.nested() || !this.isOnScreen() || !this.hasTools()) {
 			return false;
 		}
+		// A phone's tools are a page already: only leaving Fill is left, for a window that was narrowed while filled.
+		if (isVoltCompact() && this.presentation !== 'fullscreen') {
+			return false;
+		}
 		this.setPresentation(this.presentation === 'fullscreen' ? 'split' : 'fullscreen');
 		return true;
 	}
@@ -2007,7 +2027,7 @@ export class AgentSurfaceHost extends Disposable {
 
 	/** The expand button's menu: which side of the chat the panel sits on, fill the window or share it, or a window of its own. */
 	private showLayoutMenu(): void {
-		if (this.disposed || this.nested()) {
+		if (this.disposed || this.nested() || isVoltCompact()) {
 			return;
 		}
 		this.layoutMenu.value = showAgentToolsLayoutMenu(this.contextViewService, {
@@ -2025,6 +2045,11 @@ export class AgentSurfaceHost extends Disposable {
 	/** A layout menu choice, from the menu or its shortcut. False when this chat's panel can't take it (not on screen, nothing open to fill or move out). */
 	applyLayout(pick: AgentToolsLayoutPick): boolean {
 		if (this.disposed || this.nested() || !this.isOnScreen()) {
+			return false;
+		}
+		// A phone shows the tools as a full page: no side to move them to, no window to fill beyond it and no
+		// second window. Only leaving Fill is left, for a window that was narrowed while filled.
+		if (isVoltCompact() && !(pick.kind === 'arrange' && pick.arrange === 'arrange' && this.presentation === 'fullscreen')) {
 			return false;
 		}
 		switch (pick.kind) {

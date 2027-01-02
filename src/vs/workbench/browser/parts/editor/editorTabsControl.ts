@@ -49,6 +49,7 @@ import { IBaseActionViewItemOptions } from '../../../../base/browser/ui/actionba
 import { MarkdownString } from '../../../../base/common/htmlContent.js';
 import { IManagedHoverTooltipMarkdownString } from '../../../../base/browser/ui/hover/hover.js';
 import { applyDragImage } from '../../../../base/browser/ui/dnd/dnd.js';
+import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { Ellipsis, isHighSurrogate } from '../../../../base/common/strings.js';
 import { EditorAddTabControl } from './editorAddTabControl.js';
 import { getEditorTabContextMenuAdapter } from './editorTabContextMenu.js';
@@ -136,6 +137,8 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
 		modernUICompact: 28 as const, // 20px tab  + 4px top + 4px bottom padding (20px = minimum to fit 16px icon + 2px padding)
 		connected: 28 as const,
 		connectedCompact: 24 as const,
+		// The agent's right panel as a page on a phone (see tabHeight).
+		phoneToolsPage: 44 as const,
 	};
 
 	/**
@@ -696,6 +699,11 @@ export abstract class EditorTabsControl extends Themable implements IEditorTabsC
 				return (isCompact ? EditorTabsControl.EDITOR_TAB_HEIGHT.connectedCompact : EditorTabsControl.EDITOR_TAB_HEIGHT.connected) + 1;
 			}
 			return EditorTabsControl.getModernUITabRowHeight(isCompact);
+		}
+		// On a phone the agent's right panel is a page of its own and its tab row is that page's bar, tall enough
+		// for a finger. voltMobileWorkbench.css sets --editor-group-tab-height to the same 44px there.
+		if (isVoltCompact() && this.parent.closest('.volt-agent-tools-part')) {
+			return EditorTabsControl.EDITOR_TAB_HEIGHT.phoneToolsPage;
 		}
 		return isCompact ? EditorTabsControl.EDITOR_TAB_HEIGHT.compact : EditorTabsControl.EDITOR_TAB_HEIGHT.normal;
 	}

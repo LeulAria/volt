@@ -3707,3 +3707,174 @@
 .monaco-workbench.volt-mobile-touch .volt-agent-chat-volt {
 	will-change: transform;
 }
+
+/* ---- The tools page on a phone: its bars ---- */
+
+/*
+ * The files, images and diffs a chat opens are a page of their own on a phone, and the tab row is that
+ * page's bar, 44px tall. EditorTabsControl.tabHeight answers the same 44px there, so the editor under the
+ * row is laid out to match. A workbench with modern UI tabs keeps its own row height, so every rule for
+ * the tab row leaves it alone.
+ */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title {
+	--editor-group-tab-height: 44px !important;
+}
+
+/* Back: a 20px chevron in a 40px target, centred in the row, its icon box starting on the 16px page line. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area.over-chat:not(.floating):not(.with-files-sidebar) > .volt-agent-tools-phone-back {
+	top: 2px;
+	left: 6px;
+	width: 40px;
+	height: 40px;
+}
+
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area > .volt-agent-tools-phone-back .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+/* The tabs start 4px after Back. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area.over-chat:not(.floating):not(.with-files-sidebar) .editor-group-container.volt-tools-leading-group > .title > .tabs-and-actions-container {
+	padding-left: 50px;
+}
+
+/* A tab: a 15px name after an 18px file icon. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .tabs-container > .tab .tab-label {
+	font-size: 15px;
+}
+
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .tabs-container > .tab .monaco-icon-label::before,
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .tabs-container > .tab .monaco-icon-label > .monaco-icon-label-iconpath {
+	width: 18px;
+	background-size: 18px;
+}
+
+/* A tab's close: a 16px glyph in a 32px target. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .tabs-container > .tab > .tab-actions,
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .tabs-container > .tab > .tab-actions > .monaco-action-bar {
+	width: 32px;
+}
+
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .tabs-container > .tab > .tab-actions .action-label.codicon {
+	box-sizing: content-box;
+	width: 16px;
+	height: 16px;
+	padding: 8px;
+	font-size: 16px;
+}
+
+/*
+ * The row's actions (New Tab, More, the files toggle): 20px glyphs in 40px targets, 4px apart. The last
+ * target ends 6px from the screen edge, so the glyph centred in it ends on the 16px page line.
+ */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .editor-actions {
+	padding: 0 6px 0 4px;
+}
+
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .editor-actions .action-item {
+	margin-right: 4px;
+}
+
+/* The gap after the toolbar's last action belongs to the button that follows it. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .editor-actions .action-item:last-child {
+	margin-right: 0;
+}
+
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .editor-actions .action-item .action-label.codicon {
+	box-sizing: content-box;
+	width: 20px;
+	height: 20px;
+	padding: 10px;
+	font-size: 20px;
+	line-height: 20px;
+}
+
+/* The files toggle, and Close Right Panel where a phone on its side still shows the tools beside the chat. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .editor-actions > :is(.volt-agent-tools-files-toggle, .volt-agent-tools-close-panel) {
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	margin: 0 0 0 4px;
+	padding: 10px;
+}
+
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .editor-actions > :is(.volt-agent-tools-files-toggle, .volt-agent-tools-close-panel) > svg {
+	width: 20px;
+	height: 20px;
+}
+
+/* They are drawn in lines: at 20px the lines are as heavy as the glyphs beside them. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container > .title .editor-actions > :is(.volt-agent-tools-files-toggle, .volt-agent-tools-close-panel) svg :is(path, line, polyline, polygon, rect, circle, ellipse) {
+	stroke-width: 1.25px;
+}
+
+/* An empty page's own New Tab: the same target, centred in the row. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container.empty > .title .editor-actions > .volt-agent-tools-empty-add {
+	top: 2px;
+	flex: 0 0 40px;
+	width: 40px;
+	height: 40px;
+	padding: 10px;
+}
+
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area .part.editor.volt-agent-tools-part > .content .editor-group-container.empty > .title .editor-actions > .volt-agent-tools-empty-add .codicon[class*='codicon-'] {
+	font-size: 20px;
+}
+
+/* On the page over the chat it follows Back instead of lying under it. */
+.monaco-workbench.volt-mobile-phone:not(.modern-ui-tabs) .volt-agent-tools-area.over-chat:not(.floating):not(.with-files-sidebar) .part.editor.volt-agent-tools-part > .content .editor-group-container.volt-tools-leading-group.empty > .title .editor-actions > .volt-agent-tools-empty-add {
+	left: 50px;
+}
+
+/*
+ * The editor's own toolbar under the tabs (an artifact's version and its actions): 40px tall with 18px
+ * glyphs in 36px targets. The version's text starts on the 16px page line and the last glyph ends on it.
+ */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar {
+	box-sizing: border-box;
+	height: 40px;
+	padding: 0 7px 0 8px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar .volt-dropdown {
+	height: 36px;
+	padding: 0 6px 0 8px;
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar :is(.volt-artifact-what, .volt-artifact-against) {
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar .volt-artifact-icon {
+	min-width: 36px;
+	height: 36px;
+	padding: 0 9px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar .volt-artifact-icon .codicon[class*='codicon-'] {
+	font-size: 18px;
+}
+
+/* Download with its formats: the glyph's target, then the chevron, whose ink ends on the page line too. */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar .volt-artifact-split {
+	height: 36px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar .volt-artifact-split > button.main {
+	min-width: 36px;
+	padding: 0 9px;
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar .volt-artifact-split > button.more {
+	padding: 0 9px 0 3px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar .volt-artifact-split > button.main .codicon[class*='codicon-'] {
+	font-size: 18px;
+}
+
+/* The bar's text buttons (Edit as, Send comments) take a finger as well. */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area .volt-artifact-bar :is(.volt-button, .volt-annotations-send) {
+	height: 32px;
+}
