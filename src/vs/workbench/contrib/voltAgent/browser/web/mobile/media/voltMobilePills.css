@@ -322,10 +322,25 @@
 	inset: -6px 0;
 }
 
+/*
+ * The access, branch and environment pills sit in one box. Allowed to shrink below them (min-width 0),
+ * that box let the branch spill under the usage pill beside it; at its own width it makes the row
+ * scroll sideways instead, as the row is meant to.
+ */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status > .volt-agent-status-start {
+	flex: 0 0 auto;
+	min-width: auto;
+}
+
 /* The branch gives way first, down to its icon and a few letters. */
 .monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-status-branch {
 	flex: 0 1 auto;
 	min-width: 64px;
+}
+
+/* A phone has room for the percentage; the tokens behind it are one tap away (Context Usage). */
+.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-context-meter > .tokens {
+	display: none;
 }
 
 .monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-status-branch .label {
@@ -342,10 +357,16 @@
 	display: none;
 }
 
-@media (max-width: 420px) {
+/* Up to the widest common phones (430px): the four pills fit side by side with the chart as a circle. */
+@media (max-width: 440px) {
 	.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-session-usage {
 		width: var(--volt-pill-h);
 		padding: 0;
 		justify-content: center;
+	}
+
+	/* The figure is in the Session Usage sheet a tap opens; here it would spill out of the circle. */
+	.monaco-workbench.volt-mobile-touch.volt-mobile-phone .volt-agent-composer-status .volt-agent-session-usage > .label {
+		display: none;
 	}
 }
