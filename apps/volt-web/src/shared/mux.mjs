@@ -19,6 +19,15 @@
 //   PING / PONG                 stream 0, 8 bytes echoed back
 //
 // DATA and TEXT carry FIN in `flags` on the last fragment of a message.
+//
+// Who goes first is each sender's own decision, and nothing of it is on the wire, so the two ends
+// may run different versions. A stream has a class: interactive (a WebSocket: the workbench's
+// sockets, a terminal, the agent's), normal (an HTTP request and its answer) or bulk (a static
+// file, a partial read, a long body). The sender serves interactive streams first, and while one
+// was active lately it lets the other classes fill the channel's buffer only a little, so a
+// keystroke waits behind 64 KiB at most, not behind the megabyte a download may queue. A stream
+// that sends a lot in one go is served one class lower until it calms down: a stream is as urgent
+// as it is light.
 
 import { fromUtf8, utf8 } from './bytes.mjs';
 
@@ -41,6 +50,39 @@ export const STREAM_WINDOW_BYTES = 1 << 20;
 /** The data channel's own buffer is kept under this, so control frames and other streams get in. */
 export const CHANNEL_HIGH_WATER_BYTES = 1 << 20;
 export const CHANNEL_LOW_WATER_BYTES = 256 * 1024;
+/**
+ * The same two marks while interactive traffic is about: normal and bulk streams fill the channel
+ * only this far, so an interactive frame has at most this much in front of it (a third of a
+ * second at 2 Mbit/s, where the megabyte above takes four).
+ */
+export const CHANNEL_INTERACTIVE_WATER_BYTES = 64 * 1024;
+export const CHANNEL_INTERACTIVE_LOW_BYTES = 32 * 1024;
+/**
+ * Interactive traffic is "about" for this long after a socket opened or a frame of one came or
+ * went. Well over the 5 s keep-alive of the workbench's sockets: with a workbench open, the first
+ * keystroke after a pause does not find a megabyte in front of it either.
+ */
+export const INTERACTIVE_HOLD_MS = 30_000;
+
+/** The classes a stream is served in, first to last. */
+export const PRIORITY_INTERACTIVE = 0;
+export const PRIORITY_NORMAL = 1;
+export const PRIORITY_BULK = 2;
+/** An HTTP body known to be this long is bulk from its first byte. */
+export const BULK_BODY_BYTES = 256 * 1024;
+/**
+ * What a stream may send in one go and keep its class, by class: past it, the stream is served
+ * one class lower (a socket carrying a whole file, a long answer). The count runs off at
+ * `BURST_FORGET_BYTES_PER_MS`, so a steady trickle (typing, an agent's words) never gets there.
+ */
+const BURST_BYTES = [64 * 1024, BULK_BODY_BYTES];
+const BURST_FORGET_BYTES_PER_MS = 16;
+/** The count stops this far past the limit: two seconds of quiet and the stream has its class back. */
+const BURST_OVERSHOOT_BYTES = 32 * 1024;
+/** With normal streams always ready, a bulk stream still gets one frame in this many. */
+const BULK_TURN_EVERY = 8;
+/** A plain read of a file that does not change with who asks: code, styles, fonts, images, archives. */
+const STATIC_PATH = /\/static\/|\.(?:m?js|css|map|wasm|woff2?|ttf|otf|png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|zip|gz|tgz|vsix)$/i;
 /** A stream with this much queued tells its writer to wait for `ondrain`. */
 const STREAM_QUEUE_HIGH_BYTES = 256 * 1024;
 const STREAM_QUEUE_LOW_BYTES = 64 * 1024;
@@ -51,6 +93,9 @@ const DEFAULT_MAX_STREAMS = 256;
  * @typedef {object} IMuxChannel  What the mux needs from a data channel.
  * @property {(frame: Uint8Array) => void} send
  * @property {() => number} bufferedAmount
+ * @property {(bytes: number) => void} [setLowWater]  sets the buffered amount under which the channel
+ *   calls `drained()`. Without it the mux cannot ask to be called sooner, and keeps the channel's
+ *   buffer under `CHANNEL_HIGH_WATER_BYTES` at all times (the order of the classes still holds).
  */
 
 /**
@@ -59,7 +104,32 @@ const DEFAULT_MAX_STREAMS = 256;
  * @property {number} [maxStreams]
  * @property {(stream: MuxStream, header: Record<string, unknown>) => void} [onStream]  server: a stream was opened
  * @property {(error: Error) => void} [onFatal]  the other end broke the protocol: close the channel
+ * @property {(header: Record<string, unknown>) => number} [priorityOf]  the class of a new stream (default: {@link streamPriority})
+ * @property {() => number} [now]  milliseconds, for tests (default: `performance.now()`)
  */
+
+/**
+ * The class of a stream, from the header it is opened with. Both ends see the same header, and
+ * each decides for what it sends itself.
+ * @param {Record<string, unknown>} header @returns {number}
+ */
+export function streamPriority(header) {
+	if (header.k === 'ws') {
+		return PRIORITY_INTERACTIVE;
+	}
+	if (header.k !== 'http') {
+		return PRIORITY_NORMAL;
+	}
+	const method = String(header.m ?? 'GET').toUpperCase();
+	if (method !== 'GET' && method !== 'HEAD') {
+		return PRIORITY_NORMAL;
+	}
+	const headers = header.h && typeof header.h === 'object' ? /** @type {Record<string, unknown>} */ (header.h) : {};
+	if (Object.keys(headers).some(name => name.toLowerCase() === 'range')) {
+		return PRIORITY_BULK;
+	}
+	return typeof header.p === 'string' && STATIC_PATH.test(header.p.split(/[?#]/)[0]) ? PRIORITY_BULK : PRIORITY_NORMAL;
+}
 
 function frame(type, flags, streamId, payload) {
 	const out = new Uint8Array(FRAME_HEADER_BYTES + (payload ? payload.length : 0));
@@ -104,10 +174,15 @@ export class MuxStream {
 	/** The send queue emptied enough to write again. @type {(() => void) | undefined} */
 	ondrain;
 
-	/** @param {Mux} mux @param {number} id */
-	constructor(mux, id) {
+	/** @param {Mux} mux @param {number} id @param {number} [priority] */
+	constructor(mux, id, priority = PRIORITY_NORMAL) {
 		this.mux = mux;
 		this.id = id;
+		/** The class this stream is served in while it is light. */
+		this.priority = priority;
+		/** Bytes sent lately (see `BURST_BYTES`), as of `burstAt`. */
+		this.burst = 0;
+		this.burstAt = 0;
 		/** @type {{ type: number, bytes: Uint8Array | undefined, at: number, fin: boolean }[]} */
 		this.queue = [];
 		this.queuedBytes = 0;
@@ -139,6 +214,9 @@ export class MuxStream {
 		}
 		this.queue.push({ type: options?.text ? FRAME_TEXT : FRAME_DATA, bytes, at: 0, fin: options?.fin !== false });
 		this.queuedBytes += bytes.length;
+		if (this.priority === PRIORITY_INTERACTIVE) {
+			this.mux.interactive();
+		}
 		this.mux.schedule(this);
 		if (this.queuedBytes >= STREAM_QUEUE_HIGH_BYTES) {
 			this.wantDrain = true;
@@ -153,8 +231,46 @@ export class MuxStream {
 			return;
 		}
 		this.localEnded = true;
+		if (!this.queue.length) {
+			// Nothing of this stream is waiting: the END is as small as a control frame and goes like
+			// one, so a request without a body is not held behind the bodies of other streams.
+			this.mux.sendControl(frame(FRAME_END, 0, this.id, undefined));
+			this.afterLocalEnd();
+			return;
+		}
 		this.queue.push({ type: FRAME_END, bytes: undefined, at: 0, fin: true });
 		this.mux.schedule(this);
+	}
+
+	/**
+	 * Changes the class this stream is served in, once more is known than its header said (the
+	 * length of the answer). Takes effect with the stream's next frame.
+	 * @param {number} priority
+	 */
+	setPriority(priority) {
+		this.priority = priority === PRIORITY_INTERACTIVE || priority === PRIORITY_BULK ? priority : PRIORITY_NORMAL;
+		this.burst = 0;
+	}
+
+	/** Bytes sent lately: what was counted, less what time forgave. @param {number} now */
+	recent(now) {
+		return Math.max(0, this.burst - Math.max(0, now - this.burstAt) * BURST_FORGET_BYTES_PER_MS);
+	}
+
+	/** The class to serve this stream in now: its own, or one lower while it is in a burst. @param {number} now */
+	level(now) {
+		if (this.priority >= PRIORITY_BULK) {
+			return PRIORITY_BULK;
+		}
+		return this.recent(now) >= BURST_BYTES[this.priority] ? this.priority + 1 : this.priority;
+	}
+
+	/** Counts a frame's payload that went out. @param {number} size @param {number} now */
+	sent(size, now) {
+		if (this.priority < PRIORITY_BULK) {
+			this.burst = Math.min(this.recent(now) + size, BURST_BYTES[this.priority] + BURST_OVERSHOOT_BYTES);
+			this.burstAt = now;
+		}
 	}
 
 	/** Ends the stream in both directions. @param {string} code @param {string} [reason] */
@@ -250,8 +366,14 @@ export class Mux {
 		this.streams = new Map();
 		/** @type {Uint8Array[]} */
 		this.control = [];
-		/** @type {MuxStream[]} */
-		this.ready = [];
+		/** Streams with a frame to send, by the class they are served in: each a round-robin queue. @type {MuxStream[][]} */
+		this.ready = [[], [], []];
+		/** Frames of normal streams sent in a row while a bulk stream waited. */
+		this.normalRun = 0;
+		/** When a frame of an interactive stream last came or went. */
+		this.interactiveAt = -Infinity;
+		/** What the channel was last told to call back under. @type {number | undefined} */
+		this.lowWater = undefined;
 		this.nextId = 1;
 		this.lastRemoteId = 0;
 		this.closed = false;
@@ -269,10 +391,13 @@ export class Mux {
 		if (this.options.role !== 'client') {
 			throw new Error('only the client opens streams');
 		}
-		const stream = new MuxStream(this, this.nextId);
+		const stream = new MuxStream(this, this.nextId, this.priorityOf(header));
 		this.nextId += 2;
 		this.streams.set(stream.id, stream);
 		this.stats.streamsOpened++;
+		if (stream.priority === PRIORITY_INTERACTIVE) {
+			this.interactive();
+		}
 		this.sendControl(jsonFrame(FRAME_OPEN, stream.id, header));
 		return stream;
 	}
@@ -332,7 +457,9 @@ export class Mux {
 		}
 		this.pings.clear();
 		this.control.length = 0;
-		this.ready.length = 0;
+		for (const queue of this.ready) {
+			queue.length = 0;
+		}
 	}
 
 	//#region Internals
@@ -387,6 +514,10 @@ export class Mux {
 					stream.reset('flow_control', 'sent more than the window allows');
 					return;
 				}
+				if (stream.priority === PRIORITY_INTERACTIVE) {
+					// What comes in on a socket is soon answered on it: make room before the answer is there.
+					this.interactive();
+				}
 				stream.ondata?.(payload, { text: type === FRAME_TEXT, fin: (flags & FLAG_FIN) !== 0 });
 				return;
 			case FRAME_END:
@@ -434,7 +565,6 @@ export class Mux {
 			throw new Error('bad stream id');
 		}
 		this.lastRemoteId = id;
-		const stream = new MuxStream(this, id);
 		if (this.streams.size >= (this.options.maxStreams ?? DEFAULT_MAX_STREAMS)) {
 			this.sendControl(jsonFrame(FRAME_RESET, id, { code: 'too_many_streams', reason: 'too many open streams' }));
 			return;
@@ -446,9 +576,48 @@ export class Mux {
 			this.sendControl(jsonFrame(FRAME_RESET, id, { code: 'bad_request', reason: 'the stream header is not JSON' }));
 			return;
 		}
+		const stream = new MuxStream(this, id, this.priorityOf(header));
 		this.streams.set(id, stream);
 		this.stats.streamsOpened++;
+		if (stream.priority === PRIORITY_INTERACTIVE) {
+			this.interactive();
+		}
 		this.options.onStream?.(stream, header);
+	}
+
+	/** @param {Record<string, unknown>} header @returns {number} */
+	priorityOf(header) {
+		const priority = Math.trunc(Number((this.options.priorityOf ?? streamPriority)(header)));
+		return priority >= PRIORITY_INTERACTIVE && priority <= PRIORITY_BULK ? priority : PRIORITY_NORMAL;
+	}
+
+	/** @returns {number} milliseconds */
+	now() {
+		return this.options.now ? this.options.now() : performance.now();
+	}
+
+	/**
+	 * A frame of an interactive stream came or is about to go: from the next flush on, the other
+	 * classes make room (the flush is where the channel is told, and where it may fail).
+	 */
+	interactive() {
+		this.interactiveAt = this.now();
+	}
+
+	/**
+	 * How far normal and bulk streams may fill the channel now. Tells the channel to call back
+	 * under the matching low mark: a buffer filled to 64 KiB never falls through a mark at 256 KiB.
+	 * @param {number} now
+	 */
+	tune(now) {
+		const setLowWater = this.channel.setLowWater;
+		const calm = !setLowWater || now - this.interactiveAt >= INTERACTIVE_HOLD_MS;
+		const low = calm ? CHANNEL_LOW_WATER_BYTES : CHANNEL_INTERACTIVE_LOW_BYTES;
+		if (setLowWater && low !== this.lowWater) {
+			this.lowWater = low;
+			setLowWater.call(this.channel, low);
+		}
+		return calm ? CHANNEL_HIGH_WATER_BYTES : CHANNEL_INTERACTIVE_WATER_BYTES;
 	}
 
 	/** @param {Uint8Array} bytes */
@@ -463,15 +632,59 @@ export class Mux {
 	/** @param {MuxStream} stream */
 	schedule(stream) {
 		if (!stream.scheduled && !stream.closed && stream.sendable()) {
-			stream.scheduled = true;
-			this.ready.push(stream);
+			this.enqueue(stream, this.now());
 		}
 		this.flush();
+	}
+
+	/** Puts a stream at the end of the queue of the class it is served in now. @param {MuxStream} stream @param {number} now */
+	enqueue(stream, now) {
+		stream.scheduled = true;
+		this.ready[stream.level(now)].push(stream);
 	}
 
 	/** @param {MuxStream} stream */
 	forget(stream) {
 		this.streams.delete(stream.id);
+		if (stream.scheduled) {
+			stream.scheduled = false;
+			for (const queue of this.ready) {
+				const at = queue.indexOf(stream);
+				if (at >= 0) {
+					queue.splice(at, 1);
+					break;
+				}
+			}
+		}
+	}
+
+	/**
+	 * The stream to send a frame of next: the first interactive one; else, under `mark`, a normal
+	 * one before a bulk one. Undefined when the channel holds enough.
+	 * @param {number} mark @returns {MuxStream | undefined}
+	 */
+	pick(mark) {
+		const [interactive, normal, bulk] = this.ready;
+		if (!interactive.length && !normal.length && !bulk.length) {
+			return undefined;
+		}
+		const buffered = this.channel.bufferedAmount();
+		if (buffered >= CHANNEL_HIGH_WATER_BYTES) {
+			return undefined;
+		}
+		if (interactive.length) {
+			return interactive.shift();
+		}
+		if (buffered >= mark) {
+			return undefined;
+		}
+		// A normal stream that never stops (a socket pouring out a log) does not shut bulk out.
+		if (normal.length && !(bulk.length && this.normalRun >= BULK_TURN_EVERY - 1)) {
+			this.normalRun = bulk.length ? this.normalRun + 1 : 0;
+			return normal.shift();
+		}
+		this.normalRun = 0;
+		return bulk.shift();
 	}
 
 	flush() {
@@ -485,19 +698,20 @@ export class Mux {
 			while (this.control.length) {
 				this.put(this.control.shift());
 			}
-			while (this.ready.length && this.channel.bufferedAmount() < CHANNEL_HIGH_WATER_BYTES) {
-				const stream = this.ready.shift();
+			const now = this.now();
+			const mark = this.tune(now);
+			for (let stream = this.pick(mark); stream; stream = this.pick(mark)) {
 				stream.scheduled = false;
 				if (stream.closed) {
 					continue;
 				}
 				const next = stream.nextFrame();
 				if (next) {
+					stream.sent(next.length - FRAME_HEADER_BYTES, now);
 					this.put(next);
 				}
 				if (!stream.closed && stream.sendable()) {
-					stream.scheduled = true;
-					this.ready.push(stream);
+					this.enqueue(stream, now);
 				}
 				while (this.control.length) {
 					this.put(this.control.shift());

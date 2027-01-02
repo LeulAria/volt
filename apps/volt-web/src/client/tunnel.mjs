@@ -8,7 +8,7 @@
 // turns it back into a request to Volt's agent server.
 
 import { fromUtf8, utf8 } from '../shared/bytes.mjs';
-import { MessageAssembler } from '../shared/mux.mjs';
+import { BULK_BODY_BYTES, MessageAssembler, PRIORITY_BULK } from '../shared/mux.mjs';
 
 const MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 const HEAD_TIMEOUT_MS = 30_000;
@@ -114,6 +114,10 @@ export function tunnelFetch(mux, path, init = {}) {
 			}
 		};
 		if (body?.length) {
+			// An upload goes behind what the page sends while it runs.
+			if (body.length >= BULK_BODY_BYTES) {
+				stream.setPriority(PRIORITY_BULK);
+			}
 			stream.write(body);
 		}
 		stream.end();

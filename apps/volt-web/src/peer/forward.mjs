@@ -10,7 +10,7 @@
 
 import http from 'node:http';
 import { WebSocket } from 'ws';
-import { MessageAssembler } from '../shared/mux.mjs';
+import { BULK_BODY_BYTES, MessageAssembler, PRIORITY_BULK } from '../shared/mux.mjs';
 
 const LOOPBACK = '127.0.0.1';
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']);
@@ -159,6 +159,10 @@ function forwardHttp(stream, header, path, ctx) {
 			}
 		}
 		stream.head({ s: response.statusCode ?? 502, h: headers });
+		// A long answer (a download, a large file) goes behind the short ones from its first byte.
+		if (Number(response.headers['content-length']) >= BULK_BODY_BYTES) {
+			stream.setPriority(PRIORITY_BULK);
+		}
 		response.on('data', chunk => {
 			if (!stream.write(chunk)) {
 				response.pause();

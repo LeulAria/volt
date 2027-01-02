@@ -722,7 +722,7 @@ class PeerSession {
 				}
 			},
 		};
-		this.mux = new Mux({ send: frame => { channel.sendMessageBinary(frame); }, bufferedAmount: () => channel.bufferedAmount() }, {
+		this.mux = new Mux({ send: frame => { channel.sendMessageBinary(frame); }, bufferedAmount: () => channel.bufferedAmount(), setLowWater: bytes => channel.setBufferedAmountLowThreshold(bytes) }, {
 			role: 'server',
 			onStream: (stream, header) => forwardStream(stream, header, forward),
 			onFatal: err => {

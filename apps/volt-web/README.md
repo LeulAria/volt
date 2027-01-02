@@ -26,7 +26,10 @@ Use Volt on your computer from any browser, on any network, over a direct encryp
 5. The computer gives the device its own Volt device token, made through Volt's normal pairing, so it shows in Volt's
    Devices list and has Volt's own limits.
 6. Requests and sockets then run as streams over the data channel (`src/shared/mux.mjs`). The bridge forwards them to
-   one place only: the agent server's tunnel listener on `127.0.0.1`.
+   one place only: the agent server's tunnel listener on `127.0.0.1`. Each end sends its sockets first (the
+   workbench's, a terminal, the agent's), then requests, then static files and long bodies, and while a socket is
+   active it queues at most 64 KiB of the rest in the channel, so typing does not wait behind a download. This is
+   each sender's own decision: nothing of it is on the wire.
 
 The control plane decides who may send an offer. It cannot let a device in: that takes a key in the computer's own trust
 list or the secret of a QR code the computer made.

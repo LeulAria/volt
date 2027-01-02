@@ -406,7 +406,7 @@ export class PeerLink {
 			this.pairing = undefined;
 			this.desktopName = typeof message.name === 'string' ? message.name : options.desktop.name;
 			const channel = attempt.channel;
-			const mux = attempt.mux = new Mux({ send: frame => channel.send(frame), bufferedAmount: () => channel.bufferedAmount }, {
+			const mux = attempt.mux = new Mux({ send: frame => channel.send(frame), bufferedAmount: () => channel.bufferedAmount, setLowWater: bytes => { channel.bufferedAmountLowThreshold = bytes; } }, {
 				role: 'client',
 				onFatal: () => this.dropAttempt(attempt, new PeerError('protocol', 'The connection was closed after a protocol error.')),
 			});
