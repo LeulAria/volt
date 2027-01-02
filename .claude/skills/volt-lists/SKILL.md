@@ -23,6 +23,15 @@ The user has asked for this many times. Do not make them ask again.
 3. **Hairlines run the container's full width.** A divider between a card's details and its list goes through the side padding to both edges (`margin: 2px -12px` in a 12px-padded card), never inset.
 4. **Use the theme's list colors.** Do not restyle hover, focus or selection with your own colors. Never paint a background on the list that differs from its container.
 
+## Phones: segmented lists (the one exception)
+
+On a phone (`.volt-mobile-phone`) the user asked for Google Wallet style lists (2027-01-02): each row is its own tonal
+card with a 2px gap, large corners on the group's first and last rows and small inner corners, 16px from the screen
+edges. Rule 1 still holds (a VS Code list or tree widget); rules 2 and 3 do not apply there. The row element stays full
+width and square; an inner surface carries the inset, fill and radii, and its position (first, middle, last, only)
+comes from `voltSegmentModel.ts` / `voltSegment.ts` in `src/vs/base/browser/ui/voltMobile/` (CSS: "Segmented lists" in
+`voltMobile.css`, `--volt-seg-*`). Desktop and tablet lists keep the edge-to-edge rule.
+
 ## Examples to copy
 
 - `voltAgent/browser/chrome/agentLineageDock.ts` (`LineageGroup`): Previous agents, the reference look. CSS: `.volt-agent-lineage-list` / `.volt-agent-lineage-row` in `media/agentSubagents.css`.
