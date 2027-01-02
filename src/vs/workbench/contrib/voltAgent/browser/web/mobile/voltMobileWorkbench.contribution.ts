@@ -75,6 +75,7 @@ import { IAgentInboxService } from '../../home/agentInboxService.js';
 import { AUTOMATIONS_EDITOR_INPUT_TYPE_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../../voltAutomations/common/voltAutomations.js';
 import { OPEN_VOLT_SETTINGS_COMMAND_ID } from '../../../../voltSettings/browser/voltSettingsEditorInput.js';
 import { setSettingsPhoneHeader } from '../../../../voltSettings/browser/settingsPhoneHeader.js';
+import { VoltMobileGestures } from './voltMobileGestures.js';
 import { VoltMobileProfile } from './voltMobileProfile.js';
 import { OPEN_PULL_REQUESTS_PAGE_COMMAND_ID } from '../../pullRequests/agentPullRequestCommands.js';
 import { AgentPullRequestsPageInput } from '../../pullRequests/agentPullRequestsPageInput.js';
@@ -186,6 +187,8 @@ class VoltMobileWorkbenchContribution extends Disposable implements IWorkbenchCo
 			}
 		}));
 		this._register(instantiationService.createInstance(VoltMobileNavigationBar, root, viewport));
+		// Swipe between the bar's tabs, pinch to zoom code (voltMobileGestures.ts).
+		this._register(new VoltMobileGestures(root, viewport));
 		// A chat has the screen without the bar: Back in its title bar, and a swipe from the left edge.
 		this._register(instantiationService.createInstance(VoltMobileChatChrome, root, viewport));
 		// Whether a chat has the screen follows the editor, the panel and the chat's tools, not only the

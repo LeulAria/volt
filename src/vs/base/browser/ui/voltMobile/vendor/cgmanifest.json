@@ -1,0 +1,60 @@
+{
+	"registrations": [
+		{
+			"component": {
+				"type": "npm",
+				"npm": {
+					"name": "@use-gesture/vanilla",
+					"version": "10.3.1"
+				}
+			},
+			"license": "MIT",
+			"version": "10.3.1"
+		},
+		{
+			"component": {
+				"type": "npm",
+				"npm": {
+					"name": "@use-gesture/core",
+					"version": "10.3.1"
+				}
+			},
+			"license": "MIT",
+			"version": "10.3.1"
+		},
+		{
+			"component": {
+				"type": "npm",
+				"npm": {
+					"name": "motion",
+					"version": "15.1.0"
+				}
+			},
+			"license": "MIT",
+			"version": "15.1.0"
+		},
+		{
+			"component": {
+				"type": "npm",
+				"npm": {
+					"name": "motion-dom",
+					"version": "15.1.0"
+				}
+			},
+			"license": "MIT",
+			"version": "15.1.0"
+		},
+		{
+			"component": {
+				"type": "npm",
+				"npm": {
+					"name": "motion-utils",
+					"version": "15.0.4"
+				}
+			},
+			"license": "MIT",
+			"version": "15.0.4"
+		}
+	],
+	"version": 1
+}

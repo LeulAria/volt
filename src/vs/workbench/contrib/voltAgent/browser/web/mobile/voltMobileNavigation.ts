@@ -79,6 +79,9 @@ class VoltMobileDestinationRegistry {
 	readonly onDidChangeActive: Event<void> = this._onDidChangeActive.event;
 	private readChatScreen: ((accessor: ServicesAccessor) => VoltMobileChatScreen) | undefined;
 	private last: string | undefined;
+	private tabs: readonly string[] = [];
+	private current: string | undefined;
+	private opener: ((id: string) => Promise<void>) | undefined;
 
 	register(destination: IVoltMobileDestination): IDisposable {
 		this.destinations.set(destination.id, destination);
@@ -128,6 +131,37 @@ class VoltMobileDestinationRegistry {
 	/** A tab was tapped, or is the one on screen with no chat under it. */
 	noteActive(id: string): void {
 		this.last = id;
+	}
+
+	/** The bar's places, left to right (no action like New Chat), and the one lit now. Set by the bar. */
+	setTabs(ids: readonly string[], active: string | undefined): void {
+		this.tabs = ids;
+		this.current = active;
+	}
+
+	/** The bar's places, left to right. */
+	get tabIds(): readonly string[] {
+		return this.tabs;
+	}
+
+	/** The place the bar lights now, if any. */
+	get activeTab(): string | undefined {
+		return this.current;
+	}
+
+	/** How the bar opens a place (voltMobileNavigation's open), for what opens one without a tap: a swipe. */
+	setOpener(open: (id: string) => Promise<void>): IDisposable {
+		this.opener = open;
+		return toDisposable(() => {
+			if (this.opener === open) {
+				this.opener = undefined;
+			}
+		});
+	}
+
+	/** Opens a place the way a tap on its tab does: lit at once, the tick, then its page. */
+	open(id: string): Promise<void> {
+		return this.opener?.(id) ?? Promise.resolve();
 	}
 }
 
@@ -190,6 +224,10 @@ export class VoltMobileNavigationBar extends Disposable {
 
 		this._register(VoltMobileDestinations.onDidChange(() => this.render()));
 		this._register(VoltMobileDestinations.onDidChangeActive(() => this.scheduleActive()));
+		this._register(VoltMobileDestinations.setOpener(id => {
+			const destination = this.shown.find(d => d.id === id && !d.primary);
+			return destination ? this.open(destination) : Promise.resolve();
+		}));
 		this._register(contextKeyService.onDidChangeContext(e => {
 			const keys = new Set<string>();
 			for (const destination of VoltMobileDestinations.getAll()) {
@@ -313,6 +351,7 @@ export class VoltMobileNavigationBar extends Disposable {
 
 	/** Puts the bar's state (voltMobileNavigationModel.ts `mobileNavState`) on its buttons. */
 	private draw(): void {
+		VoltMobileDestinations.setTabs(this.shown.filter(d => !d.primary).map(d => d.id), this.pending ?? this.active);
 		const states = mobileNavState(this.shown.map(d => ({ id: d.id, label: d.label, primary: d.primary, badge: this.counts.get(d.id) })), this.active, this.pending);
 		for (const state of states) {
 			const button = this.buttons.get(state.id);
