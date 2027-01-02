@@ -125,6 +125,7 @@
 	min-width: var(--volt-pill-h);
 	padding: 0;
 	justify-content: center;
+}
 
 /* ---- No focus rings under a finger -------------------------------------------------------- */
 
