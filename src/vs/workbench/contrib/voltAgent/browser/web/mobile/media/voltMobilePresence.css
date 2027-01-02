@@ -121,9 +121,18 @@
 	cursor: pointer;
 	translate: -50% 12px;
 	opacity: 0;
+	/*
+	 * Gone, not only see-through, once it has faded: an invisible pill still had its spinner turning,
+	 * and that redrew a frame on every step on every screen, which is what made typing on a phone lag.
+	 */
+	visibility: hidden;
 	pointer-events: none;
-	transition: translate var(--volt-motion, 200ms) cubic-bezier(0.2, 0.8, 0.2, 1), opacity var(--volt-motion-short, 160ms) ease-out, scale var(--volt-motion-short, 160ms) ease-out;
+	transition: translate var(--volt-motion, 200ms) cubic-bezier(0.2, 0.8, 0.2, 1), opacity var(--volt-motion-short, 160ms) ease-out, scale var(--volt-motion-short, 160ms) ease-out, visibility 0s linear var(--volt-motion-short, 160ms);
 	-webkit-tap-highlight-color: transparent;
+}
+
+.volt-mobile-status-pill:not(.shown) .codicon-modifier-spin {
+	animation: none;
 }
 
 /*
@@ -154,7 +163,9 @@
 .monaco-workbench.volt-mobile-phone > .volt-mobile-status-pill.shown {
 	translate: -50% 0;
 	opacity: 1;
+	visibility: visible;
 	pointer-events: auto;
+	transition-delay: 0s;
 }
 
 .monaco-workbench.volt-mobile-phone > .volt-mobile-status-pill.shown:is(.volt-pressed, :active) {

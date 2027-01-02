@@ -483,6 +483,31 @@ suite('Volt prediction: composer', () => {
 	test('replies about the task are dropped', () => {
 		assert.strictEqual(cleanComposerCompletion('Sure, here is the continuation', 'fix the '), undefined);
 	});
+
+	test('a phrase from the middle of an old prompt continues it; newer prompts first, longer matches first', () => {
+		const model = new ComposerLanguageModel({
+			prompts: [
+				'then run the unit tests again and fix what fails.',
+				'please run the unit tests in watch mode, then commit',
+				'unrelated prompt about the login page',
+			],
+			vocabulary: [],
+		});
+		// The last words "run the unit tests" appear in the two newest prompts: the newest wins.
+		assert.deepStrictEqual(model.fromPhrase('could you run the unit tests'), { text: ' again and fix what fails.', confidence: 0.8 });
+		// A half-typed last word matches the start of a word there.
+		assert.deepStrictEqual(model.fromPhrase('now run the unit te'), { text: 'sts again and fix what fails.', confidence: 0.8 });
+		// Matching ignores case, and the draft's own trailing space is kept.
+		assert.deepStrictEqual(model.fromPhrase('RUN THE UNIT TESTS '), { text: 'again and fix what fails.', confidence: 0.8 });
+	});
+
+	test('no phrase when the last words are in no prompt, or fewer than three words are typed', () => {
+		const model = new ComposerLanguageModel({ prompts: ['please run the unit tests in watch mode'], vocabulary: [] });
+		assert.strictEqual(model.fromPhrase('deploy the staging site'), undefined);
+		assert.strictEqual(model.fromPhrase('unit tests'), undefined);
+		// All three last words must be there as words of one prompt, in order: a prompt holding them apart does not match.
+		assert.strictEqual(new ComposerLanguageModel({ prompts: ['tests of the unit run'], vocabulary: [] }).fromPhrase('run the unit tests'), undefined);
+	});
 });
 
 suite('Volt prediction: multi-edit parser', () => {

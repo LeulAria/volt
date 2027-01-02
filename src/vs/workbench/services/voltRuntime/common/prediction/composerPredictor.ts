@@ -37,6 +37,8 @@ const NAME = /[\p{L}\p{N}_$][\p{L}\p{N}_$.\/-]*[\p{L}\p{N}_$]/gu;
 export class ComposerLanguageModel {
 
 	private readonly prompts: readonly string[];
+	/** The prompts lowercased once, so a keystroke can rule most of them out without a regular expression. */
+	private readonly lowerPrompts: readonly string[];
 	/** Lowercased word -> how often it was used. */
 	private readonly counts = new Map<string, number>();
 	/** Lowercased word -> the spelling seen most recently (`GitHub`, `useEffect`). */
@@ -46,6 +48,7 @@ export class ComposerLanguageModel {
 
 	constructor(corpus: IComposerCorpus) {
 		this.prompts = corpus.prompts.filter(prompt => prompt.trim());
+		this.lowerPrompts = this.prompts.map(prompt => prompt.toLowerCase());
 		// Oldest first, so the newest spelling of a word wins.
 		for (let i = this.prompts.length - 1; i >= 0; i--) {
 			const words = tokens(this.prompts[i]);
@@ -107,10 +110,27 @@ export class ComposerLanguageModel {
 		}
 		const words = tokens(tail);
 		const partial = /[\p{L}\p{N}_'-]$/u.test(tail);
+		if (words.length < 3) {
+			return undefined;
+		}
+		// Every phrase tried ends with the draft's last three words, so only a prompt holding all three
+		// can match. Ruling the rest out with a substring test keeps a keystroke to a few string scans
+		// instead of four regular expressions over every prompt ever sent (this ran on each key).
+		const needed = words.slice(-3).map(word => word.toLowerCase());
+		const candidates: string[] = [];
+		for (let i = 0; i < this.prompts.length; i++) {
+			const lower = this.lowerPrompts[i];
+			if (needed.every(word => lower.includes(word))) {
+				candidates.push(this.prompts[i]);
+			}
+		}
+		if (!candidates.length) {
+			return undefined;
+		}
 		for (let n = Math.min(6, words.length); n >= 3; n--) {
 			const phrase = words.slice(-n);
 			const pattern = new RegExp(`(?<![\\p{L}\\p{N}_])${phrase.map(escapeRegExp).join('[^\\p{L}\\p{N}_]+')}${partial ? '' : '(?![\\p{L}\\p{N}_])'}`, 'iu');
-			for (const prompt of this.prompts) {
+			for (const prompt of candidates) {
 				const match = pattern.exec(prompt);
 				if (!match) {
 					continue;

@@ -69,6 +69,10 @@
 	background: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
 	/* The hairline, drawn inside so the tabs keep their whole 56px. */
 	box-shadow: inset 0 1px 0 color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+	/* A layer of its own: shared with a page sliding over it, Chrome on Android once kept a tab's old
+	 * label painted under the new one. */
+	will-change: transform;
+	isolation: isolate;
 	-webkit-user-select: none;
 	user-select: none;
 }
@@ -3287,4 +3291,17 @@
 .monaco-workbench.volt-mobile-phone .volt-modal.in-sheet .volt-folder-head {
 	padding-left: 12px;
 	padding-right: 12px;
+}
+
+/*
+ * Typing on a phone. A key repaints the composer; without a layer of its own that repaint lands in the
+ * window's root layer, whose dirty area then reaches up over the chat and the masked bolt watermark
+ * under it, and the GPU drew the masked watermark again on every key. Measured on a Pixel emulator
+ * (Event Timing, 40 keys at 25 a second): key to painted frame about 110 ms at the median before, about
+ * 70 ms with the composer and the watermark on layers of their own and the hidden status pill no longer
+ * spinning (voltMobilePresence.css); a bare text field on the same device takes about 30 ms.
+ */
+.monaco-workbench.volt-mobile-touch .volt-agent-input-box,
+.monaco-workbench.volt-mobile-touch .volt-agent-chat-volt {
+	will-change: transform;
 }
