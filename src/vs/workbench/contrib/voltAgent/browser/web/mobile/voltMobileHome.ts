@@ -55,7 +55,7 @@ import { IAgentThreadLifecycleService } from '../../home/agentThreadLifecycle.js
 import { OPEN_RUN_GROUP_COMMAND_ID } from '../../runGroups/agentRunGroupCommands.js';
 import { avatarToneOf, createMobileAvatar, IVoltMobileAvatarElement } from './voltMobileAvatar.js';
 import {
-	chatCarriesLine, chatModelName, chatPlaceLine, chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, chatWaitingCount, chatWhereLine, homeRows, homeRowSegments, homeUsage, inboxBadge, inboxEmptyText, inboxPreview, inboxStatus, inboxTabChats,
+	chatCarriesLine, chatModelName, chatPlaceLine, chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, chatWaitingCount, chatWhereLine, homeRows, homeRowSegments, homeUsage, inboxBadge, inboxEmptyText, inboxPreview, inboxRowMatches, inboxStatus, inboxTabChats,
 	inboxTabCounts, inboxTabLabel, inboxTitleLines, isWorkingChat, IVoltMobileChatProject, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, modelHue, reconnectNotice,
 	runGroupSummary, VOLT_MOBILE_CHATS_TABS, VOLT_MOBILE_HOME_STATS, VOLT_MOBILE_INBOX_TABS, VoltMobileChatsTab, VoltMobileHomeGroupTab, VoltMobileHomeRow, VoltMobileHomeStatTab, VoltMobileInboxStatusIcon, VoltMobileInboxTab,
 } from './voltMobileHomeModel.js';
@@ -775,6 +775,7 @@ export class VoltMobileHome extends Disposable {
 	private readonly element: HTMLElement;
 	/** Back to Home from the list of chats, and to the projects from one project's chats. */
 	private readonly backButton: HTMLButtonElement;
+	private readonly header: HTMLElement;
 	private readonly title: HTMLElement;
 	private readonly actions: HTMLElement;
 	private readonly search: HTMLElement;
@@ -856,7 +857,7 @@ export class VoltMobileHome extends Disposable {
 			host.classList.remove('volt-mobile-home-host', 'volt-mobile-home-shown');
 		}));
 
-		const header = append(this.element, $('header.volt-mobile-home-header'));
+		const header = this.header = append(this.element, $('header.volt-mobile-home-header'));
 		this.backButton = append(header, $('button.volt-mobile-home-back')) as HTMLButtonElement;
 		this.backButton.type = 'button';
 		this.backButton.hidden = true;
@@ -895,7 +896,7 @@ export class VoltMobileHome extends Disposable {
 		this._register(addDisposableListener(this.searchClear, 'click', () => {
 			if (this.query) {
 				this.setQuery('');
-			} else {
+			} else if (this.place !== 'inbox') {
 				this.setSearchOpen(false);
 			}
 		}));
@@ -1069,6 +1070,16 @@ export class VoltMobileHome extends Disposable {
 		this.element.dataset.place = this.place;
 		this.element.dataset.page = inbox ? 'inbox' : this.chatsPage;
 
+		// The Inbox's header is the Pull Requests page's: the search field always there, New Thread
+		// beside it, the filters as chips under them. Shown, never focused: only a tap on it types.
+		if (inbox) {
+			this.header.insertBefore(this.search, this.actions);
+			this.search.hidden = false;
+		} else if (this.search.parentElement !== this.element) {
+			this.element.insertBefore(this.search, this.tabsBar);
+			this.search.hidden = !this.searchOpen;
+		}
+
 		if (inbox) {
 			const label = localize('voltMobile.inbox.markAllRead', "Mark All as Read");
 			const button = this.markRead = this.action(Codicon.checkAll, label);
@@ -1079,6 +1090,10 @@ export class VoltMobileHome extends Disposable {
 				button.hidden = true;
 				void this.lifecycle.markAllRead();
 			}));
+			const newThread = append(this.actions, $('button.volt-mobile-home-new')) as HTMLButtonElement;
+			newThread.type = 'button';
+			newThread.textContent = localize('voltMobile.inbox.newThread', "New Thread");
+			this.placeStore.add(addDisposableListener(newThread, 'click', () => this.newChat()));
 		} else {
 			const search = this.searchButton = this.action(Codicon.search, localize('voltMobile.home.search', "Search"));
 			search.setAttribute('aria-expanded', String(this.searchOpen));
@@ -1174,7 +1189,7 @@ export class VoltMobileHome extends Disposable {
 				}
 			}
 		}
-		this.searchInput.placeholder = this.chatsTab === 'projects' && !this.project
+		this.searchInput.placeholder = inbox ? localize('voltMobile.inbox.search', "Search inbox") : this.chatsTab === 'projects' && !this.project
 			? localize('voltMobile.home.search.projects', "Find a project")
 			: localize('voltMobile.home.search.chats', "Search chats");
 		this.searchInput.setAttribute('aria-label', this.searchInput.placeholder);
@@ -1199,6 +1214,7 @@ export class VoltMobileHome extends Disposable {
 	}
 
 	private syncSearchClear(): void {
+		this.search.classList.toggle('has-query', !!this.query);
 		this.searchClear.setAttribute('aria-label', this.query
 			? localize('voltMobile.home.search.clear', "Clear Search")
 			: localize('voltMobile.home.search.close', "Close Search"));
@@ -1561,7 +1577,7 @@ export class VoltMobileHome extends Disposable {
 			if (this.markRead) {
 				this.markRead.hidden = !sessions.some(session => !session.archived && context.isUnread(session));
 			}
-			rows = inboxTabChats(this.inboxTab, sessions, context).map((session): VoltMobileHomeRow => {
+			rows = inboxTabChats(this.inboxTab, sessions, context).filter(session => inboxRowMatches(viewOf(session), this.query)).map((session): VoltMobileHomeRow => {
 				const view = viewOf(session);
 				return { type: 'inbox', id: `chat:${session.id}`, session, view, status: inboxStatus(view.badge, view.attention) };
 			});

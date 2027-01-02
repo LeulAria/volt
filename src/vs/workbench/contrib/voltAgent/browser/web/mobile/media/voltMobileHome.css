@@ -1300,3 +1300,81 @@
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home-empty > .volt-mobile-home-empty-state {
 	animation: none;
 }
+
+/* ---- The Inbox's header: the Pull Requests page's -------------------------------------------- */
+
+/*
+ * The search field is always there, New Thread beside it (a white pill), and the filters are chips
+ * under them, each its own outlined pill, as on Pull Requests. No large title: the bar's Inbox tab
+ * already says where this is.
+ */
+.volt-mobile-home[data-place='inbox'] > .volt-mobile-home-header {
+	gap: 8px;
+	min-height: 0;
+	padding: 12px 16px 4px;
+}
+
+.volt-mobile-home[data-place='inbox'] > .volt-mobile-home-header > .title {
+	display: none;
+}
+
+.volt-mobile-home[data-place='inbox'] > .volt-mobile-home-header > .volt-mobile-home-search {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	border: 1px solid var(--vmh-stroke);
+	background: transparent;
+	animation: none;
+}
+
+.volt-mobile-home[data-place='inbox'] .volt-mobile-home-search:not(.has-query) > .clear {
+	display: none;
+}
+
+.volt-mobile-home-new {
+	--volt-pill-h: 44px;
+	--volt-pill-pad: 12px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	flex: none;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text);
+	box-sizing: border-box;
+	border: 0;
+	border-radius: var(--volt-pill-r);
+	background: var(--vscode-foreground);
+	color: var(--volt-agent-window-bg-base, var(--vscode-editor-background));
+	font: inherit;
+	font-size: 15px;
+	font-weight: 600;
+	white-space: nowrap;
+	cursor: pointer;
+	transition: opacity var(--volt-motion-short, 160ms) ease-out;
+}
+
+.volt-mobile-home-new:is(.volt-pressed, :active) {
+	opacity: 0.85;
+}
+
+.volt-mobile-home[data-place='inbox'] .volt-mobile-home-tabs {
+	padding: 4px 16px 10px;
+}
+
+.volt-mobile-home[data-place='inbox'] .volt-mobile-home-tabs > .track {
+	gap: 8px;
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+.volt-mobile-home[data-place='inbox'] .volt-mobile-home-tab {
+	border: 1px solid var(--vmh-stroke);
+	padding: 0 calc(var(--volt-pill-pad-text) - 1px);
+	color: var(--vmh-fg);
+}
+
+.volt-mobile-home[data-place='inbox'] .volt-mobile-home-tab.selected {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 28%, transparent);
+	background: var(--vmh-fill);
+	font-weight: 500;
+}

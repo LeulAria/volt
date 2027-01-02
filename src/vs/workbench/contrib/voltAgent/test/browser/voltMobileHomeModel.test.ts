@@ -9,7 +9,7 @@ import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/histo
 import { AgentHomeWorkState } from '../../browser/home/agentHomeModel.js';
 import {
 	chatCarriesLine, chatMatchesQuery, chatModelName, chatPlaceLine, chatPreview, chatRowHeight, chatsRows, chatsTabCounts, chatWaitingCount, chatWhereLine, detailRowHeight, homeGroups, homeRows, homeRowSegments, homeStats, homeUsage, homeUsageCard, inboxBadge,
-	inboxPreview, inboxStatus, inboxTabChats, inboxTabCounts, inboxTitleLines, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, mobileProjects, modelHue, recentChats,
+	inboxPreview, inboxRowMatches, inboxStatus, inboxTabChats, inboxTabCounts, inboxTitleLines, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, mobileProjects, modelHue, recentChats,
 	reconnectNotice, runGroupSummary, usageResetLabel, usageSpendLabel, VOLT_MOBILE_CHAT_ROW_HEIGHT, VOLT_MOBILE_CHAT_ROW_TALL, VOLT_MOBILE_DETAIL_ROW_HEIGHT, VOLT_MOBILE_DETAIL_ROW_LINE, VOLT_MOBILE_HOME_BLANK_HEIGHT,
 	VOLT_MOBILE_HOME_HEADING_HEIGHT, VOLT_MOBILE_HOME_NAV_HEIGHT, VOLT_MOBILE_HOME_NOTICE_HEIGHT, VOLT_MOBILE_HOME_RECENT, VOLT_MOBILE_HOME_STATS_HEIGHT, VOLT_MOBILE_HOME_USAGE_HEIGHT, VOLT_MOBILE_HOME_USAGE_TALL, VOLT_MOBILE_PROJECT_HEIGHT,
 	VOLT_MOBILE_SECTION_HEIGHT, VoltMobileHomeRow,
@@ -397,5 +397,16 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 		assert.strictEqual(mobileHomeRowHeight({ type: 'usage', id: 'u', card: { subtitle: 's', limit: { label: 'l', percent: 1, tone: 'normal' } } }), VOLT_MOBILE_HOME_USAGE_TALL);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'heading', id: 'h', label: 'Recent', action: 'See all' }), VOLT_MOBILE_HOME_HEADING_HEIGHT);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'blank', id: 'b' }), VOLT_MOBILE_HOME_BLANK_HEIGHT);
+	});
+
+	test('the Inbox search keeps rows holding every typed word, in any order, case aside', () => {
+		const view = { title: 'Fix the login redirect', project: 'shopfront', branch: 'feat/auth', preview: { text: 'Tests pass now', error: false } };
+		assert.strictEqual(inboxRowMatches(view, ''), true);
+		assert.strictEqual(inboxRowMatches(view, '   '), true);
+		assert.strictEqual(inboxRowMatches(view, 'LOGIN'), true);
+		assert.strictEqual(inboxRowMatches(view, 'redirect shop'), true);
+		assert.strictEqual(inboxRowMatches(view, 'auth tests'), true);
+		assert.strictEqual(inboxRowMatches(view, 'login billing'), false);
+		assert.strictEqual(inboxRowMatches({ title: 'Untitled' }, 'shopfront'), false);
 	});
 });

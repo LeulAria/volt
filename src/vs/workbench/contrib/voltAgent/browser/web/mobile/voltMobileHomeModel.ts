@@ -111,6 +111,19 @@ export function inboxTabChats(tab: VoltMobileInboxTab, sessions: readonly IAgent
 	});
 }
 
+/**
+ * Whether a chat's row answers what is typed in the Inbox's search: every word of it, in any order,
+ * somewhere in the title, the project, the branch or the latest reply, case aside. Nothing typed: every row.
+ */
+export function inboxRowMatches(view: Pick<IVoltMobileChatView, 'title' | 'project' | 'branch' | 'preview'>, query: string): boolean {
+	const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+	if (!words.length) {
+		return true;
+	}
+	const haystack = [view.title, view.project, view.branch, view.preview?.text].filter(Boolean).join('\n').toLowerCase();
+	return words.every(word => haystack.includes(word));
+}
+
 export function inboxTabCounts(sessions: readonly IAgentSessionMeta[], context: IVoltMobileHomeContext): Record<VoltMobileInboxTab, number> {
 	const counts: Record<VoltMobileInboxTab, number> = { all: 0, needs: 0, unread: 0, working: 0, failed: 0 };
 	for (const session of sessions) {
