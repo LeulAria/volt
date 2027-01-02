@@ -2319,8 +2319,9 @@
  * selectors carry the page's class so they outrank the phone's general rules
  * (voltMobileWorkbench.css) whichever stylesheet comes first. */
 
+/* 16px gutters; 96px under the last card so it clears the bottom bar. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-content {
-	padding: 16px 16px calc(32px + var(--volt-safe-bottom, 0px));
+	padding: 16px var(--volt-seg-inset, 16px) calc(96px + var(--volt-safe-bottom, 0px));
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stats {
@@ -2338,8 +2339,9 @@
 
 /* "Spent in the" and its range, read as one line of text with a pill in it. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat.spent > .label {
+	flex-wrap: wrap;
 	gap: 8px;
-	min-height: 32px;
+	min-height: 36px;
 	margin-bottom: 8px;
 	color: var(--volt-usage-muted);
 	font-size: 13px;
@@ -2348,14 +2350,16 @@
 	text-transform: none;
 }
 
+/* A 36px pill that keeps its size: beside "Spent in the" when it fits, under it when it does not. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-range {
-	--volt-pill-h: 32px;
+	--volt-pill-h: 36px;
 	--volt-pill-icon: 12px;
 	--volt-pill-r: calc(var(--volt-pill-h) / 2);
 	--volt-pill-pad: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
 	--volt-pill-pad-icon: var(--volt-pill-pad);
 	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
 	position: relative;
+	flex: none;
 	gap: 4px;
 	height: var(--volt-pill-h);
 	margin: 0;
@@ -2366,12 +2370,12 @@
 	-webkit-tap-highlight-color: transparent;
 }
 
-/* The pill is 32px high; a finger gets 44. */
+/* The pills are 36px high; a finger gets 44. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-range::after,
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-refresh::after {
 	content: '';
 	position: absolute;
-	inset: -6px -4px;
+	inset: -4px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-range:active,
@@ -2417,11 +2421,38 @@
 	white-space: normal;
 }
 
+/* A tile's value is two lines: the limit's name, cut with an ellipsis when it is longer than the
+ * tile, then how long it has, whole. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value {
 	flex-wrap: wrap;
 	gap: 2px 6px;
+	min-width: 0;
 	font-size: 15px;
 	line-height: 20px;
+	white-space: normal;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value > .volt-brand-icon {
+	flex: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value > span:not(.muted):not(.volt-brand-icon) {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value > .muted {
+	flex: 1 0 100%;
+	min-width: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+/* "Every limit is on pace" is a sentence with no figure after it: it wraps instead. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-stat-group .volt-usage-stat .value.ok > span:not(.muted):not(.volt-brand-icon) {
+	flex-basis: 100%;
 	white-space: normal;
 }
 
@@ -2460,7 +2491,7 @@
  * down the drag is the page's. The legend and each lane's name stay put while it pans. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway {
 	--volt-usage-now: 40%;
-	padding: 16px 12px 8px;
+	padding: 16px 16px 8px;
 	overflow-x: auto;
 	overflow-y: hidden;
 	overscroll-behavior-x: contain;
@@ -2486,7 +2517,7 @@
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-runway-legend {
 	position: sticky;
 	left: 0;
-	width: calc(100cqi - 56px);
+	width: calc(100cqi - 64px);
 	max-width: 100%;
 	box-sizing: border-box;
 	padding: 0 0 16px;
@@ -2520,7 +2551,7 @@
 	position: sticky;
 	left: 0;
 	width: fit-content;
-	max-width: calc(100cqi - 56px);
+	max-width: calc(100cqi - 64px);
 	box-sizing: border-box;
 	padding-right: 0;
 }
@@ -2539,41 +2570,115 @@
 	height: 50px;
 }
 
-/* Where it went: the name takes the room, the token count gives way to the cost. */
+/* Where it went: a model is two lines. Its name and its cost, then its meter across the name's
+ * width with the token count at the end. The brand icon leads the first line. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model {
-	grid-template-columns: 14px minmax(0, 1fr) 56px 64px;
-	gap: 8px;
-	height: 44px;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model .tokens {
-	display: none;
+	grid-template-columns: 14px minmax(0, 1fr) auto;
+	gap: 6px 8px;
+	height: auto;
+	min-height: 44px;
+	box-sizing: border-box;
+	padding: 8px 6px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model .name {
+	grid-column: 2;
+	grid-row: 1;
 	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model .cost {
+	grid-column: 3;
+	grid-row: 1;
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model .meter {
+	grid-column: 2;
+	grid-row: 2;
+	min-width: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model .tokens {
+	grid-column: 3;
+	grid-row: 2;
+	font-variant-numeric: tabular-nums;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-top-model:active {
 	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
 }
 
-/* The breakdown keeps its columns and pans sideways, like the calendar. */
-.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table {
-	overflow-x: auto;
-	overscroll-behavior-x: contain;
-	touch-action: pan-x pan-y;
-	scrollbar-width: none;
-	--volt-scrollbar: none;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table::-webkit-scrollbar {
-	display: none;
-}
-
+/* The breakdown fits the page: six columns do not, so a row is two lines. The name (a model or a
+ * date) with its cost at the end, then the agent, the share and the tokens under them. The column
+ * titles are a row of the same shape, so every figure still sits under its title. Counted from the
+ * row's end, the figures are cost, tokens, share; the by-model table has a rank column in front. */
 .monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row {
-	min-width: 520px;
+	grid-template-columns: minmax(0, 1fr) 48px 88px;
+	gap: 4px 8px;
+	height: auto;
+	min-height: 56px;
 	box-sizing: border-box;
+	padding: 10px var(--volt-seg-pad, 16px);
+	align-content: center;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table.by-model .volt-usage-row {
+	grid-template-columns: 20px minmax(0, 1fr) 48px 88px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row > .rank {
+	grid-column: 1;
+	grid-row: 1;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row > .name {
+	grid-column: 1 / -2;
+	grid-row: 1;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table.by-model .volt-usage-row > .name {
+	grid-column: 2 / -2;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row > .num:last-child {
+	grid-column: -2;
+	grid-row: 1;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row > .agent {
+	grid-column: 1;
+	grid-row: 2;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table.by-model .volt-usage-row > .agent {
+	grid-column: 2;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row > .num:nth-last-child(3) {
+	grid-column: -3;
+	grid-row: 2;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row > .num:nth-last-child(2) {
+	grid-column: -2;
+	grid-row: 2;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row > .num {
+	font-variant-numeric: tabular-nums;
+}
+
+/* The second line reads as detail: smaller and muted. */
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row:not(.header) > .agent,
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row:not(.header) > .num:not(:last-child) {
+	color: var(--volt-usage-muted);
+	font-size: 12px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage .volt-usage-table .volt-usage-row.clickable:active {
+	background: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
 }
 
 /* A tap leaves no ring behind; the keyboard is not what moves the focus here. */

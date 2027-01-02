@@ -1568,7 +1568,10 @@
 	background: transparent !important;
 }
 
-/* ---- Usage (agentUsagePage.ts): one column a phone wide ----------------------------------- */
+/* ---- Usage (agentUsagePage.ts): one column a phone wide -----------------------------------
+ * The page's frame and every section under the runway. The spend, the two limit tiles, the runway,
+ * the "Where it went" rows and the Breakdown rows are laid out in agentUsage.css, whose phone rules
+ * carry `.volt-usage` and so outrank these whichever stylesheet loads first. */
 
 /* `margin: 0 auto` (agentUsage.css) beats the stretch in a flex column: the page grew to its widest
  * child (the runway, 500px) and ran off the screen. */
@@ -1579,42 +1582,301 @@
 	min-width: 0;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-usage-stats {
-	gap: 16px;
+/* 24px between sections. */
+.monaco-workbench.volt-mobile-phone .volt-usage-section,
+.monaco-workbench.volt-mobile-phone .volt-usage-split,
+.monaco-workbench.volt-mobile-phone .volt-usage-footnote {
+	margin-top: 24px;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-usage-stats > * {
-	flex: 1 1 100%;
-	min-width: 0;
+/* A section's label is a heading over its content. Its control (the Model/Day switch, how accounts
+ * switch) keeps its size and moves under the label when the two do not fit on one line. */
+.monaco-workbench.volt-mobile-phone .volt-usage-head {
+	flex-wrap: wrap;
+	gap: 8px 12px;
+	min-height: 0;
+	margin-bottom: 8px;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-usage-stat {
-	grid-template-columns: 96px minmax(0, 1fr);
+/* One heading style for every section, the cards' own titles and the runway's included. */
+.monaco-workbench.volt-mobile-phone .volt-usage-head .title,
+.monaco-workbench.volt-mobile-phone .volt-usage-card-head .title,
+.monaco-workbench.volt-mobile-phone .volt-usage-runway-legend .title {
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-usage-runway-row {
-	grid-template-columns: 104px minmax(0, 1fr);
+.monaco-workbench.volt-mobile-phone .volt-usage-card-head .title {
+	margin-bottom: 8px;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-usage-totals {
+/* Under the heading it starts at the left edge, like the heading. */
+.monaco-workbench.volt-mobile-phone .volt-usage-accounts-mode {
+	margin-left: 0;
+	font-size: 13px;
+}
+
+/* Totals. The section carries the grid's class as well (renderTotals), which made the section a grid:
+ * the heading in one column and every figure squeezed into the other. Here it is a plain block, and
+ * the figures are one filled card, two to a row. */
+.monaco-workbench.volt-mobile-phone .volt-usage-section.volt-usage-totals {
+	display: block;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-section.volt-usage-totals > .volt-usage-totals {
+	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	padding: var(--volt-seg-pad, 16px);
+	border: 0;
+	border-radius: var(--volt-seg-r, 24px);
+	background: var(--volt-seg-fill, color-mix(in srgb, var(--vscode-foreground) 6%, transparent));
 }
 
-/* Wide by nature (a month of days): it scrolls sideways under a finger instead of overflowing. */
+/* An odd last figure (Cache savings) takes the whole row instead of sitting alone in half of it. */
+.monaco-workbench.volt-mobile-phone .volt-usage-total:last-child:nth-child(odd) {
+	grid-column: 1 / -1;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-total .label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--vscode-descriptionForeground);
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-total .value {
+	margin-top: 4px;
+	font-size: 20px;
+	line-height: 24px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Where it went and What it was: one under the other, text 16px in from the card's edge. The lists
+ * (Limit Resets, Machines, Accounts) are cards too, but their rows carry the padding. */
+.monaco-workbench.volt-mobile-phone .volt-usage-split {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 24px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-card:not(.volt-usage-list) {
+	padding: 16px var(--volt-seg-pad, 16px);
+}
+
+/* A split's title and its aside (the speed premium) part onto two lines before either is cut. */
+.monaco-workbench.volt-mobile-phone .volt-usage-share-head {
+	flex-wrap: wrap;
+	gap: 2px 12px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-saved {
+	font-size: 13px;
+	line-height: 20px;
+}
+
+/* Activity. The card stays the page's width. The squares shrink until the weeks fit it (down to
+ * 8px, and never above the desktop's 18px); more weeks than that and the graph pans sideways inside
+ * the card, its title, figures and legend staying put. The card's own overflow is what was here
+ * before, kept as the fallback. */
 .monaco-workbench.volt-mobile-phone .volt-usage-calendar {
+	--volt-usage-gap: 2px;
+	padding: 16px var(--volt-seg-pad, 16px);
 	overflow-x: auto;
 	scrollbar-width: none;
 	--volt-scrollbar: none;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-usage-pager {
+/* The title, then what it cost on a line of its own when both do not fit. */
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-head {
 	flex-wrap: wrap;
-	row-gap: 8px;
+	gap: 2px 12px;
+	margin-bottom: 12px;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-usage-head {
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-body {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 16px;
+}
+
+/* 100cqi is the page's width (`.volt-usage` is the container); 100px is the page's two gutters, the
+ * card's two paddings, the weekday names with their gap, and 4px to spare. */
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-graph {
+	--volt-usage-cell: clamp(8px, calc((100cqi - 100px) / var(--volt-usage-weeks, 26) - var(--volt-usage-gap)), 18px);
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	--volt-scrollbar: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-graph::-webkit-scrollbar {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-graph .cell {
+	border-radius: 2px;
+}
+
+/* Streaks and peaks: two to a row, label over figure; a long figure wraps instead of running out. */
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-stats {
+	width: 100%;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+	padding-top: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-stats .value {
+	white-space: normal;
+}
+
+/* The footer stacks: the sentence on its line, the Less/More legend under it, both from the left. */
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-foot {
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	margin-top: 16px;
+	font-size: 12px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-calendar-foot .note {
+	flex: none;
+	white-space: nowrap;
+}
+
+/* Insights: one chart card per row; a chart wider than the card pans inside it, not the page. */
+.monaco-workbench.volt-mobile-phone .volt-usage-insights-grid {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 16px;
+	margin-top: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-insight {
+	padding: 16px var(--volt-seg-pad, 16px);
+	overflow-x: auto;
+	scrollbar-width: none;
+	--volt-scrollbar: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-insight.wide {
+	grid-column: auto;
+}
+
+/* Limit Resets, Machines and Accounts: the name and its action on one line; the detail under the
+ * name wraps (an address, when a reset expires, an expired sign-in) instead of being cut. */
+.monaco-workbench.volt-mobile-phone .volt-usage-list-row {
+	gap: 8px 12px;
+	padding: 12px var(--volt-seg-pad, 16px);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-list-row .who {
+	flex: 1 1 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-list-row > :not(.who) {
+	flex: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-list-row .who .detail {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-list-empty {
+	padding: 16px var(--volt-seg-pad, 16px);
+	font-size: 13px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-list-actions {
 	flex-wrap: wrap;
-	row-gap: 8px;
+	gap: 8px;
+	margin-top: 12px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-list-row.volt-usage-account {
+	gap: 12px;
+	padding: 16px var(--volt-seg-pad, 16px);
+}
+
+/* An account: its name and Switch on the first line, the resets it has banked on the next. */
+.monaco-workbench.volt-mobile-phone .volt-usage-account-top {
+	flex-wrap: wrap;
+	row-gap: 4px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-account-credits {
+	order: 1;
+	flex: 1 0 100%;
+	box-sizing: border-box;
+	padding-left: 26px;
+}
+
+/* One limit window per line, whatever the width. */
+.monaco-workbench.volt-mobile-phone .volt-usage-account-windows {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-account-window .line {
+	font-size: 13px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-account-window .reset,
+.monaco-workbench.volt-mobile-phone .volt-usage-account-empty,
+.monaco-workbench.volt-mobile-phone .volt-usage-account-checked {
+	font-size: 12px;
+	line-height: 16px;
+}
+
+/* An empty range's sentence, in the cards and the table. */
+.monaco-workbench.volt-mobile-phone .volt-usage-table-empty {
+	padding: 16px var(--volt-seg-pad, 16px);
+}
+
+/* The pager is two lines: rows per page with what is showing at its end, then Prev, the page and
+ * Next across the width. The spacer is the line break; it is a line of no height, so the 6px row
+ * gap on each side of it makes the 12px between the two. */
+.monaco-workbench.volt-mobile-phone .volt-usage-pager {
+	flex-wrap: wrap;
+	gap: 6px 8px;
+	margin-top: 12px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-pager .spacer {
+	flex: 1 0 100%;
+	height: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-pager .range {
+	margin-left: auto;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-pager .page {
+	flex: 1 1 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-pager-button {
+	flex: none;
+	height: 36px;
+	padding: 0 16px;
+	border-radius: 18px;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-usage-footnote {
+	font-size: 12px;
+	line-height: 18px;
+}
+
+/* "Usage could not be read": the desktop's 120px of air is most of a phone's screen. */
+.monaco-workbench.volt-mobile-phone .volt-usage-message {
+	padding: 64px 16px;
 }
 
 /* ---- Automations and Workflows (automationListView.ts, workflow library) ------------------ */
