@@ -34,7 +34,8 @@ suite('Volt Automations: the phone\'s cards', () => {
 	});
 
 	test('a card carries the switch, the icon of what starts it, and whether it runs now', () => {
-		const card = automationPhoneCard(automation('a', { name: 'Review pull requests', pinned: true, triggers: [trigger('t1', 'github'), trigger('t2', 'schedule')], nextRuns: { t2: 500 } }));
+		const pinned = { ...automation('a', { name: 'Review pull requests', triggers: [trigger('t1', 'github'), trigger('t2', 'schedule')], nextRuns: { t2: 500 } }), pinned: true };
+		const card = automationPhoneCard(pinned);
 		assert.deepStrictEqual(card, {
 			id: 'a', name: 'Review pull requests', enabled: true, running: false, pinned: true,
 			// Its schedule leads: the card's next line is a time.

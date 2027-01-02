@@ -47,7 +47,8 @@ export function automationPhoneCard(automation: IAutomation): IAutomationPhoneCa
 		name: automation.name,
 		enabled: automation.enabled,
 		running: automation.runs.some(isActiveRun),
-		pinned: !!automation.pinned,
+		// Pinning comes with the automations that have it; on others the card is never pinned.
+		pinned: !!(automation as IAutomation & { readonly pinned?: boolean }).pinned,
 		provider: providers.includes('schedule') ? 'schedule' : providers[0] ?? 'manual',
 		next: automationPhoneCardNext(automation),
 	};
