@@ -844,7 +844,6 @@ export class VoltMobileHome extends Disposable {
 	private readonly element: HTMLElement;
 	/** Back to Home from the list of chats, and to the projects from one project's chats. */
 	private readonly backButton: HTMLButtonElement;
-	private readonly header: HTMLElement;
 	private readonly title: HTMLElement;
 	private readonly actions: HTMLElement;
 	private readonly search: HTMLElement;
@@ -923,7 +922,7 @@ export class VoltMobileHome extends Disposable {
 			host.classList.remove('volt-mobile-home-host', 'volt-mobile-home-shown');
 		}));
 
-		const header = this.header = append(this.element, $('header.volt-mobile-home-header'));
+		const header = append(this.element, $('header.volt-mobile-home-header'));
 		this.backButton = append(header, $('button.volt-mobile-home-back')) as HTMLButtonElement;
 		this.backButton.type = 'button';
 		this.backButton.hidden = true;
