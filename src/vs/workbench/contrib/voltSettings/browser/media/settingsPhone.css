@@ -4,8 +4,10 @@
  *--------------------------------------------------------------------------------------------*/
 
 /* Settings on a phone: a list, then the page a row opens, then what a row of that page's own list
- * opens, one screen at a time (settingsPhoneStack.ts). A page's header is Back and its name. Rows are
- * 44px tall with 16px text; secondary text is 14px; content keeps 16px from the screen's edges. */
+ * opens, one screen at a time (settingsPhoneStack.ts). A page's header is Back and its name. A list's
+ * rows are segments of their group (base/browser/ui/voltMobile/voltMobile.css, "Segmented lists"):
+ * 56px surfaces 2px apart and 16px from the screen's edges, with 16px text; secondary text is 14px;
+ * content keeps 16px from the screen's edges. */
 
 /* ---- The header: Back (voltMobileWorkbench.css), then the page's name ---------------------- */
 
@@ -145,10 +147,21 @@
 	font-size: 16px;
 }
 
-/* Rows a finger tall (settingsInspectorPage.ts PHONE_ROW_HEIGHT), edge to edge. */
+/* The rows are the segments of one group (settingsInspectorPage.ts says where each stands): a page
+ * link leads with its icon, a subsection ends with how many of its settings show. */
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-list {
+	margin-top: 8px;
+}
+
 .monaco-workbench.volt-mobile-phone .volt-settings-inspect-label {
 	gap: 12px;
 	font-size: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-label .volt-settings-nav-icon,
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-label .volt-settings-nav-icon svg {
+	width: 20px;
+	height: 20px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-inspect-label .count {
@@ -227,7 +240,8 @@
 	border-radius: 50%;
 }
 
-/* The list runs edge to edge; rows are a finger tall (providersPage.ts ProviderRowDelegate). */
+/* Overview is a group of one row, and each title's providers with their Add row a group of segments
+ * (providersPage.ts says where each row stands and gives the rows their heights). */
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-scroll {
 	margin: 0;
 }
@@ -242,9 +256,17 @@
 	font-size: 16px;
 }
 
+/* A group's title: a quiet label over its rows, on the groups' edge. */
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item.group {
-	padding: 0 16px 6px;
-	font-size: 13px;
+	padding: 0 16px 8px;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+}
+
+/* "Add ..." ends its group: its words in the accent, whether or not a finger is on the row. */
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-scroll .monaco-list-row .volt-pm-item.add {
+	color: var(--volt-seg-accent);
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item.add,

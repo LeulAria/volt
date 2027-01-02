@@ -21,6 +21,8 @@ import { ThemeIcon } from '../../../../../../base/common/themables.js';
 import { localize } from '../../../../../../nls.js';
 import { IContextViewService } from '../../../../../../platform/contextview/browser/contextView.js';
 import { defaultInputBoxStyles, getListStyles } from '../../../../../../platform/theme/browser/defaultStyles.js';
+import { setVoltSegment, VOLT_SEGMENT_LIST_CLASS } from '../../../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { segmentPositionsById, segmentRowHeight, VOLT_SEGMENT_ROW, VOLT_SEGMENT_ROW_TWO_LINE, VoltSegmentPosition } from '../../../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { VoltSheet } from '../../../../../../base/browser/ui/voltMobile/voltSheet.js';
 import { isVoltCompact } from '../../../../../../base/browser/ui/voltMobile/voltViewport.js';
 
@@ -177,6 +179,13 @@ const TWO_LINE_ROW_HEIGHT = 46;
 const COARSE_ROW_EXTRA = 14;
 const HEADER_HEIGHT = 22;
 const SEPARATOR_HEIGHT = 1;
+/**
+ * In a phone's sheet the rows are segments of their section (voltMobile.css, "Segmented lists"): a
+ * section's name is a label over its group, and the room between two groups stands for the rule.
+ */
+const SHEET_HEADER_HEIGHT = 40;
+const SHEET_SEPARATOR_HEIGHT = 12;
+const SHEET_MESSAGE_HEIGHT = 44;
 const MAX_LIST_HEIGHT = 360;
 /** Space kept between a menu and the window's top or bottom edge. */
 const WINDOW_MARGIN = 8;
@@ -401,6 +410,9 @@ class VoltMenuWidget<T> extends Disposable {
 	private flyoutRow: HTMLElement | undefined;
 	private flyoutTimer: ReturnType<typeof setTimeout> | undefined;
 	private rows: Row<T>[] = [];
+	/** In a phone's sheet: the rows are segments of their groups, and where each stands in its group, by id. */
+	private readonly segmented: boolean;
+	private segments: ReadonlyMap<string, VoltSegmentPosition> = new Map();
 	/** The list's height for its rows; `listHeight` is what it got after fitting the window. */
 	private naturalListHeight = 0;
 	private listHeight = -1;
@@ -421,6 +433,7 @@ class VoltMenuWidget<T> extends Disposable {
 	) {
 		super();
 		this.idle = !!context.idle || !!context.sheet;
+		this.segmented = !!context.sheet && isVoltCompact();
 		this.root = append(host, $('.volt-menu'));
 		this.root.classList.toggle('coarse', coarsePointer());
 		this.root.classList.toggle('in-sheet', !!context.sheet);
@@ -510,12 +523,15 @@ class VoltMenuWidget<T> extends Disposable {
 		}
 
 		this.listHost = append(this.root, $('.volt-menu-list'));
-		this.list = this._register(new List<Row<T>>('VoltMenu', this.listHost, new RowDelegate<T>(), [
+		// In a phone's sheet the rows' surfaces paint, not the list's rows.
+		this.listHost.classList.toggle(VOLT_SEGMENT_LIST_CLASS, this.segmented);
+		const segmentOf: SegmentOf<T> = row => this.segments.get(row.id);
+		this.list = this._register(new List<Row<T>>('VoltMenu', this.listHost, new RowDelegate<T>(this.segmented), [
 			new HeaderRenderer<T>(),
-			new ItemRenderer<T>(),
+			new ItemRenderer<T>(segmentOf),
 			new SeparatorRenderer<T>(),
 			new MessageRenderer<T>(),
-			new DestinationRenderer<T>(),
+			new DestinationRenderer<T>(segmentOf),
 		], {
 			identityProvider: { getId: row => row.id },
 			multipleSelectionSupport: false,
@@ -764,10 +780,15 @@ class VoltMenuWidget<T> extends Disposable {
 
 	private showRows(rows: Row<T>[]): void {
 		this.rows = rows;
+		// Before the rows are set (a row reads where it stands as it renders): the items between two
+		// titles, rules or notes are one group.
+		this.segments = this.segmented
+			? segmentPositionsById(rows, row => row.id, row => row.kind === 'item' || row.kind === 'destination' ? 'rows' : undefined)
+			: new Map();
 		this.list.splice(0, this.list.length, rows);
 		// A sheet is as tall as the screen allows; fit() caps it there.
 		const cap = this.context.sheet ? Number.MAX_SAFE_INTEGER : this.options.maxListHeight ?? MAX_LIST_HEIGHT;
-		this.naturalListHeight = Math.min(cap, rows.reduce((sum, row) => sum + rowHeight(row), 0));
+		this.naturalListHeight = Math.min(cap, rows.reduce((sum, row) => sum + rowHeight(row, this.segmented), 0));
 		this.listHeight = -1;
 		this.fit();
 	}
@@ -1232,7 +1253,17 @@ function coarsePointer(): boolean {
 	return isVoltCompact() || (coarse ??= !!globalThis.matchMedia?.('(pointer: coarse)').matches);
 }
 
-function rowHeight<T>(row: Row<T>): number {
+/** `segmented`: the menu is in a phone's sheet, its rows segments of their groups. */
+function rowHeight<T>(row: Row<T>, segmented: boolean): number {
+	if (segmented) {
+		switch (row.kind) {
+			case 'header': return SHEET_HEADER_HEIGHT;
+			case 'separator': return SHEET_SEPARATOR_HEIGHT;
+			case 'item': return segmentRowHeight(row.item.subtitle ? VOLT_SEGMENT_ROW_TWO_LINE : VOLT_SEGMENT_ROW);
+			case 'destination': return segmentRowHeight();
+			default: return SHEET_MESSAGE_HEIGHT;
+		}
+	}
 	const extra = coarsePointer() ? COARSE_ROW_EXTRA : 0;
 	switch (row.kind) {
 		case 'header': return HEADER_HEIGHT;
@@ -1242,9 +1273,13 @@ function rowHeight<T>(row: Row<T>): number {
 	}
 }
 
+/** Where a row stands in its group of segments; none outside a phone's sheet and for a row that is no segment. */
+type SegmentOf<T> = (row: Row<T>) => VoltSegmentPosition | undefined;
+
 class RowDelegate<T> implements IListVirtualDelegate<Row<T>> {
+	constructor(private readonly segmented: boolean) { }
 	getHeight(row: Row<T>): number {
-		return rowHeight(row);
+		return rowHeight(row, this.segmented);
 	}
 	getTemplateId(row: Row<T>): string {
 		return row.kind;
@@ -1253,6 +1288,8 @@ class RowDelegate<T> implements IListVirtualDelegate<Row<T>> {
 
 class ItemRenderer<T> implements IListRenderer<Row<T>, HTMLElement> {
 	readonly templateId = 'item';
+
+	constructor(private readonly segmentOf: SegmentOf<T>) { }
 
 	renderTemplate(container: HTMLElement): HTMLElement {
 		return append(container, $('.volt-menu-row.volt-menu-item'));
@@ -1263,6 +1300,7 @@ class ItemRenderer<T> implements IListRenderer<Row<T>, HTMLElement> {
 			return;
 		}
 		clearNode(element);
+		setVoltSegment(element, this.segmentOf(row));
 		element.classList.toggle('disabled', !!row.item.disabled);
 		element.classList.toggle('checked', !!row.item.checked);
 		// Rows are reused: drop the classes the previous item added.
@@ -1412,6 +1450,8 @@ class SeparatorRenderer<T> implements IListRenderer<Row<T>, HTMLElement> {
 class DestinationRenderer<T> implements IListRenderer<Row<T>, HTMLElement> {
 	readonly templateId = 'destination';
 
+	constructor(private readonly segmentOf: SegmentOf<T>) { }
+
 	renderTemplate(container: HTMLElement): HTMLElement {
 		return append(container, $('.volt-menu-row.volt-menu-item.volt-menu-destination'));
 	}
@@ -1421,6 +1461,7 @@ class DestinationRenderer<T> implements IListRenderer<Row<T>, HTMLElement> {
 			return;
 		}
 		clearNode(element);
+		setVoltSegment(element, this.segmentOf(row));
 		renderItem(element, {
 			id: row.id,
 			// Marked left-to-right so a long path keeps its slashes while it ellipsizes on the left.

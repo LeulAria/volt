@@ -653,6 +653,8 @@ export class AgentModelPicker extends Disposable {
 					multi: undefined as ReadonlySet<string> | undefined,
 					auto: this.host.binding && { label: this.host.binding.autoLabel, description: this.host.binding.autoDescription },
 					favorites: this.favorites,
+					// The return type is written out: the list below is built from this object.
+					rowCount: (): number => modelsList.length,
 					subtitle: (model: IModelOption) => this.modelSubtitle(model),
 					rowLabel: (model: IModelOption) => this.modelRowLabel(model),
 					canEdit: (model: IModelOption) => modelEditSections(model.optionDescriptors).length > 0,

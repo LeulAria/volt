@@ -275,6 +275,13 @@ export class VoltTouchFeedback extends Disposable {
 export interface IVoltRippleOptions {
 	/** The diameter of the round clip the ripple grows in, centered on the element. 64 by default. */
 	readonly size?: number;
+	/** A pill instead of a circle: the clip is this wide and `size` tall, with round ends. */
+	readonly width?: number;
+	/**
+	 * The part of the element the clip is drawn in and centered on (a tab's icon, not the whole tab).
+	 * The element still takes the press. It must be positioned; the element itself by default.
+	 */
+	readonly host?: HTMLElement;
 	/** Reduced motion: a highlight that fades in and out, and nothing that grows. */
 	readonly reducedMotion?: () => boolean;
 	/** A mouse gets the ripple too (a phone-sized window on a desktop). A finger and a pen always do. */
@@ -288,15 +295,21 @@ const RIPPLE_CANCEL_MS = 140;
 
 /**
  * The ripple of Android's navigation bar, on one control: on a press a circle grows from where the
- * finger landed, inside a round clip centered on the element, and fades when the finger lifts or
- * the press is cancelled. Only transform and opacity change. The element must be positioned (the
- * clip is its first child, under its content), and carries `volt-pressed` while it is held; mark
- * it `.volt-no-ripple` so the workbench's shared ripple leaves it alone.
+ * finger landed, inside a round clip (or a pill, with `width`) centered on the element or on the
+ * part of it given as `host`, and fades when the finger lifts or the press is cancelled. Only
+ * transform and opacity change, and the clip is out of the flow (set here, not left to a
+ * stylesheet), so nothing in the control moves. What holds the clip must be positioned (the clip is
+ * its first child, under its content); the element carries `volt-pressed` while it is held. Mark it
+ * `.volt-no-ripple` so the workbench's shared ripple leaves it alone.
  */
 export function attachVoltRipple(element: HTMLElement, options: IVoltRippleOptions = {}): IDisposable {
 	const store = new DisposableStore();
 	const win = getWindow(element);
+	const host = options.host ?? element;
 	const radius = (options.size ?? RIPPLE_SIZE) / 2;
+	/** Half the clip's width: the radius for a circle, more for a pill. */
+	const halfWidth = Math.max(radius, (options.width ?? radius * 2) / 2);
+	const pill = halfWidth > radius;
 	const clips = new Set<HTMLElement>();
 	const timers = new Set<ReturnType<typeof setTimeout>>();
 	let press: { readonly pointerId: number; readonly x: number; readonly y: number; readonly start: number; readonly clip: HTMLElement } | undefined;
@@ -337,7 +350,7 @@ export function attachVoltRipple(element: HTMLElement, options: IVoltRippleOptio
 			return;
 		}
 		end(true);
-		const rect = element.getBoundingClientRect();
+		const rect = host.getBoundingClientRect();
 		if (rect.width <= 0 || rect.height <= 0) {
 			return;
 		}
@@ -345,23 +358,38 @@ export function attachVoltRipple(element: HTMLElement, options: IVoltRippleOptio
 		const clip = $('span.volt-touch-ripple');
 		clip.setAttribute('aria-hidden', 'true');
 		clip.classList.toggle('reduced', reduced);
-		clip.style.width = clip.style.height = `${radius * 2}px`;
-		clip.style.marginLeft = clip.style.marginTop = `${-radius}px`;
-		// Where the finger is, from the clip's center (the element's own); a touch outside the clip starts on its rim.
+		clip.classList.toggle('pill', pill);
+		// Out of the flow whatever the stylesheets say: in it, the clip pushed the control's icon and label aside.
+		clip.style.position = 'absolute';
+		clip.style.left = clip.style.top = '50%';
+		clip.style.pointerEvents = 'none';
+		clip.style.width = `${halfWidth * 2}px`;
+		clip.style.height = `${radius * 2}px`;
+		clip.style.marginLeft = `${-halfWidth}px`;
+		clip.style.marginTop = `${-radius}px`;
+		// Where the finger is, from the clip's center (the host's own); a touch outside the clip starts on its rim.
 		let dx = reduced ? 0 : e.clientX - (rect.left + rect.width / 2);
 		let dy = reduced ? 0 : e.clientY - (rect.top + rect.height / 2);
-		const distance = Math.hypot(dx, dy);
-		if (distance > radius) {
-			dx *= radius / distance;
-			dy *= radius / distance;
+		let reach: number;
+		if (pill) {
+			dx = Math.min(Math.max(dx, -halfWidth), halfWidth);
+			dy = Math.min(Math.max(dy, -radius), radius);
+			// Big enough to reach the pill's farthest corner from where it starts.
+			reach = Math.hypot(halfWidth + Math.abs(dx), radius + Math.abs(dy));
+		} else {
+			const distance = Math.hypot(dx, dy);
+			if (distance > radius) {
+				dx *= radius / distance;
+				dy *= radius / distance;
+			}
+			// Big enough to reach the clip's far rim from where it starts.
+			reach = radius + Math.min(distance, radius);
 		}
-		// Big enough to reach the clip's far rim from where it starts.
-		const reach = radius + Math.min(distance, radius);
 		const wave = clip.appendChild($('span.volt-touch-ripple-wave'));
 		wave.style.width = wave.style.height = `${reach * 2}px`;
-		wave.style.left = `${radius + dx - reach}px`;
+		wave.style.left = `${halfWidth + dx - reach}px`;
 		wave.style.top = `${radius + dy - reach}px`;
-		element.prepend(clip);
+		host.prepend(clip);
 		clips.add(clip);
 		element.classList.add('volt-pressed');
 		// The small circle is laid out before the class that grows it, so the transition runs.

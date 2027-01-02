@@ -564,6 +564,54 @@
 	padding: 0 16px;
 }
 
+/*
+ * On a phone the sheet's rows are segments of their section (base/browser/ui/voltMobile/voltMobile.css,
+ * "Segmented lists"; voltMenu.ts says where each row stands and gives the rows their heights): each
+ * a tonal surface 16px from the screen's edges and 2px from the next, a section's name a quiet label
+ * over its group, and the room between two groups in place of the rule.
+ */
+.volt-mobile-phone .volt-menu.in-sheet .volt-menu-row.volt-seg-row {
+	height: calc(100% - var(--volt-seg-gap));
+	gap: 16px;
+	padding: 0 var(--volt-seg-pad);
+	font-size: 16px;
+}
+
+/* The row the keyboard would be on is not lit under a finger; a press lightens the surface. */
+.volt-mobile-phone .volt-menu.in-sheet .volt-menu-list .monaco-list-row .volt-menu-row.volt-seg-row {
+	background: var(--volt-seg-fill);
+	color: inherit;
+}
+
+.volt-mobile-phone .volt-menu.in-sheet .volt-menu-list .monaco-list-row.volt-pressed .volt-menu-row.volt-seg-row {
+	background: var(--volt-seg-fill-pressed);
+}
+
+.volt-mobile-phone .volt-menu.in-sheet .volt-menu-header {
+	height: 100%;
+	padding: 0 var(--volt-seg-inset) 8px;
+	color: var(--vscode-descriptionForeground);
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+	opacity: 1;
+}
+
+.volt-mobile-phone .volt-menu.in-sheet .volt-menu-separator {
+	height: 100%;
+	background: transparent;
+}
+
+.volt-mobile-phone .volt-menu.in-sheet .volt-menu-message {
+	height: 100%;
+	padding: 0 var(--volt-seg-inset);
+	font-size: 14px;
+}
+
+.volt-mobile-phone .volt-menu.in-sheet .volt-menu-list {
+	padding-bottom: 8px;
+}
+
 /* Shortcut hints mean nothing on a phone; the row keeps its room for the label. A prompt's "Change" stays. */
 .volt-menu.in-sheet .volt-menu-row:not(.volt-menu-destination) .volt-menu-keybinding {
 	display: none;

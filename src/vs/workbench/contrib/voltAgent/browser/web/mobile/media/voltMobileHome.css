@@ -8,8 +8,11 @@
  * round actions beside it; on Home four counts, a grouped card, usage and the latest chats; in the
  * list of chats (pushed over Home, a chevron back) a search pill that opens from the magnifier, the
  * tabs as one segmented pill and a row per chat; in the Inbox a row per chat with its status as an
- * icon and a word. Everything is one VS Code list, so the page scrolls as one. Type: 30/700 title,
- * 20/600 section title, 16 body, 14 secondary, 12 captions, on an 8px grid with 16px margins.
+ * icon and a word. Everything is one VS Code list, so the page scrolls as one. Its rows are segments
+ * of their groups (voltMobile.css, "Segmented lists"): each a tonal surface 16px from the screen's
+ * edges and 2px from the next, with the group's large corners on its first and last row and no
+ * hairlines. Type: 30/700 title, 20/600 section title, 16 body, 14 secondary, 12 captions, on an
+ * 8px grid with 16px margins.
  * Colours are the workbench theme's, so every Volt theme gets the page. Motion is translate, scale
  * and opacity only, 180 to 240ms, and none with reduced motion.
  */
@@ -42,6 +45,11 @@
 	--vmh-success: var(--vscode-charts-green, #3fb950);
 	--vmh-warning: var(--vscode-charts-orange, #d18616);
 	--vmh-danger: var(--vscode-errorForeground, #f85149);
+	/* The page's rows are segments (voltMobile.css, "Segmented lists") in its own opaque fills. */
+	--volt-seg-fill: var(--vmh-card);
+	--volt-seg-fill-pressed: var(--vmh-card-pressed);
+	--volt-seg-tile: color-mix(in srgb, var(--vscode-foreground) 8%, var(--vmh-card));
+	--volt-seg-accent: var(--vscode-textLink-foreground, var(--vmh-accent));
 	position: absolute;
 	inset: 0;
 	z-index: 40;
@@ -346,7 +354,7 @@
 	color: #111;
 }
 
-/* ---- The list: VS Code's list, rows edge to edge ------------------------------------------- */
+/* ---- The list: VS Code's list, each row a segment's surface inside the list's own row -------- */
 
 .volt-mobile-home-list {
 	flex: 1;
@@ -377,30 +385,30 @@
 	height: 0;
 }
 
+/* A quiet label over a group of rows, outside it, on the groups' own edge. */
 .volt-mobile-home-section {
 	display: flex;
 	align-items: baseline;
 	gap: 8px;
 	height: 44px;
-	padding: 17px 16px 6px;
+	padding: 18px 16px 6px;
 	box-sizing: border-box;
-	font-size: 16px;
-	line-height: 21px;
-	font-weight: 600;
-	letter-spacing: -0.1px;
-	color: var(--vmh-fg);
+	font-size: 14px;
+	line-height: 20px;
+	font-weight: 500;
+	color: var(--vmh-fg-secondary);
 }
 
 .volt-mobile-home-section > .count {
-	font-weight: 500;
 	color: var(--vmh-fg-tertiary);
 	font-variant-numeric: tabular-nums;
 }
 
 /*
- * A row of the list of chats: a round avatar, the title with its time at the row's end, then the
- * quiet lines and a count. The padding is inside the row, so its hover and press reach both edges
- * of the page.
+ * A row of the list of chats: the project's initial on a rounded tile, the title with its time at
+ * the row's end, then the quiet lines and a count. The row is a segment of its group (voltMobile.css,
+ * "Segmented lists"): its surface stands 16px from the screen's edges and 2px over the next row's,
+ * and the padding is inside it.
  */
 .volt-mobile-home-row {
 	position: relative;
@@ -408,22 +416,25 @@
 	align-items: center;
 	gap: 14px;
 	height: 100%;
-	padding: 0 16px;
+	padding: 0 16px 0 12px;
 	box-sizing: border-box;
 	color: var(--vmh-fg);
 	--vmh-tone: var(--vmh-fg-tertiary);
 }
 
-/* The hairline under a row starts where its text does, past the avatar. */
-.volt-mobile-home-row::after {
-	content: '';
-	position: absolute;
-	left: 78px;
-	right: 0;
-	bottom: 0;
-	height: 1px;
-	background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
-	pointer-events: none;
+/* The tile: 44px, its corners 12px; the dot on its shoulder is ringed in the row's own fill. */
+.volt-mobile-home :is(.volt-mobile-home-row, .volt-mobile-home-detail) .volt-mobile-avatar {
+	width: 44px;
+	height: 44px;
+}
+
+.volt-mobile-home :is(.volt-mobile-home-row, .volt-mobile-home-detail) .volt-mobile-avatar > .face {
+	border-radius: 12px;
+	font-size: 18px;
+}
+
+.volt-mobile-home :is(.volt-mobile-home-row, .volt-mobile-home-detail) .volt-mobile-avatar > .dot {
+	border-color: var(--vmh-card);
 }
 
 .volt-mobile-home-row.dim > :is(.volt-mobile-avatar, .body) {
@@ -598,8 +609,11 @@
 /* ---- Home's Recent and the Inbox: where a chat works, its title, its latest words, its model -- */
 
 /*
- * The lines are stacked from the top with fixed heights (18, then 22 a line, 20 and 20, 2 between)
- * inside 15px of padding: detailRowHeight in voltMobileHomeModel.ts adds them up the same way.
+ * The row is a segment of its group (voltMobile.css, "Segmented lists"): its surface ends 2px over
+ * the next row's. The lines are stacked from the top with fixed heights (18, then 22 a line, 20 and
+ * 20, 2 between) inside 14px of padding, which with those 2px is what detailRowHeight in
+ * voltMobileHomeModel.ts adds up. What leads the row and what ends its first line stay at the top
+ * of a row of several lines.
  */
 .volt-mobile-home-detail {
 	position: relative;
@@ -607,26 +621,10 @@
 	align-items: flex-start;
 	gap: 12px;
 	height: 100%;
-	padding: 15px 16px;
+	padding: 14px 16px 14px 12px;
 	box-sizing: border-box;
 	color: var(--vmh-fg);
 	--vmh-tone: var(--vmh-fg-tertiary);
-}
-
-/* The hairline starts where the text does: past the status icon in the Inbox, past the dot on Home. */
-.volt-mobile-home-detail::after {
-	content: '';
-	position: absolute;
-	left: 56px;
-	right: 0;
-	bottom: 0;
-	height: 1px;
-	background: var(--vmh-hairline);
-	pointer-events: none;
-}
-
-.volt-mobile-home-detail.recent::after {
-	left: 36px;
 }
 
 .volt-mobile-home-detail.tone-warning { --vmh-tone: var(--vmh-warning); }
@@ -634,22 +632,22 @@
 .volt-mobile-home-detail.tone-danger { --vmh-tone: var(--vmh-danger); }
 .volt-mobile-home-detail.tone-success { --vmh-tone: var(--vmh-success); }
 
-/* The Inbox: what the chat waits on, as an icon on a disc of its own colour, beside the first two lines. */
+/* The Inbox: what the chat waits on, as an icon on a rounded tile of its own colour, beside the first two lines. */
 .volt-mobile-home-detail.inbox > .lead {
 	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 28px;
-	height: 28px;
-	margin-top: 7px;
-	border-radius: 14px;
-	background: color-mix(in srgb, var(--vmh-tone) 16%, transparent);
+	width: 40px;
+	height: 40px;
+	margin-top: 1px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--vmh-tone) 18%, var(--vmh-card));
 	color: var(--vmh-tone);
 }
 
 .monaco-workbench .volt-mobile-home .volt-mobile-home-detail.inbox > .lead .codicon[class*='codicon-'] {
-	font-size: 18px;
+	font-size: 20px;
 	color: inherit;
 }
 
@@ -657,19 +655,15 @@
 	animation: none;
 }
 
-/* Home: a dot for a reply not read yet, or for what the chat is doing; no dot for a chat at rest. */
+/* Home: the project's initial on a tile; the dot on its shoulder says what the chat is doing. */
 .volt-mobile-home-detail.recent > .lead {
 	flex: none;
-	width: 8px;
-	height: 8px;
-	margin-top: 5px;
-	border-radius: 4px;
+	display: flex;
 }
 
-.volt-mobile-home-detail.recent.is-unread > .lead { background: var(--vmh-accent); }
-.volt-mobile-home-detail.recent.kind-working > .lead { background: var(--vmh-info); }
-.volt-mobile-home-detail.recent:is(.kind-failed, .kind-interrupted) > .lead { background: var(--vmh-danger); }
-.volt-mobile-home-detail.recent:is(.kind-input, .kind-limited) > .lead { background: var(--vmh-warning); }
+.volt-mobile-home-detail.recent.is-unread .title {
+	font-weight: 700;
+}
 
 .volt-mobile-home-detail > .body {
 	flex: 1;
@@ -801,7 +795,7 @@
 	box-sizing: border-box;
 }
 
-/* Icon and name on the left, the count on the right. */
+/* Icon and name on the left, the count on the right: a tonal card with a group's own corners. */
 .volt-mobile-home-stat {
 	display: flex;
 	align-items: center;
@@ -809,11 +803,10 @@
 	min-width: 0;
 	padding: 0 16px;
 	box-sizing: border-box;
-	border-radius: 16px;
+	border-radius: var(--volt-seg-r);
 	background: var(--vmh-card);
 	color: var(--vmh-fg);
 	cursor: pointer;
-	transition: scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .volt-mobile-home-stat > .icon {
@@ -870,51 +863,21 @@
 
 /* ---- Home: the grouped card (every chat, projects, settled, archived) ------------------------- */
 
-/* One card cut into 52px rows: the first and the last carry its corners. */
+/*
+ * A group of segments (voltMobile.css, "Segmented lists"): each row a 56px surface of its own, 2px
+ * from the next, the first and the last carrying the group's corners. The list's row is what is
+ * pressed; its surface takes the tint and the ripple. Its icon stands on a 40px tile.
+ */
 .volt-mobile-home-nav {
-	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	height: 100%;
-	margin: 0 16px;
-	padding: 0 12px 0 16px;
-	box-sizing: border-box;
-	background: var(--vmh-card);
+	padding: 0 12px 0 8px;
 	color: var(--vmh-fg);
 	cursor: pointer;
 }
 
-.volt-mobile-home-nav.first {
-	border-top-left-radius: 16px;
-	border-top-right-radius: 16px;
-}
-
-.volt-mobile-home-nav.last {
-	border-bottom-left-radius: 16px;
-	border-bottom-right-radius: 16px;
-}
-
-/* The hairline between two rows starts where their text does. */
-.volt-mobile-home-nav:not(.last)::after {
-	content: '';
-	position: absolute;
-	left: 48px;
-	right: 0;
-	bottom: 0;
-	height: 1px;
-	background: var(--vmh-hairline);
-	pointer-events: none;
-}
-
-/* The list's row is what is pressed: the card's part in it takes the tint. */
-.monaco-workbench .volt-mobile-home-list .monaco-list-row.volt-pressed > .volt-mobile-home-nav {
-	background: var(--vmh-card-pressed);
-}
-
 .volt-mobile-home-nav > .icon {
-	flex: none;
-	display: flex;
 	color: var(--vmh-fg-secondary);
 }
 
@@ -955,7 +918,8 @@
 
 /* ---- Home: usage ------------------------------------------------------------------------------ */
 
-/* Compact: the name and one line. With a limit: the name and today's spend, the bar, two captions. */
+/* Compact: the name and one line. With a limit: the name and today's spend, the bar, two captions.
+ * A group of one: the group's corners all round. */
 .volt-mobile-home-usage {
 	display: flex;
 	flex-direction: column;
@@ -964,11 +928,10 @@
 	margin: 16px 16px 0;
 	padding: 0 12px 0 16px;
 	box-sizing: border-box;
-	border-radius: 16px;
+	border-radius: var(--volt-seg-r);
 	background: var(--vmh-card);
 	color: var(--vmh-fg);
 	cursor: pointer;
-	transition: scale 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .volt-mobile-home-usage.has-limit {
@@ -1066,17 +1029,9 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* A card under a finger sinks a little and darkens a step. */
+/* A card under a finger lightens a step, as a row does, and the ripple spreads in it: it keeps its size and its place. */
 .monaco-workbench .volt-mobile-home :is(.volt-mobile-home-stat, .volt-mobile-home-usage).volt-pressed {
 	background: var(--vmh-card-pressed);
-	scale: 0.97;
-}
-
-.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home :is(.volt-mobile-home-stat, .volt-mobile-home-usage) {
-	transition: none;
-}
-
-.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-home :is(.volt-mobile-home-stat, .volt-mobile-home-usage).volt-pressed {
 	scale: none;
 }
 
@@ -1113,9 +1068,9 @@
 	margin: 0 -12px -8px 0;
 	padding: 0 12px;
 	border-radius: 22px;
-	color: var(--vscode-textLink-foreground, var(--vmh-accent));
-	font-size: 16px;
-	line-height: 22px;
+	color: var(--volt-seg-accent);
+	font-size: 14px;
+	line-height: 20px;
 	font-weight: 500;
 	cursor: pointer;
 }
@@ -1134,7 +1089,7 @@
 	margin: 8px 16px 0;
 	padding: 0 16px;
 	box-sizing: border-box;
-	border-radius: 16px;
+	border-radius: var(--volt-seg-r);
 	background: color-mix(in srgb, var(--vmh-warning) 14%, var(--vmh-surface));
 	color: var(--vmh-fg);
 }
@@ -1195,9 +1150,17 @@
 	position: relative;
 	height: var(--volt-pill-h);
 	padding: 0 var(--volt-pill-pad-text);
+	border: 0;
 	border-radius: var(--volt-pill-r);
+	/* A tonal pill: the accent thinned over the page, the page's own text on it. */
+	background: var(--vmh-tonal);
+	color: var(--vmh-fg);
 	font-size: 14px;
 	font-weight: 600;
+}
+
+.monaco-workbench .volt-mobile-home .volt-button.volt-mobile-home-pill.volt-pressed {
+	background: color-mix(in srgb, var(--vmh-accent) 36%, var(--vmh-surface));
 }
 
 /* A finger's 44px over the 36px pill. */

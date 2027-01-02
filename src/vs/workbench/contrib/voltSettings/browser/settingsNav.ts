@@ -7,8 +7,11 @@ import { $, append, getWindow } from '../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListVirtualDelegate } from '../../../../base/browser/ui/list/list.js';
 import { RenderIndentGuides } from '../../../../base/browser/ui/tree/abstractTree.js';
+import { setVoltSegment, VOLT_SEGMENT_LIST_CLASS } from '../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { segmentPositionsById, segmentRowHeight, VoltSegmentPosition } from '../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { ITreeElement, ITreeNode, ITreeRenderer } from '../../../../base/browser/ui/tree/tree.js';
+import { RunOnceScheduler } from '../../../../base/common/async.js';
 import { Emitter } from '../../../../base/common/event.js';
 import { Disposable, IDisposable, MutableDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../base/common/themables.js';
@@ -33,8 +36,12 @@ export interface ISettingsNavNode {
 }
 
 const ROW_HEIGHT = 28;
-/** A phone's rows are a finger tall (voltMobileWorkbench.css sizes their text to match). */
-const PHONE_ROW_HEIGHT = 44;
+/**
+ * A phone's rows are segments of their group (voltMobile.css, "Segmented lists"): a 56px surface
+ * and the gap under it. A section's name over its group gets a finger's height.
+ */
+const PHONE_ROW_HEIGHT = segmentRowHeight();
+const PHONE_HEADING_HEIGHT = 44;
 /** How far a child row steps in from its parent. */
 const NAV_INDENT = 12;
 
@@ -44,7 +51,7 @@ class NavDelegate implements IListVirtualDelegate<ISettingsNavNode> {
 		if (node.custom) {
 			return node.custom.height;
 		}
-		return node.heading ? (phone ? 36 : 40) : phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT;
+		return node.heading ? (phone ? PHONE_HEADING_HEIGHT : 40) : phone ? PHONE_ROW_HEIGHT : ROW_HEIGHT;
 	}
 	getTemplateId(node: ISettingsNavNode): string {
 		return node.custom ? CustomRowRenderer.ID : NavRenderer.ID;
@@ -62,6 +69,9 @@ class NavRenderer implements ITreeRenderer<ISettingsNavNode, void, INavTemplate>
 	static readonly ID = 'voltSettingsNav';
 	readonly templateId = NavRenderer.ID;
 
+	/** `segmentOf`: where a row stands in its group on a phone; none on a desktop and for a heading. */
+	constructor(private readonly segmentOf: (node: ISettingsNavNode) => VoltSegmentPosition | undefined) { }
+
 	renderTemplate(container: HTMLElement): INavTemplate {
 		const row = append(container, $('.volt-settings-nav-row'));
 		return { row, icon: append(row, $('span.volt-settings-nav-icon')), label: append(row, $('span.volt-settings-nav-label')), count: append(row, $('span.volt-settings-nav-count')) };
@@ -73,6 +83,11 @@ class NavRenderer implements ITreeRenderer<ISettingsNavNode, void, INavTemplate>
 		template.row.classList.toggle('folder', !!node.folder);
 		// Rows are reused; the row itself says whether it paints hover and selection.
 		template.row.closest('.monaco-list-row')?.classList.toggle('volt-settings-nav-static', !!node.heading);
+		// The tree's own row (its chevron, then this row) is the surface of a phone's segment.
+		const surface = template.row.closest<HTMLElement>('.monaco-tl-row');
+		if (surface) {
+			setVoltSegment(surface, this.segmentOf(node));
+		}
 		template.icon.replaceChildren();
 		const glyph = typeof node.icon === 'function' ? node.icon() : node.icon ? renderIcon(node.icon) : undefined;
 		if (glyph) {
@@ -128,11 +143,17 @@ export class SettingsNav extends Disposable {
 	private nodes: readonly ISettingsNavNode[] = [];
 	private active: string | undefined;
 	private expandAll = false;
+	/** A phone: where each row on screen stands in its group of segments, by id. */
+	private segments = new Map<string, VoltSegmentPosition>();
+	/** Folding a group changes which rows end a group: worked out once the tree has folded it. */
+	private readonly segmentsSoon = this._register(new RunOnceScheduler(() => this.syncSegments(), 0));
 
 	constructor(container: HTMLElement, @IInstantiationService instantiationService: IInstantiationService) {
 		super();
 		const host = append(container, $('.volt-settings-nav'));
-		this.tree = this._register(instantiationService.createInstance(WorkbenchObjectTree<ISettingsNavNode>, 'VoltSettingsNav', host, new NavDelegate(), [new NavRenderer(), new CustomRowRenderer()], {
+		// On a phone the rows' surfaces paint, not the list's rows (the class does nothing elsewhere).
+		host.classList.add(VOLT_SEGMENT_LIST_CLASS);
+		this.tree = this._register(instantiationService.createInstance(WorkbenchObjectTree<ISettingsNavNode>, 'VoltSettingsNav', host, new NavDelegate(), [new NavRenderer(node => this.segments.get(node.id)), new CustomRowRenderer()], {
 			identityProvider: { getId: (node: ISettingsNavNode) => node.id },
 			accessibilityProvider: {
 				getWidgetAriaLabel: () => localize('voltSettings.nav', "Settings sections"),
@@ -156,6 +177,7 @@ export class SettingsNav extends Disposable {
 			if (node && !this.expandAll) {
 				this.collapsed.set(node.id, e.node.collapsed);
 			}
+			this.segmentsSoon.schedule();
 		}));
 		this._register(this.tree.onDidOpen(e => {
 			const node = e.element;
@@ -180,8 +202,48 @@ export class SettingsNav extends Disposable {
 			collapsible: !!node.children?.length,
 			collapsed: expandAll ? false : this.collapsed.get(node.id) ?? !!node.collapsed,
 		}));
+		// Before the rows are drawn: a row reads where it stands as it renders.
+		this.segments = this.segmentsOf(node => expandAll ? false : this.collapsed.get(node.id) ?? !!node.collapsed);
 		this.tree.setChildren(null, toElements(nodes));
 		this.syncSelection();
+	}
+
+	/**
+	 * Where every row on screen stands in its group, for a phone's segmented list: the rows between
+	 * two headings are one group, and a folded group's children are not on screen. None on a desktop.
+	 */
+	private segmentsOf(isCollapsed: (node: ISettingsNavNode) => boolean): Map<string, VoltSegmentPosition> {
+		if (!isVoltCompact()) {
+			return new Map();
+		}
+		const shown: ISettingsNavNode[] = [];
+		const walk = (list: readonly ISettingsNavNode[]) => {
+			for (const node of list) {
+				shown.push(node);
+				if (node.children?.length && !isCollapsed(node)) {
+					walk(node.children);
+				}
+			}
+		};
+		walk(this.nodes);
+		return segmentPositionsById(shown, node => node.id, node => node.heading || node.custom ? undefined : 'rows');
+	}
+
+	/** After a group folded or unfolded: the rows whose place in their group changed are drawn again. */
+	private syncSegments(): void {
+		const next = this.segmentsOf(node => {
+			try {
+				return this.tree.isCollapsed(node);
+			} catch {
+				// Not in the tree (the rows were replaced meanwhile): as it was last asked to be.
+				return this.collapsed.get(node.id) ?? !!node.collapsed;
+			}
+		});
+		const same = next.size === this.segments.size && [...next].every(([id, position]) => this.segments.get(id) === position);
+		this.segments = next;
+		if (!same) {
+			this.tree.rerender();
+		}
 	}
 
 	/** Lights the open page, unfolding its group so it shows. */

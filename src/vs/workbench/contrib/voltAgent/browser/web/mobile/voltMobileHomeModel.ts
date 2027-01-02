@@ -7,6 +7,7 @@
 // chats, Inbox and live work the agent list uses on the desktop. No DOM here: Home's counts, groups,
 // usage and latest chats, the tabs and their counts, the rows in order and each row's height.
 
+import { segmentPositionsById, segmentRowHeight, VoltSegmentPosition } from '../../../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { localize } from '../../../../../../nls.js';
 import type { IVoltUsageLimitGroup, IVoltUsageSnapshot, VoltUsageProvider } from '../../../../../../platform/voltUsage/common/voltUsage.js';
 import { AgentSessionAttention, IAgentSessionMeta } from '../../../../../services/voltRuntime/common/history/agentHistory.js';
@@ -709,6 +710,26 @@ export function homeRows(input: IVoltMobileHomeInput): VoltMobileHomeRow[] {
 	return rows;
 }
 
+/**
+ * Which of a page's rows are segments of a group, and where each stands in its group (the corners
+ * it carries), by the row's id. Chats, projects, comparisons and the Inbox's rows that follow one
+ * another are one group, and so are the grouped card's rows; a title, a card or a notice is no
+ * segment and parts the groups around it.
+ */
+export function homeRowSegments(rows: readonly VoltMobileHomeRow[]): Map<string, VoltSegmentPosition> {
+	return segmentPositionsById(rows, row => row.id, row => {
+		switch (row.type) {
+			case 'nav': return 'nav';
+			case 'chat':
+			case 'project':
+			case 'runGroup':
+			case 'inbox':
+			case 'recent': return 'chats';
+			default: return undefined;
+		}
+	});
+}
+
 //#region Row heights (the list is virtual: every row's height is known before it is drawn)
 
 /** A chat's row: a 48px avatar, the title, then one line (where it works) or two (its latest lines). */
@@ -736,7 +757,8 @@ export function detailRowHeight(view: Pick<IVoltMobileChatView, 'tags'>, hasPrev
 export const VOLT_MOBILE_HOME_NOTICE_HEIGHT = 104;
 /** Two rows of 64px cards, 8px between them, 8px over and 16px under. */
 export const VOLT_MOBILE_HOME_STATS_HEIGHT = 160;
-export const VOLT_MOBILE_HOME_NAV_HEIGHT = 52;
+/** A row of the grouped card: a one-line segment (56px) and the gap under it. */
+export const VOLT_MOBILE_HOME_NAV_HEIGHT = segmentRowHeight();
 /** The compact Usage card, and the one with a limit's bar and its lines. */
 export const VOLT_MOBILE_HOME_USAGE_HEIGHT = 88;
 export const VOLT_MOBILE_HOME_USAGE_TALL = 120;

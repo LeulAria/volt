@@ -10,6 +10,8 @@ import { IInputBoxStyles, InputBox } from '../../../../base/browser/ui/inputbox/
 import { IListRenderer, IListVirtualDelegate } from '../../../../base/browser/ui/list/list.js';
 import { Orientation, Sash, SashState } from '../../../../base/browser/ui/sash/sash.js';
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
+import { setVoltSegment, VOLT_SEGMENT_LIST_CLASS } from '../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { segmentPosition, segmentRowHeight } from '../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { Emitter } from '../../../../base/common/event.js';
@@ -31,7 +33,7 @@ import { createSettingsIcon } from './settingsIcons.js';
 
 const ROW_HEIGHT = 30;
 /** A phone's rows are a finger tall (media/settingsPhone.css sizes their text to match). */
-const PHONE_ROW_HEIGHT = 44;
+const PHONE_ROW_HEIGHT = segmentRowHeight();
 
 /** A row of the list that was opened (a tap, a click, Enter): one of the category's pages, or a subsection. */
 export interface IInspectorOpenedRow {
@@ -56,6 +58,7 @@ type ListRow =
 	| { readonly kind: 'group'; readonly id: string; readonly group: ISettingsCatalogGroup; readonly count: number };
 
 interface IRowTemplate {
+	readonly row: HTMLElement;
 	readonly icon: HTMLElement;
 	readonly label: HTMLElement;
 	readonly count: HTMLElement;
@@ -73,11 +76,15 @@ class RowDelegate implements IListVirtualDelegate<ListRow> {
 class RowRenderer implements IListRenderer<ListRow, IRowTemplate> {
 	static readonly ID = 'voltSettingsListRow';
 	readonly templateId = RowRenderer.ID;
+	/** `count`: how many rows the list has; on a phone they are one group of segments. */
+	constructor(private readonly count: () => number) { }
 	renderTemplate(container: HTMLElement): IRowTemplate {
 		const row = append(container, $('.volt-settings-inspect-label'));
-		return { icon: append(row, $('span.volt-settings-nav-icon')), label: append(row, $('span.label')), count: append(row, $('span.count')) };
+		return { row, icon: append(row, $('span.volt-settings-nav-icon')), label: append(row, $('span.label')), count: append(row, $('span.count')) };
 	}
-	renderElement(row: ListRow, _index: number, template: IRowTemplate): void {
+	renderElement(row: ListRow, index: number, template: IRowTemplate): void {
+		// A phone: the row is a segment of the list's one group (voltMobile.css, "Segmented lists").
+		setVoltSegment(template.row, isVoltCompact() ? segmentPosition(index, this.count()) : undefined);
 		template.icon.replaceChildren();
 		const glyph = row.kind === 'page' ? row.page.icon() : undefined;
 		if (glyph) {
@@ -181,8 +188,10 @@ export class SettingsInspectorPage extends Disposable {
 		}));
 
 		const listHost = append(pane, $('.volt-settings-inspect-list'));
+		// On a phone the rows' surfaces paint, not the list's rows (the class does nothing elsewhere).
+		listHost.classList.add(VOLT_SEGMENT_LIST_CLASS);
 		this.empty = append(listHost, $('.volt-settings-inspect-empty'));
-		this.list = this._register(instantiationService.createInstance(WorkbenchList<ListRow>, 'VoltSettingsInspector', listHost, new RowDelegate(), [new RowRenderer()], {
+		this.list = this._register(instantiationService.createInstance(WorkbenchList<ListRow>, 'VoltSettingsInspector', listHost, new RowDelegate(), [new RowRenderer(() => this.rows.length)], {
 			identityProvider: { getId: (row: ListRow) => `${row.kind}:${row.id}` },
 			multipleSelectionSupport: false,
 			horizontalScrolling: false,

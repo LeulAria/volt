@@ -726,3 +726,16 @@ profile: take the shot only while the card is the short one with no numbers, or 
 | --- | --- | --- |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-17.webp" alt="Volt's Home on a phone: the title Home with Search and New Chat beside it, four cards for Needs you, Working, Unread and Pinned with their counts, a grouped card with All chats, Projects, Settled and Archived, the Usage card, and Recent with See all over five chats" caption="Home on a phone." />` | `remote/web-and-phone.mdx`, Home and the Inbox (after the Home table) | One chat waiting on a question, one working, two finished unread, one pinned, in two projects. |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-18.webp" alt="Volt's Inbox on a phone: the All, Needs you, Unread, Working and Failed tabs, and rows with a status icon, the project and branch, Has a question, Failed and Done in their colours, the title, the latest reply and the model" caption="The Inbox on a phone." />` | `remote/web-and-phone.mdx`, The Inbox | One chat with a question, one waiting on an approval, one failed and two finished unread. |
+
+## Segmented lists
+
+The phone's lists are grouped cards now (`remote/web-and-phone.mdx`, The bottom bar, the paragraph "Lists on a phone
+are grouped cards"): every row its own rounded surface with a thin gap to the next, the first and last row of a group
+with the group's large corners, and the bottom bar's tab on screen with its icon on a tinted pill. The shots of Home
+(17), the Inbox (18), Settings and the bar (2) show the old hairline rows and want retaking too. No scene; each needs a
+phone-sized browser window (390 wide) on a seeded profile. Add the tags to the page once the shots exist.
+
+| Tag | Page and heading | Needs |
+| --- | --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-25.webp" alt="Volt's Home on a phone with its lists as grouped cards: four rounded count cards, All chats, Projects, Settled and Archived as four rows with an icon tile each and a thin gap between them, the Usage card, and Recent with See all over chats as rows of one group, above the bottom bar with Home's icon on a tinted pill" caption="Home on a phone: lists as grouped cards." />` | `remote/web-and-phone.mdx`, The bottom bar (after the paragraph on grouped cards) | One chat waiting on a question, one working, two finished unread, one pinned, in two projects. Take it while the Usage card is the short one with no numbers. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-26.webp" alt="Volt's Settings on a phone with its lists as grouped cards: the account as one rounded row, the grid of tools, then each section's pages as a group of rows under the section's name, the first and last row of a group with large corners" caption="Settings on a phone: each section a group of rows." />` | `remote/web-and-phone.mdx`, Settings | Signed in, so the account row shows a name; scrolled to show at least two sections. |

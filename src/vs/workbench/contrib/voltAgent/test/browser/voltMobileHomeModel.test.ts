@@ -8,7 +8,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { AgentHomeWorkState } from '../../browser/home/agentHomeModel.js';
 import {
-	chatCarriesLine, chatMatchesQuery, chatModelName, chatPlaceLine, chatPreview, chatRowHeight, chatsRows, chatsTabCounts, chatWaitingCount, chatWhereLine, detailRowHeight, homeGroups, homeRows, homeStats, homeUsage, homeUsageCard, inboxBadge,
+	chatCarriesLine, chatMatchesQuery, chatModelName, chatPlaceLine, chatPreview, chatRowHeight, chatsRows, chatsTabCounts, chatWaitingCount, chatWhereLine, detailRowHeight, homeGroups, homeRows, homeRowSegments, homeStats, homeUsage, homeUsageCard, inboxBadge,
 	inboxPreview, inboxStatus, inboxTabChats, inboxTabCounts, inboxTitleLines, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, mobileProjects, modelHue, recentChats,
 	reconnectNotice, runGroupSummary, usageResetLabel, usageSpendLabel, VOLT_MOBILE_CHAT_ROW_HEIGHT, VOLT_MOBILE_CHAT_ROW_TALL, VOLT_MOBILE_DETAIL_ROW_HEIGHT, VOLT_MOBILE_DETAIL_ROW_LINE, VOLT_MOBILE_HOME_BLANK_HEIGHT,
 	VOLT_MOBILE_HOME_HEADING_HEIGHT, VOLT_MOBILE_HOME_NAV_HEIGHT, VOLT_MOBILE_HOME_NOTICE_HEIGHT, VOLT_MOBILE_HOME_RECENT, VOLT_MOBILE_HOME_STATS_HEIGHT, VOLT_MOBILE_HOME_USAGE_HEIGHT, VOLT_MOBILE_HOME_USAGE_TALL, VOLT_MOBILE_PROJECT_HEIGHT,
@@ -259,6 +259,11 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 		// The grouped card's corners are on its first and last row, and Projects counts folders.
 		const nav = rows.flatMap(row => row.type === 'nav' ? [[row.group.count, row.first, row.last]] : []);
 		assert.deepStrictEqual(nav, [[7, true, false], [2, false, false], [1, false, false], [1, false, true]]);
+		// Two groups of segments, the grouped card and Recent; the cards and the title between them are none.
+		assert.deepStrictEqual([...homeRowSegments(rows)], [
+			['home:nav:all', 'first'], ['home:nav:projects', 'middle'], ['home:nav:settled', 'middle'], ['home:nav:archived', 'last'],
+			['recent:settled', 'first'], ['recent:new', 'middle'], ['recent:running', 'middle'], ['recent:unread', 'middle'], ['recent:asks', 'last'],
+		]);
 
 		// The connection's card leads while it is down; without a chat the words for it take Recent's place.
 		const notice = reconnectNotice('reconnecting', 'Work Mac');
@@ -386,7 +391,8 @@ suite('Volt mobile home: what the phone\'s Inbox and Chats list', () => {
 		assert.strictEqual(mobileHomeRowHeight({ type: 'notice', id: 'n', notice: reconnectNotice('reconnecting', undefined) }), VOLT_MOBILE_HOME_NOTICE_HEIGHT);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'stats', id: 's', stats: [] }), VOLT_MOBILE_HOME_STATS_HEIGHT);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'nav', id: 'n', group: { tab: 'all', label: 'All chats', count: 1 }, first: true, last: false }), VOLT_MOBILE_HOME_NAV_HEIGHT);
-		assert.strictEqual(VOLT_MOBILE_HOME_NAV_HEIGHT, 52);
+		// A one-line segment of a phone's lists (56px) and the 2px under it.
+		assert.strictEqual(VOLT_MOBILE_HOME_NAV_HEIGHT, 58);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'usage', id: 'u', card: { subtitle: 's' } }), VOLT_MOBILE_HOME_USAGE_HEIGHT);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'usage', id: 'u', card: { subtitle: 's', limit: { label: 'l', percent: 1, tone: 'normal' } } }), VOLT_MOBILE_HOME_USAGE_TALL);
 		assert.strictEqual(mobileHomeRowHeight({ type: 'heading', id: 'h', label: 'Recent', action: 'See all' }), VOLT_MOBILE_HOME_HEADING_HEIGHT);

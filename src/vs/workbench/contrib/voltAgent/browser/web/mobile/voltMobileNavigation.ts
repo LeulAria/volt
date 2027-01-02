@@ -133,13 +133,18 @@ class VoltMobileDestinationRegistry {
 
 export const VoltMobileDestinations = new VoltMobileDestinationRegistry();
 
-/** The round clip a tab's ripple grows in, centered on the tab (Material's navigation bar). */
-const RIPPLE_SIZE = 64;
+/**
+ * The active indicator of Material 3's navigation bar: a pill behind a tab's icon, 64 by 32. The
+ * ripple of a tap is clipped to the same pill (voltMobileWorkbench.css draws the indicator).
+ */
+const INDICATOR_WIDTH = 64;
+const INDICATOR_HEIGHT = 32;
 
 /**
  * The bar: the window's own background across the bottom edge, under a hairline, down to the screen's
  * end (it paints the home indicator's strip). Every place is an icon over its name; the one on screen
- * is bright, the others dimmed. The workbench leaves the bar's strip free (voltViewport.ts
+ * is bright, its icon on a tonal pill and its name bold, the others dimmed. A tap shows a ripple in
+ * that pill and moves nothing. The workbench leaves the bar's strip free (voltViewport.ts
  * `setBottomBar`), so no page ends up under it. It is gone while a chat has the screen or the keyboard is up.
  */
 export class VoltMobileNavigationBar extends Disposable {
@@ -245,8 +250,11 @@ export class VoltMobileNavigationBar extends Disposable {
 			const label = append(button, $('span.volt-mobile-nav-label'));
 			label.textContent = destination.shortLabel ?? destination.label;
 			label.setAttribute('aria-hidden', 'true');
+			// The whole tab takes the press; the ripple is drawn in the indicator's pill, under the icon.
 			this.rendered.add(attachVoltRipple(button, {
-				size: RIPPLE_SIZE,
+				host: indicator,
+				width: INDICATOR_WIDTH,
+				size: INDICATOR_HEIGHT,
 				reducedMotion: () => this.viewport.state.reducedMotion,
 				// A phone-sized window on a desktop: the bar only shows there.
 				acceptMouse: () => true,

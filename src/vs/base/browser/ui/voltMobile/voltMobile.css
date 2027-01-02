@@ -127,6 +127,220 @@
 	justify-content: center;
 }
 
+/* ---- Segmented lists (phones) -------------------------------------------------------------- */
+
+/*
+ * A list on a phone is a group of rows, each row a surface of its own: a step lighter than the page
+ * and a step more under a finger, 2px from the next (the page shows between them, no hairlines) and
+ * 16px from the screen's edges. The group's outer corners are large (24px), the corners between two
+ * rows small (4px); a group of one row is large all round.
+ *
+ * The list stays a VS Code list, so it is still virtual and still the keyboard's and a screen
+ * reader's. Its own row spans the width and paints nothing (`.volt-seg-list` on what holds the
+ * list); the surface is an element inside the row, `.volt-seg-row`, which carries the inset, the
+ * fill and the corners. The gap is the last 2px of the row's height, so a row is its surface plus
+ * the gap (voltSegmentModel.ts `segmentRowHeight`). Where a row stands in its group is said by
+ * voltSegmentModel.ts from its index: volt-seg-first, -middle, -last or -only (voltSegment.ts puts
+ * the classes on).
+ *
+ * `.volt-seg-group` is the same look for rows that are plain elements (a sheet's label and value
+ * rows): its children are the segments, the first and the last taking the corners.
+ *
+ * Inherited, so a page may set them once: --volt-seg-r and --volt-seg-r-inner (the corners),
+ * --volt-seg-gap, --volt-seg-inset (from the screen's edges), --volt-seg-pad (inside a row),
+ * --volt-seg-fill and --volt-seg-fill-pressed (a page with a surface of its own gives opaque ones),
+ * --volt-seg-tile (an icon tile's fill) and --volt-seg-accent (the text of an action).
+ */
+.volt-mobile-phone {
+	--volt-seg-r: 24px;
+	--volt-seg-r-inner: 4px;
+	--volt-seg-gap: 2px;
+	--volt-seg-inset: 16px;
+	--volt-seg-pad: 16px;
+	--volt-seg-fill: color-mix(in srgb, var(--vscode-foreground) 7%, transparent);
+	--volt-seg-fill-pressed: color-mix(in srgb, var(--vscode-foreground) 13%, transparent);
+	--volt-seg-tile: color-mix(in srgb, var(--vscode-foreground) 9%, transparent);
+	--volt-seg-accent: var(--vscode-textLink-foreground, var(--vscode-button-background));
+}
+
+/* The list's own rows: no fill, no hover, no selection, no ring. The surfaces inside them answer. */
+.volt-mobile-phone .volt-seg-list .monaco-list-row {
+	border-radius: 0;
+	background: transparent !important;
+	outline: 0 !important;
+}
+
+.volt-mobile-phone .volt-seg-row {
+	position: relative;
+	box-sizing: border-box;
+	height: calc(100% - var(--volt-seg-gap));
+	margin: 0 var(--volt-seg-inset) var(--volt-seg-gap);
+	border-radius: var(--volt-seg-r-inner);
+	background: var(--volt-seg-fill);
+}
+
+.volt-mobile-phone .volt-seg-first {
+	border-radius: var(--volt-seg-r) var(--volt-seg-r) var(--volt-seg-r-inner) var(--volt-seg-r-inner);
+}
+
+.volt-mobile-phone .volt-seg-middle {
+	border-radius: var(--volt-seg-r-inner);
+}
+
+.volt-mobile-phone .volt-seg-last {
+	border-radius: var(--volt-seg-r-inner) var(--volt-seg-r-inner) var(--volt-seg-r) var(--volt-seg-r);
+}
+
+.volt-mobile-phone .volt-seg-only {
+	border-radius: var(--volt-seg-r);
+}
+
+/* Under a finger the surface lightens a step; the ripple (voltTouchFeedback.ts) spreads inside it. */
+.volt-mobile-phone .monaco-list-row.volt-pressed .volt-seg-row,
+.volt-mobile-phone .volt-seg-row.volt-pressed,
+.volt-mobile-phone .volt-seg-group > .volt-pressed {
+	background: var(--volt-seg-fill-pressed);
+}
+
+/*
+ * A row whose content the list's own row lays out has no element to be its surface: the surface is
+ * then a layer under the content (voltSegment.ts createVoltSegmentBackdrop), in the same place a
+ * surface of the other kind takes. The row keeps its content clear of the inset and the gap.
+ * Nowhere but on a phone, and not before it knows where the row stands.
+ */
+.volt-seg-backdrop {
+	display: none;
+}
+
+.volt-mobile-phone .volt-seg-backed {
+	isolation: isolate;
+}
+
+.volt-mobile-phone .volt-seg-backdrop:is(.volt-seg-first, .volt-seg-middle, .volt-seg-last, .volt-seg-only) {
+	display: block;
+	position: absolute;
+	z-index: -1;
+	inset: 0 var(--volt-seg-inset) var(--volt-seg-gap);
+	height: auto;
+	margin: 0;
+	pointer-events: none;
+}
+
+/* Rows that are plain elements. */
+.volt-mobile-phone .volt-seg-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--volt-seg-gap);
+	margin: 0 var(--volt-seg-inset);
+	padding: 0;
+}
+
+.volt-mobile-phone .volt-seg-group > * {
+	position: relative;
+	box-sizing: border-box;
+	min-height: 56px;
+	margin: 0;
+	padding: 0 var(--volt-seg-pad);
+	border: 0;
+	border-radius: var(--volt-seg-r-inner);
+	background: var(--volt-seg-fill);
+}
+
+.volt-mobile-phone .volt-seg-group > :first-child {
+	border-top-left-radius: var(--volt-seg-r);
+	border-top-right-radius: var(--volt-seg-r);
+}
+
+.volt-mobile-phone .volt-seg-group > :last-child {
+	border-bottom-left-radius: var(--volt-seg-r);
+	border-bottom-right-radius: var(--volt-seg-r);
+}
+
+/* What leads a row: an icon or a letter centred on a rounded square. */
+.volt-mobile-phone .volt-seg-tile {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 40px;
+	height: 40px;
+	border-radius: 12px;
+	background: var(--volt-seg-tile);
+}
+
+/* A title over a group, outside it: a quiet label, or a section's title with an action at its end. */
+.volt-mobile-phone .volt-seg-header {
+	color: var(--vscode-descriptionForeground);
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.volt-mobile-phone .volt-seg-title {
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 28px;
+	letter-spacing: -0.2px;
+}
+
+.volt-mobile-phone .volt-seg-action {
+	color: var(--volt-seg-accent);
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+}
+
+/* "See all", "Show more": the group's last row, its words centred in the accent. */
+.volt-mobile-phone .volt-seg-more {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--volt-seg-accent);
+	font-size: 14px;
+	font-weight: 500;
+}
+
+/* An action as a tonal pill with its icon first, and an icon alone on a 40px tonal circle. */
+.volt-mobile-phone .volt-tonal-pill {
+	--volt-pill-h: 40px;
+	--volt-pill-icon: 18px;
+	--volt-pill-r: calc(var(--volt-pill-h) / 2);
+	--volt-pill-pad-icon: calc((var(--volt-pill-h) - var(--volt-pill-icon)) / 2);
+	--volt-pill-pad-text: calc(var(--volt-pill-pad) + 0.21 * var(--volt-pill-r));
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	box-sizing: border-box;
+	height: var(--volt-pill-h);
+	padding: 0 var(--volt-pill-pad-text) 0 var(--volt-pill-pad-icon);
+	border: 0;
+	border-radius: var(--volt-pill-r);
+	background: color-mix(in srgb, var(--volt-seg-accent) 22%, transparent);
+	color: var(--vscode-foreground);
+	font-size: 14px;
+	font-weight: 500;
+}
+
+.volt-mobile-phone .volt-tonal-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 20px;
+	background: var(--volt-seg-fill);
+	color: var(--vscode-foreground);
+}
+
+.volt-mobile-phone :is(.volt-tonal-pill, .volt-tonal-icon).volt-pressed {
+	background: var(--volt-seg-fill-pressed);
+}
+
 /* ---- No focus rings under a finger -------------------------------------------------------- */
 
 /*
@@ -560,6 +774,11 @@
 	/* Not overflow and a radius: a clip path also cuts a child that is being scaled. */
 	clip-path: circle(50%);
 	pointer-events: none;
+}
+
+/* A pill instead of a circle (a tab's indicator): as wide as the helper made it, its ends round. */
+.volt-touch-ripple.pill {
+	clip-path: inset(0 round 999px);
 }
 
 .volt-touch-ripple-wave {

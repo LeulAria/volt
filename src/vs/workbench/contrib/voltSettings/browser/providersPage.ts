@@ -5,6 +5,8 @@
 
 import { $, addDisposableListener, append, isHTMLElement, isHTMLInputElement } from '../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
+import { setVoltSegment, VOLT_SEGMENT_LIST_CLASS } from '../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { segmentPositionsById, segmentRowHeight, VoltSegmentPosition } from '../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../base/browser/ui/list/list.js';
 import { IInputBoxStyles, InputBox, MessageType } from '../../../../base/browser/ui/inputbox/inputBox.js';
@@ -149,9 +151,10 @@ function listRowLabel(row: ListRow): string {
 
 class ProviderRowDelegate implements IListVirtualDelegate<ListRow> {
 	getHeight(row: ListRow): number {
-		// A phone's rows are a finger tall (media/settingsPhone.css sizes their text to match).
+		// A phone's rows are segments of their group (voltMobile.css, "Segmented lists"): a 56px surface
+		// and the gap under it, under a title a finger tall (media/settingsPhone.css has their look).
 		if (isVoltCompact()) {
-			return row.kind === 'group' ? 40 : 44;
+			return isStaticRow(row) ? 44 : segmentRowHeight();
 		}
 		return row.kind === 'group' ? 34 : row.kind === 'none' ? 44 : 32;
 	}
@@ -704,8 +707,12 @@ export class ProvidersPage {
 		let rows = rowsFor(this.listFilter);
 		// A phone's list is a screen to tap through: no row is lit or boxed for the page last opened.
 		const selectedIndex = () => phone ? -1 : rows.findIndex(row => this.isSelectedRow(row));
+		// A phone: Overview is a group of one, and each title's providers with their Add row are a group.
+		scroller.classList.toggle(VOLT_SEGMENT_LIST_CLASS, phone);
 		const show = (next: ListRow[]) => {
 			rows = next;
+			// Before the rows are set: a row reads where it stands as it renders.
+			this.listSegments = phone ? segmentPositionsById(rows, listRowId, row => isStaticRow(row) ? undefined : 'rows') : new Map();
 			list.splice(0, list.length, rows);
 			const selected = selectedIndex();
 			list.setSelection(selected >= 0 ? [selected] : []);
@@ -778,6 +785,9 @@ export class ProvidersPage {
 		this.host.store.add(list.onDidScroll(e => this.listScrollTop = e.scrollTop));
 	}
 
+	/** A phone: where each row of the list stands in its group of segments, by the row's id. */
+	private listSegments: ReadonlyMap<string, VoltSegmentPosition> = new Map();
+
 	private isSelectedRow(row: ListRow): boolean {
 		const selection = this.selection;
 		switch (row.kind) {
@@ -794,6 +804,7 @@ export class ProvidersPage {
 	renderListRow(element: HTMLElement, row: ListRow): void {
 		element.replaceChildren();
 		element.className = `volt-pm-item ${row.kind}`;
+		setVoltSegment(element, this.listSegments.get(listRowId(row)));
 		// Rows are reused across kinds; the row itself says whether it paints hover and focus.
 		element.parentElement?.classList.toggle('volt-pm-row-static', isStaticRow(row));
 		switch (row.kind) {

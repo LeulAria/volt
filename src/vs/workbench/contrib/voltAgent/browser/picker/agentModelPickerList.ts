@@ -6,6 +6,8 @@
 import { $, addDisposableListener, append, clearNode } from '../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
+import { createVoltSegmentBackdrop, setVoltSegmentPosition } from '../../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { segmentPosition, segmentRowHeight } from '../../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { Codicon } from '../../../../../base/common/codicons.js';
 import { DisposableStore } from '../../../../../base/common/lifecycle.js';
@@ -14,9 +16,12 @@ import type { IModelOption } from './agentModelPickerModel.js';
 
 export const MODEL_PICKER_ROW_HEIGHT = 28;
 export const MODEL_PICKER_LIST_MAX_HEIGHT = 280;
-/** On a phone the picker is a sheet: finger-sized rows, and room for more of them. */
-const PHONE_ROW_HEIGHT = 44;
-const PHONE_LIST_MAX_HEIGHT = 440;
+/**
+ * On a phone the picker is a sheet and its rows are segments of one group (voltMobile.css,
+ * "Segmented lists"): a 56px surface and the gap under it, and room for eight of them.
+ */
+const PHONE_ROW_HEIGHT = segmentRowHeight();
+const PHONE_LIST_MAX_HEIGHT = 8 * PHONE_ROW_HEIGHT;
 
 function rowHeight(): number {
 	return isVoltCompact() ? PHONE_ROW_HEIGHT : MODEL_PICKER_ROW_HEIGHT;
@@ -88,6 +93,8 @@ export interface IModelPickerListHost {
 	/** Overrides the Auto row's copy, for pickers where Auto means "no pinned model". */
 	auto?: { readonly label: string; readonly description: string };
 	favorites: ReadonlySet<string>;
+	/** How many rows the list has: on a phone they are one group of segments, and a row needs to know whether it ends it. */
+	rowCount?(): number;
 	subtitle(model: IModelOption): string | undefined;
 	rowLabel(model: IModelOption): string;
 	canEdit(model: IModelOption): boolean;
@@ -99,6 +106,8 @@ export interface IModelPickerListHost {
 
 interface IModelPickerTemplate {
 	readonly container: HTMLElement;
+	/** A phone: the row's surface, a layer under its content. */
+	readonly surface: HTMLElement;
 	readonly check: HTMLElement;
 	readonly copy: HTMLElement;
 	readonly label: HTMLElement;
@@ -128,6 +137,8 @@ export class ModelPickerListRenderer implements IListRenderer<IModelPickerRow, I
 
 	renderTemplate(container: HTMLElement): IModelPickerTemplate {
 		container.classList.add('volt-agent-picker-row');
+		// The list's own row lays this row out, so its surface on a phone is a layer under the content.
+		const surface = createVoltSegmentBackdrop(container);
 		const check = append(container, $('span.check'));
 		const copy = append(container, $('span.copy'));
 		const label = append(copy, $('span.label'));
@@ -143,11 +154,13 @@ export class ModelPickerListRenderer implements IListRenderer<IModelPickerRow, I
 		const star = append(container, $('button.volt-agent-picker-star')) as HTMLButtonElement;
 		star.type = 'button';
 		star.tabIndex = -1;
-		return { container, check, copy, label, desc, trail, edit, selected, star, disposables: new DisposableStore() };
+		return { container, surface, check, copy, label, desc, trail, edit, selected, star, disposables: new DisposableStore() };
 	}
 
-	renderElement(row: IModelPickerRow, _index: number, template: IModelPickerTemplate): void {
+	renderElement(row: IModelPickerRow, index: number, template: IModelPickerTemplate): void {
 		template.disposables.clear();
+		const count = isVoltCompact() ? this.host.rowCount?.() : undefined;
+		setVoltSegmentPosition(template.surface, count === undefined ? undefined : segmentPosition(index, count));
 		clearNode(template.check);
 		template.star.replaceChildren();
 		template.star.classList.add('hidden');

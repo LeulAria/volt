@@ -139,7 +139,8 @@ export class VoltDetailView extends Disposable {
 			if (section.title) {
 				append(block, $('.volt-detail-section-title')).textContent = section.title;
 			}
-			const list = append(block, $('dl.volt-detail-rows'));
+			// On a phone the rows are the segments of one group (voltMobile.css, "Segmented lists").
+			const list = append(block, $('dl.volt-detail-rows.volt-seg-group'));
 			for (const row of section.rows) {
 				const el = append(list, $('.volt-detail-row'));
 				const label = append(el, $('dt'));

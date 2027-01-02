@@ -18,6 +18,8 @@ import { renderIcon } from '../../../../../../base/browser/ui/iconLabel/iconLabe
 import { IListRenderer, IListVirtualDelegate } from '../../../../../../base/browser/ui/list/list.js';
 import { voltFocusForUser } from '../../../../../../base/browser/ui/voltMobile/voltFocusGuard.js';
 import { getVoltHost } from '../../../../../../base/browser/ui/voltMobile/voltHost.js';
+import { setVoltSegment, VOLT_SEGMENT_LIST_CLASS } from '../../../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { VoltSegmentPosition } from '../../../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { voltHaptic } from '../../../../../../base/browser/ui/voltMobile/voltTouchFeedback.js';
 import { getVoltViewport, VoltFormFactor } from '../../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { RunOnceScheduler } from '../../../../../../base/common/async.js';
@@ -53,7 +55,7 @@ import { IAgentThreadLifecycleService } from '../../home/agentThreadLifecycle.js
 import { OPEN_RUN_GROUP_COMMAND_ID } from '../../runGroups/agentRunGroupCommands.js';
 import { avatarToneOf, createMobileAvatar, IVoltMobileAvatarElement } from './voltMobileAvatar.js';
 import {
-	chatCarriesLine, chatModelName, chatPlaceLine, chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, chatWaitingCount, chatWhereLine, homeRows, homeUsage, inboxBadge, inboxEmptyText, inboxPreview, inboxStatus, inboxTabChats,
+	chatCarriesLine, chatModelName, chatPlaceLine, chatPreview, chatsRows, chatsTabCounts, chatsTabLabel, chatWaitingCount, chatWhereLine, homeRows, homeRowSegments, homeUsage, inboxBadge, inboxEmptyText, inboxPreview, inboxStatus, inboxTabChats,
 	inboxTabCounts, inboxTabLabel, inboxTitleLines, isWorkingChat, IVoltMobileChatProject, IVoltMobileChatView, IVoltMobileHomeContext, IVoltMobileRunGroup, listedChats, mobileAvatar, mobileHomeRowHeight, modelHue, reconnectNotice,
 	runGroupSummary, VOLT_MOBILE_CHATS_TABS, VOLT_MOBILE_HOME_STATS, VOLT_MOBILE_INBOX_TABS, VoltMobileChatsTab, VoltMobileHomeGroupTab, VoltMobileHomeRow, VoltMobileHomeStatTab, VoltMobileInboxStatusIcon, VoltMobileInboxTab,
 } from './voltMobileHomeModel.js';
@@ -74,8 +76,12 @@ const CLOCK_TICK_MS = 30_000;
 const USAGE_RELOAD_MS = 60_000;
 /** A page coming in or going back (voltMobileHome.css runs it this long), and a beat to be sure it ended. */
 const PAGE_MOTION_MS = 240 + 40;
-/** What an Inbox row's title does not get of the row's width: the margins, the status icon and the gap after it. */
-const INBOX_TITLE_INSET = 16 + 28 + 12 + 16;
+/**
+ * What an Inbox row's title does not get of the row's width: the row's surface stands 16px from each
+ * edge of the screen and pads 12px before and 16px after, and the status tile (40px) and the gap
+ * after it (12px) lead the title.
+ */
+const INBOX_TITLE_INSET = 16 + 12 + 40 + 12 + 16 + 16;
 /** Titles measured for the Inbox are kept, up to this many. */
 const MEASURED_TITLES = 400;
 const RELOAD_WINDOW_COMMAND_ID = 'workbench.action.reloadWindow';
@@ -180,8 +186,13 @@ function runGroupKind(status: IVoltMobileRunGroup['status']): AgentHomeStatusBad
 	}
 }
 
+/** Where a row stands in its group of segments (voltMobileHomeModel.ts `homeRowSegments`); none for a row that is no segment. */
+type SegmentOf = (row: VoltMobileHomeRow) => VoltSegmentPosition | undefined;
+
 class ChatRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate> {
 	readonly templateId = 'chat';
+
+	constructor(private readonly segmentOf: SegmentOf) { }
 
 	renderTemplate(container: HTMLElement): IChatTemplate {
 		return chatTemplate(container);
@@ -191,6 +202,7 @@ class ChatRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate> {
 		const { view } = element as ChatRow;
 		const kind = view.badge?.kind;
 		template.row.className = `volt-mobile-home-row chat${kind ? ` kind-${kind}` : ''}${view.dim ? ' dim' : ''}${view.unread ? ' is-unread' : ''}${view.preview ? ' has-preview' : ''}`;
+		setVoltSegment(template.row, this.segmentOf(element));
 		template.avatar.set(view.avatar ?? mobileAvatar(view.project || view.title), avatarToneOf(kind, view.unread));
 		template.title.textContent = view.title;
 		template.pin.hidden = !view.pinned;
@@ -214,6 +226,8 @@ class ChatRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate> {
 class RunGroupRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate> {
 	readonly templateId = 'runGroup';
 
+	constructor(private readonly segmentOf: SegmentOf) { }
+
 	renderTemplate(container: HTMLElement): IChatTemplate {
 		const template = chatTemplate(container);
 		append(template.row, $('span.chevron')).appendChild(renderIcon(Codicon.chevronRight));
@@ -226,6 +240,7 @@ class RunGroupRenderer implements IListRenderer<VoltMobileHomeRow, IChatTemplate
 		const { group, age } = element as RunGroupRow;
 		const kind = runGroupKind(group.status);
 		template.row.className = `volt-mobile-home-row run-group kind-${kind}`;
+		setVoltSegment(template.row, this.segmentOf(element));
 		// A comparison is several chats: the stack stands where one chat's initial would.
 		template.avatar.set(mobileAvatar(group.title), avatarToneOf(kind, false), Codicon.layers);
 		template.title.textContent = group.title;
@@ -263,6 +278,7 @@ class SectionRenderer implements IListRenderer<VoltMobileHomeRow, ISectionTempla
 }
 
 interface IProjectTemplate {
+	readonly row: HTMLElement;
 	readonly avatar: IVoltMobileAvatarElement;
 	readonly name: HTMLElement;
 	readonly path: HTMLElement;
@@ -272,6 +288,8 @@ interface IProjectTemplate {
 class ProjectRenderer implements IListRenderer<VoltMobileHomeRow, IProjectTemplate> {
 	readonly templateId = 'project';
 
+	constructor(private readonly segmentOf: SegmentOf) { }
+
 	renderTemplate(container: HTMLElement): IProjectTemplate {
 		const row = append(container, $('.volt-mobile-home-row.project'));
 		const avatar = createMobileAvatar(row);
@@ -280,11 +298,12 @@ class ProjectRenderer implements IListRenderer<VoltMobileHomeRow, IProjectTempla
 		const path = append(body, $('.path'));
 		const count = append(row, $('span.tally'));
 		append(row, $('span.chevron')).appendChild(renderIcon(Codicon.chevronRight));
-		return { avatar, name, path, count };
+		return { row, avatar, name, path, count };
 	}
 
 	renderElement(element: VoltMobileHomeRow, _index: number, template: IProjectTemplate): void {
 		const { project } = element as ProjectRow;
+		setVoltSegment(template.row, this.segmentOf(element));
 		// The same picture its chats carry in the other tabs.
 		template.avatar.set(mobileAvatar(project.name), project.working ? 'working' : undefined);
 		template.name.textContent = project.name;
@@ -304,7 +323,7 @@ class ProjectRenderer implements IListRenderer<VoltMobileHomeRow, IProjectTempla
 
 interface IDetailTemplate {
 	readonly row: HTMLElement;
-	/** Before the lines: the Inbox's status icon, or Home's dot for a chat not read yet. */
+	/** Before the lines, on a tile: the Inbox's status icon, or on Home the project's initial. */
 	readonly lead: HTMLElement;
 	readonly where: HTMLElement;
 	readonly pin: HTMLElement;
@@ -374,6 +393,8 @@ function statusIcon(icon: VoltMobileInboxStatusIcon): ThemeIcon {
 class InboxRenderer implements IListRenderer<VoltMobileHomeRow, IDetailTemplate> {
 	readonly templateId = 'inbox';
 
+	constructor(private readonly segmentOf: SegmentOf) { }
+
 	renderTemplate(container: HTMLElement): IDetailTemplate {
 		return detailTemplate(container);
 	}
@@ -381,6 +402,7 @@ class InboxRenderer implements IListRenderer<VoltMobileHomeRow, IDetailTemplate>
 	renderElement(element: VoltMobileHomeRow, _index: number, template: IDetailTemplate): void {
 		const { view, status } = element as InboxRow;
 		template.row.className = `volt-mobile-home-detail inbox tone-${status?.tone ?? 'neutral'}${view.unread ? ' is-unread' : ''}${view.titleLines === 2 ? ' two-line' : ''}`;
+		setVoltSegment(template.row, this.segmentOf(element));
 		const icon = status?.icon ?? 'other';
 		if (template.leadIcon !== icon) {
 			template.leadIcon = icon;
@@ -395,18 +417,27 @@ class InboxRenderer implements IListRenderer<VoltMobileHomeRow, IDetailTemplate>
 	disposeTemplate(): void { }
 }
 
-class RecentRenderer implements IListRenderer<VoltMobileHomeRow, IDetailTemplate> {
+interface IRecentTemplate extends IDetailTemplate {
+	readonly avatar: IVoltMobileAvatarElement;
+}
+
+class RecentRenderer implements IListRenderer<VoltMobileHomeRow, IRecentTemplate> {
 	readonly templateId = 'recent';
 
-	renderTemplate(container: HTMLElement): IDetailTemplate {
-		return detailTemplate(container);
+	constructor(private readonly segmentOf: SegmentOf) { }
+
+	renderTemplate(container: HTMLElement): IRecentTemplate {
+		const template = detailTemplate(container);
+		return { ...template, avatar: createMobileAvatar(template.lead) };
 	}
 
-	renderElement(element: VoltMobileHomeRow, _index: number, template: IDetailTemplate): void {
+	renderElement(element: VoltMobileHomeRow, _index: number, template: IRecentTemplate): void {
 		const { view } = element as RecentRow;
 		const kind = view.badge?.kind;
-		// The dot before the lines: a reply not read yet, or what the chat is doing (voltMobileHome.css).
 		template.row.className = `volt-mobile-home-detail recent${kind ? ` kind-${kind}` : ''}${view.unread ? ' is-unread' : ''}${view.dim ? ' dim' : ''}`;
+		setVoltSegment(template.row, this.segmentOf(element));
+		// The tile before the lines: the project's initial, with a dot for what the chat is doing or a reply not read yet.
+		template.avatar.set(view.avatar ?? mobileAvatar(view.project || view.title), avatarToneOf(kind, view.unread));
 		template.state.textContent = view.age;
 		template.state.classList.remove('is-status');
 		renderDetail(template, view, view.preview);
@@ -493,11 +524,13 @@ interface INavTemplate {
 class NavRenderer implements IListRenderer<VoltMobileHomeRow, INavTemplate> {
 	readonly templateId = 'nav';
 
+	constructor(private readonly segmentOf: SegmentOf) { }
+
 	renderTemplate(container: HTMLElement): INavTemplate {
-		// The list's row is what a finger presses; the card's part in it takes the tint and the ripple.
+		// The list's row is what a finger presses; its surface in it takes the tint and the ripple.
 		container.classList.add('volt-mobile-home-frame-row');
-		const row = append(container, $('.volt-mobile-home-nav.volt-ripple-host'));
-		const icon = append(row, $('span.icon'));
+		const row = append(container, $('.volt-mobile-home-nav'));
+		const icon = append(row, $('span.icon.volt-seg-tile'));
 		icon.setAttribute('aria-hidden', 'true');
 		const label = append(row, $('span.label'));
 		const count = append(row, $('span.count'));
@@ -507,8 +540,8 @@ class NavRenderer implements IListRenderer<VoltMobileHomeRow, INavTemplate> {
 
 	renderElement(element: VoltMobileHomeRow, _index: number, template: INavTemplate): void {
 		const { group, first, last } = element as NavRow;
-		template.row.classList.toggle('first', first);
-		template.row.classList.toggle('last', last);
+		// A segment of the grouped card; without the page's segments, by what the row says of itself.
+		setVoltSegment(template.row, this.segmentOf(element) ?? (first ? (last ? 'only' : 'first') : last ? 'last' : 'middle'));
 		if (template.drawn !== group.tab) {
 			template.drawn = group.tab;
 			setIcon(template.icon, GROUP_ICONS[group.tab]);
@@ -773,6 +806,8 @@ export class VoltMobileHome extends Disposable {
 	private project: IVoltMobileChatProject | undefined;
 	private live: Map<string, AgentHomeWorkState>;
 	private signature: string | undefined;
+	/** Where each row drawn stands in its group of segments, by the row's id. */
+	private segments: ReadonlyMap<string, VoltSegmentPosition> = new Map();
 
 	private connection: IVoltMobileConnectionLoss | undefined;
 	private usage: { readonly snapshot: IVoltUsageSnapshot | undefined; readonly limits: readonly IVoltUsageLimitGroup[] | undefined } | undefined;
@@ -872,9 +907,12 @@ export class VoltMobileHome extends Disposable {
 		this.tabsTrack.setAttribute('role', 'tablist');
 
 		this.listHost = append(this.element, $('.volt-mobile-home-list'));
+		// The rows are segments of their groups: their surfaces paint, not the list's own rows.
+		this.listHost.classList.add(VOLT_SEGMENT_LIST_CLASS);
+		const segmentOf: SegmentOf = row => this.segments.get(row.id);
 		const renderers = [
-			new ChatRenderer(), new RunGroupRenderer(), new SectionRenderer(), new ProjectRenderer(), new InboxRenderer(), new RecentRenderer(),
-			new StatsRenderer(), new NavRenderer(), new UsageRenderer(), new HeadingRenderer(), new NoticeRenderer(() => this.retryConnection()), new BlankRenderer(() => this.newChat()),
+			new ChatRenderer(segmentOf), new RunGroupRenderer(segmentOf), new SectionRenderer(), new ProjectRenderer(segmentOf), new InboxRenderer(segmentOf), new RecentRenderer(segmentOf),
+			new StatsRenderer(), new NavRenderer(segmentOf), new UsageRenderer(), new HeadingRenderer(), new NoticeRenderer(() => this.retryConnection()), new BlankRenderer(() => this.newChat()),
 		];
 		this.list = this._register(instantiationService.createInstance(WorkbenchList<VoltMobileHomeRow>, 'VoltMobileHome', this.listHost, new HomeDelegate(), renderers, {
 			identityProvider: { getId: (row: VoltMobileHomeRow) => row.id },
@@ -1555,9 +1593,13 @@ export class VoltMobileHome extends Disposable {
 			});
 		}
 
-		const signature = `${this.place}|${this.place === 'chats' ? this.chatsPage : ''}|${this.tab}|${this.project?.key ?? ''}\n${rows.map(rowSignature).join('\n')}`;
+		// A row's corners are its place in its group: a neighbour that came or went draws it again.
+		const segments = homeRowSegments(rows);
+		const signature = `${this.place}|${this.place === 'chats' ? this.chatsPage : ''}|${this.tab}|${this.project?.key ?? ''}\n${rows.map(row => `${segments.get(row.id) ?? ''}|${rowSignature(row)}`).join('\n')}`;
 		if (signature !== this.signature) {
 			this.signature = signature;
+			// Before the rows are set: a row reads where it stands as it renders.
+			this.segments = segments;
 			const scrollTop = this.list.scrollTop;
 			this.list.splice(0, this.list.length, rows);
 			this.list.scrollTop = scrollTop;

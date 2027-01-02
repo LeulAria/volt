@@ -10,6 +10,9 @@
 
 import { $, append } from '../../../../../base/browser/dom.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../base/browser/ui/list/list.js';
+import { setVoltSegment, VOLT_SEGMENT_LIST_CLASS } from '../../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { segmentPosition, segmentRowHeight } from '../../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
+import { isVoltCompact } from '../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { DisposableStore, IDisposable, toDisposable } from '../../../../../base/common/lifecycle.js';
 import { localize } from '../../../../../nls.js';
 import { IInstantiationService } from '../../../../../platform/instantiation/common/instantiation.js';
@@ -217,15 +220,24 @@ export function sessionSheetSummaryText(summary: ISessionUsageSummary): string {
 const TURN_ROW_HEIGHT = 52;
 
 interface ITurnTemplate {
+	readonly row: HTMLElement;
 	readonly lead: HTMLElement;
 	readonly title: HTMLElement;
 	readonly meta: HTMLElement;
 	readonly value: HTMLElement;
 }
 
+/**
+ * On a phone the turns are the segments of one group (voltMobile.css, "Segmented lists"): the row's
+ * own height is its surface, and the gap under it is added.
+ */
+function turnRowHeight(): number {
+	return isVoltCompact() ? segmentRowHeight(TURN_ROW_HEIGHT) : TURN_ROW_HEIGHT;
+}
+
 class TurnDelegate implements IListVirtualDelegate<ISessionSheetTurn> {
 	getHeight(): number {
-		return TURN_ROW_HEIGHT;
+		return turnRowHeight();
 	}
 	getTemplateId(): string {
 		return TurnRenderer.TEMPLATE_ID;
@@ -236,15 +248,19 @@ class TurnRenderer implements IListRenderer<ISessionSheetTurn, ITurnTemplate> {
 	static readonly TEMPLATE_ID = 'voltSessionSheetTurn';
 	readonly templateId = TurnRenderer.TEMPLATE_ID;
 
+	/** `count`: how many turns are listed; on a phone they are one group of segments. */
+	constructor(private readonly count: number) { }
+
 	renderTemplate(container: HTMLElement): ITurnTemplate {
 		// The list's own row element keeps its class: ours goes inside it.
 		const row = append(container, $('.volt-detail-list-row'));
 		const lead = append(row, $('span.lead'));
 		const text = append(row, $('span.text'));
-		return { lead, title: append(text, $('span.title')), meta: append(text, $('span.meta')), value: append(row, $('span.value')) };
+		return { row, lead, title: append(text, $('span.title')), meta: append(text, $('span.meta')), value: append(row, $('span.value')) };
 	}
 
-	renderElement(turn: ISessionSheetTurn, _index: number, template: ITurnTemplate): void {
+	renderElement(turn: ISessionSheetTurn, index: number, template: ITurnTemplate): void {
+		setVoltSegment(template.row, isVoltCompact() ? segmentPosition(index, this.count) : undefined);
 		template.lead.textContent = String(turn.index);
 		template.title.textContent = turn.title;
 		template.meta.textContent = turn.meta;
@@ -263,9 +279,11 @@ export function renderSessionTurnList(instantiationService: IInstantiationServic
 	const title = append(parent, $('.volt-detail-section-title'));
 	title.textContent = localize('voltAgent.sessionSheet.latestTurns', "Latest turns");
 	const host = append(parent, $('.volt-detail-list'));
-	const height = turns.length * TURN_ROW_HEIGHT;
+	// On a phone the rows' surfaces paint, not the list's rows (the class does nothing elsewhere).
+	host.classList.add(VOLT_SEGMENT_LIST_CLASS);
+	const height = turns.length * turnRowHeight();
 	host.style.height = `${height}px`;
-	const list = store.add(instantiationService.createInstance(WorkbenchList<ISessionSheetTurn>, 'voltSessionSheetTurns', host, new TurnDelegate(), [new TurnRenderer()], {
+	const list = store.add(instantiationService.createInstance(WorkbenchList<ISessionSheetTurn>, 'voltSessionSheetTurns', host, new TurnDelegate(), [new TurnRenderer(turns.length)], {
 		identityProvider: { getId: (turn: ISessionSheetTurn) => turn.turnId ?? String(turn.index) },
 		multipleSelectionSupport: false,
 		horizontalScrolling: false,

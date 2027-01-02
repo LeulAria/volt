@@ -48,7 +48,9 @@
  * A bar across the bottom edge (voltMobileNavigation.ts): the window's own background under a
  * hairline, 56px of tabs and then the home indicator's strip, which the bar paints too. The strip is
  * the workbench's own: the grid ends above it, so no page, composer or list is ever under the bar.
- * Five equal tabs, each an icon over its name; the one on screen is bright, the others dimmed.
+ * Five equal tabs, each an icon over its name; the one on screen is bright with its icon on a tonal
+ * pill and its name bold, the others dimmed. A tap shows a ripple in that pill and nothing else:
+ * no tab, icon or name moves or changes size, pressed or picked.
  * A chat has no bar: it takes the screen down to its composer (see "A chat's own screen" below).
  */
 .volt-mobile-nav {
@@ -75,6 +77,8 @@
 	isolation: isolate;
 	-webkit-user-select: none;
 	user-select: none;
+	/* The pill behind the icon of the tab on screen: the accent, thinned over the bar. */
+	--volt-nav-indicator: color-mix(in srgb, var(--vscode-button-background, var(--vscode-focusBorder)) 26%, transparent);
 }
 
 .monaco-workbench.volt-mobile-phone > .volt-mobile-nav.hidden {
@@ -104,15 +108,40 @@
 	-webkit-tap-highlight-color: transparent;
 }
 
-/* The icon's 24px box; the count hangs off its top right corner. */
+/*
+ * The icon's place: the 64 by 32 box of the active indicator (Material 3's navigation bar), the 24px
+ * icon on its centre. Every tab has the box, so picking one changes no size; the count hangs off
+ * the icon's top right corner. The tap's ripple is clipped to the same pill (voltMobileNavigation.ts).
+ */
 .volt-mobile-nav-indicator {
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	position: relative;
 	flex: none;
-	width: 24px;
-	height: 24px;
+	width: min(64px, 100%);
+	height: 32px;
+}
+
+/* The indicator itself: there on every tab, seen on the one on screen. It fades; it never grows or slides. */
+.volt-mobile-nav-indicator::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: 16px;
+	background: var(--volt-nav-indicator);
+	opacity: 0;
+	transition: opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+	pointer-events: none;
+}
+
+.volt-mobile-nav-item.active .volt-mobile-nav-indicator::before {
+	opacity: 1;
+}
+
+/* The icon paints over the indicator and the ripple, which lie under it in the same box. */
+.volt-mobile-nav-indicator > :is(svg, .codicon) {
+	position: relative;
 }
 
 .volt-mobile-nav-icon {
@@ -165,11 +194,20 @@
 }
 
 .volt-mobile-nav-item.active .volt-mobile-nav-label {
-	font-weight: 600;
+	font-weight: 700;
+}
+
+/* A press is the ripple alone: the tab keeps its place and its size under a finger. */
+.monaco-workbench .volt-mobile-nav .volt-mobile-nav-item:is(.volt-pressed, .volt-pressed-icon, :active),
+.monaco-workbench .volt-mobile-nav .volt-mobile-nav-item:is(.volt-pressed, .volt-pressed-icon, :active) > * {
+	scale: none;
+	translate: none;
+	transform: none;
 }
 
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-icon,
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-indicator > .codicon,
+.monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-indicator::before,
 .monaco-workbench.volt-mobile-reduced-motion .volt-mobile-nav-label {
 	transition: none;
 }
@@ -181,8 +219,9 @@
  */
 .volt-mobile-nav-badge {
 	position: absolute;
-	top: -5px;
-	left: 14px;
+	/* From the 24px icon on the box's centre: 5px above its top, 2px right of its middle. */
+	top: -1px;
+	left: calc(50% + 2px);
 	min-width: 16px;
 	height: 16px;
 	padding: 0 calc(3px + 0.21 * 8px);
@@ -1430,7 +1469,13 @@
 	display: none;
 }
 
-/* The list screen's rows are a finger tall (settingsNav.ts PHONE_ROW_HEIGHT), edge to edge. */
+/*
+ * The list screen's rows are segments of their groups (voltMobile.css, "Segmented lists"): the rows
+ * between two section names are one group, each a 56px surface 2px from the next, the first and the
+ * last with the group's corners. settingsNav.ts says where each row stands and makes the tree's own
+ * row (its chevron, then the row) the surface, so a folder's chevron and its children's step are
+ * inside it. A section's name is a quiet label over its group, on the groups' edge.
+ */
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-row {
 	gap: 12px;
 	padding-right: 16px;
@@ -1438,18 +1483,29 @@
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-row.heading {
-	padding-bottom: 6px;
-	font-size: 12px;
+	padding: 0 16px 8px;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+}
+
+/* A section's name has no chevron's column before it. */
+.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .monaco-list-row.volt-settings-nav-static > .monaco-tl-row > :is(.monaco-tl-twistie, .monaco-tl-indent) {
+	display: none;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-icon,
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-icon svg {
-	width: 16px;
-	height: 16px;
+	width: 20px;
+	height: 20px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-icon .codicon[class*='codicon-'] {
-	font-size: 16px;
+	font-size: 20px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-count {
+	font-size: 14px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .monaco-list-row {
@@ -1761,12 +1817,27 @@
 	max-height: calc(100dvh - var(--volt-keyboard, 0px) - var(--volt-safe-top, 0px) - 12px);
 }
 
-/* The models: 44px rows (agentModelPickerList.ts), phone-sized text, edge to edge. */
-.monaco-workbench .context-view.volt-phone-sheet .volt-agent-picker-list .volt-agent-picker-row {
-	height: 44px;
-	padding: 0 16px;
+/*
+ * The models are segments of one group (voltMobile.css, "Segmented lists"): a 56px surface each, 2px
+ * apart. The list's own row lays a model's row out, so its surface is a layer under the content
+ * (agentModelPickerList.ts), and the content keeps clear of the surface's inset and of the gap.
+ */
+.monaco-workbench.volt-mobile-phone .volt-agent-picker-list .volt-agent-picker-row {
+	padding: 0 calc(var(--volt-seg-inset) + var(--volt-seg-pad) - 4px) var(--volt-seg-gap) calc(var(--volt-seg-inset) + var(--volt-seg-pad));
 	box-sizing: border-box;
 	font-size: 15px;
+}
+
+/* The search field matches the rows' smaller text. */
+.monaco-workbench .context-view.volt-phone-sheet .volt-agent-picker-search .monaco-inputbox input {
+	font-size: 13px;
+}
+
+/* The list's own rows paint nothing, hovered, focused or picked: each row's surface does, and it
+ * lightens under a finger (the current model is the one with the check). */
+.monaco-workbench.volt-mobile-phone .volt-agent-picker-list .monaco-list .monaco-list-row,
+.monaco-workbench.volt-mobile-phone .volt-agent-picker-list .monaco-list:focus .monaco-list-row:is(.selected, .focused) {
+	background: transparent !important;
 }
 
 /* A model's options sheet: the picker's rows at a finger's size. */
@@ -1938,13 +2009,39 @@
 }
 
 /*
- * One scale for everything in the sheet. A row is 52px tall: a 20px icon in a 24px box that starts
- * 16px from the edge, 12px, then a 16px label; what a row reports (a state, a count, a share) ends
- * 16px from the other edge in 14px and the secondary color. So every label starts 52px in, whatever
- * draws the row: a button (Explorer, Changes), a two-part row (the ticket, the pull request), a row
- * of a list (a ticket's chats, "Spin off a chat", other pull requests; agentDockRowHeight.ts gives
- * those their 52px) or a meter (Context, System).
+ * One scale for everything in the sheet. A row is a 56px surface: a 20px icon in a 24px box that
+ * starts 16px inside it, 12px, then a 16px label; what a row reports (a state, a count, a share)
+ * ends 16px from the surface's other edge in 14px and the secondary color. So every label starts in
+ * the same column, whatever draws the row: a button (Explorer, Changes), a two-part row (the ticket,
+ * the pull request), a row of a list (a ticket's chats, "Spin off a chat", other pull requests;
+ * agentDockRowHeight.ts gives those their height) or a meter (Context, System).
+ *
+ * A section's rows are the segments of one group (voltMobile.css, "Segmented lists"): each its own
+ * tonal surface, 2px from the next, 16px from the screen's edges. Many things draw these rows, some
+ * in lists and some not, so no row is told where it stands: the section's body is cut to the group's
+ * shape instead, which gives whatever row comes first and last the group's corners. Every row ends
+ * with the 2px gap, the last one too, and the cut leaves that last gap out.
  */
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-group-body {
+	margin: 0 var(--volt-seg-inset);
+	clip-path: inset(0 0 var(--volt-seg-gap) 0 round var(--volt-seg-r));
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-group-body :is(.volt-agent-dock-row, .volt-pr-dock-link, .volt-agent-dock-usage-line, .volt-agent-dock-usage-empty) {
+	margin-bottom: var(--volt-seg-gap);
+	border-radius: var(--volt-seg-r-inner);
+	background: var(--volt-seg-fill);
+}
+
+/* A list's own row paints nothing: the surface in it does. */
+.monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-group-body .monaco-list .monaco-list-row {
+	background: transparent !important;
+	outline: 0 !important;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-group-body :is(.volt-agent-dock-row.volt-pressed, .monaco-list-row.volt-pressed .volt-pr-dock-link) {
+	background: var(--volt-seg-fill-pressed);
+}
 
 /* 12px above the handle, which is 36 by 5 (voltMobile.css). */
 .volt-sheet.volt-agent-quick-open-sheet > .volt-sheet-grabber {
@@ -1960,19 +2057,19 @@
 	border-top: 0;
 }
 
-/* A section's header: 24px above it, its chevron in the rows' icon column, its name over their labels. */
+/* A section's header, outside its group: a quiet label, 16px above it, its chevron before its name. */
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-lineage-divider {
 	position: relative;
-	gap: 12px;
+	gap: 4px;
 	height: 36px;
-	margin-top: 24px;
-	padding: 0 16px;
+	margin-top: 16px;
+	padding: 0 16px 0 12px;
 	color: var(--vscode-descriptionForeground);
-	font-size: 12px;
-	font-weight: 600;
-	letter-spacing: 0.06em;
-	line-height: 16px;
-	text-transform: uppercase;
+	font-size: 14px;
+	font-weight: 500;
+	letter-spacing: 0;
+	line-height: 20px;
+	text-transform: none;
 }
 
 /* A finger's 44px on a 36px header. */
@@ -1997,14 +2094,14 @@
 	line-height: 24px;
 }
 
-/* A heading that folds nothing (the running agents') has no chevron: its name starts in the same column. */
+/* A heading that folds nothing (the running agents') has no chevron: its name starts where the others' do. */
 .monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-heading {
-	padding: 24px 16px 8px 52px;
-	font-size: 12px;
-	font-weight: 600;
-	letter-spacing: 0.06em;
-	line-height: 16px;
-	text-transform: uppercase;
+	padding: 24px 16px 8px 40px;
+	font-size: 14px;
+	font-weight: 500;
+	letter-spacing: 0;
+	line-height: 20px;
+	text-transform: none;
 }
 
 /* Rows. */
@@ -2015,8 +2112,9 @@
 	font-size: 16px;
 }
 
-.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row {
-	height: 52px;
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row,
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-group-body .volt-pr-dock-link {
+	height: 56px;
 }
 
 .volt-sheet .volt-agent-quick-open-popup :is(.volt-agent-dock-row-label, .volt-pr-dock-label) {
@@ -2046,18 +2144,27 @@
 	height: 20px;
 }
 
-/* "Show more" starts with the labels above it; "Spin off a chat" reads like any other row. */
+/* "Show more" is the group's last row, its words centred in the accent; "Spin off a chat" reads like any other row. */
 .volt-sheet .volt-agent-quick-open-popup .volt-pr-dock-link.volt-pr-dock-more {
-	padding-left: 52px;
+	justify-content: center;
+	padding: 0 16px;
+	color: var(--volt-seg-accent);
+	font-size: 14px;
+	font-weight: 500;
 }
 
 .volt-sheet .volt-agent-quick-open-popup .volt-ticket-dock-action {
 	color: inherit;
 }
 
-/* A row answers a tap (the ripple), not a hover left behind by it. */
+/* A row answers a tap (its surface lightens, the ripple), not a hover left behind by it: hovered, it
+ * keeps the fill it has at rest, which is none outside a group's body (the running agents' "Show more"). */
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-row:hover {
 	background: transparent;
+}
+
+.volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-group-body .volt-agent-dock-row:hover:not(.volt-pressed) {
+	background: var(--volt-seg-fill);
 }
 
 /* Icons: 20px in a 24px box. */
@@ -2159,19 +2266,19 @@
  */
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-bars {
 	gap: 0;
-	padding: 0 16px;
+	padding: 0;
 }
 
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-line {
 	justify-content: center;
 	gap: 8px;
 	box-sizing: border-box;
-	min-height: 52px;
-	padding: 8px 0;
+	min-height: 56px;
+	padding: 8px 16px;
 }
 
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-line.volt-agent-dock-meter {
-	padding-left: 36px;
+	padding-left: 52px;
 }
 
 .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-head {
@@ -2207,8 +2314,9 @@
 .monaco-workbench .volt-sheet .volt-agent-quick-open-popup .volt-agent-dock-usage-empty {
 	display: flex;
 	align-items: center;
-	min-height: 52px;
-	padding-left: 36px;
+	box-sizing: border-box;
+	min-height: 56px;
+	padding: 0 16px 0 52px;
 	color: var(--vscode-descriptionForeground);
 	font-size: 14px;
 	line-height: 20px;
@@ -2560,23 +2668,24 @@
 	border-radius: 0;
 }
 
+/* A group's name: a quiet label over its rows, on the groups' edge. */
 .volt-mobile-more-header {
 	display: flex;
 	align-items: flex-end;
 	height: 100%;
 	box-sizing: border-box;
-	padding: 0 16px 6px;
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-descriptionForeground));
+	padding: 0 16px 8px;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+	color: var(--vscode-descriptionForeground);
 }
 
+/* A row is a segment of its group (voltMobile.css, "Segmented lists"; voltMobileMore.ts says where it stands). */
 .volt-mobile-more-row {
 	display: flex;
 	align-items: center;
-	gap: 14px;
+	gap: 16px;
 	height: 100%;
 	box-sizing: border-box;
 	padding: 0 12px 0 16px;
@@ -2590,18 +2699,18 @@
 	flex: none;
 	display: flex;
 	justify-content: center;
-	width: 20px;
+	width: 24px;
 	color: var(--vscode-icon-foreground);
 }
 
 .monaco-workbench .volt-mobile-more .volt-mobile-more-icon .codicon[class*='codicon-'] {
-	font-size: 18px;
+	font-size: 20px;
 }
 
 .volt-mobile-more-label {
 	flex: 1;
 	min-width: 0;
-	font-size: 14px;
+	font-size: 16px;
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -2662,20 +2771,27 @@
 	background-color: transparent !important;
 }
 
+/* The account: a group of one row (voltMobile.css, "Segmented lists"), the group's corners all round. */
 .volt-mobile-profile-row {
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	width: 100%;
+	box-sizing: border-box;
+	width: calc(100% - 2 * var(--volt-seg-inset, 16px));
 	height: 60px;
-	margin: 0 0 8px;
-	padding: 0 16px;
+	margin: 0 var(--volt-seg-inset, 16px) 8px;
+	padding: 0 12px 0 8px;
 	border: 0;
-	background: none;
+	border-radius: var(--volt-seg-r, 24px);
+	background: var(--volt-seg-fill, none);
 	color: var(--vscode-foreground);
 	font: inherit;
 	text-align: left;
 	cursor: pointer;
+}
+
+.volt-mobile-profile-row.volt-pressed {
+	background: var(--volt-seg-fill-pressed);
 }
 
 .volt-mobile-profile-row:disabled {
@@ -2750,8 +2866,8 @@
 	min-width: 0;
 	padding: 0 4px;
 	border: 0;
-	border-radius: 10px;
-	background: color-mix(in srgb, var(--vscode-foreground) 6%, transparent);
+	border-radius: 16px;
+	background: var(--volt-seg-fill, color-mix(in srgb, var(--vscode-foreground) 6%, transparent));
 	color: var(--vscode-foreground);
 	font: inherit;
 	cursor: pointer;
@@ -3274,6 +3390,10 @@
 .monaco-workbench .context-view.volt-phone-sheet :is(.volt-agent-dropdown-item, .volt-inline-comment-menu-item, .volt-skill-rule-menu-row, .volt-menu-row, .volt-agent-home-filter-row, .volt-agent-home-workspace-row) {
 	min-height: 44px;
 	box-sizing: border-box;
+}
+
+/* Square, but for a row that is a segment of its group (voltMobile.css, "Segmented lists"), which has its own corners. */
+.monaco-workbench .context-view.volt-phone-sheet :is(.volt-agent-dropdown-item, .volt-inline-comment-menu-item, .volt-skill-rule-menu-row, .volt-menu-row, .volt-agent-home-filter-row, .volt-agent-home-workspace-row):not(.volt-seg-row) {
 	border-radius: 0;
 }
 

@@ -16,6 +16,8 @@ import { $, append } from '../../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { IListRenderer, IListVirtualDelegate } from '../../../../../../base/browser/ui/list/list.js';
 import { VoltPage } from '../../../../../../base/browser/ui/voltMobile/voltPage.js';
+import { setVoltSegment, VOLT_SEGMENT_LIST_CLASS } from '../../../../../../base/browser/ui/voltMobile/voltSegment.js';
+import { segmentPositionsById, segmentRowHeight, VoltSegmentPosition } from '../../../../../../base/browser/ui/voltMobile/voltSegmentModel.js';
 import { Codicon } from '../../../../../../base/common/codicons.js';
 import { DisposableStore } from '../../../../../../base/common/lifecycle.js';
 import { ThemeIcon } from '../../../../../../base/common/themables.js';
@@ -45,8 +47,9 @@ type MoreRow =
 	| { readonly kind: 'header'; readonly id: string; readonly label: string }
 	| { readonly kind: 'action'; readonly id: string; readonly action: MenuItemAction };
 
-const ROW_HEIGHT = 44;
-const HEADER_HEIGHT = 32;
+/** A row is a segment of its group (voltMobile.css, "Segmented lists"): a 56px surface and the gap under it. */
+const ROW_HEIGHT = segmentRowHeight();
+const HEADER_HEIGHT = 44;
 
 const GROUP_TITLES: Record<string, string> = {
 	'0_volt': localize('voltMobile.more.volt', "Volt"),
@@ -94,7 +97,10 @@ export function showMobileMorePage(accessor: ServicesAccessor): void {
 	}));
 
 	const menu = store.add(menuService.createMenu(VoltMobileMoreMenu, contextKeyService));
-	const list = store.add(instantiationService.createInstance(WorkbenchList<MoreRow>, 'VoltMobileMore', page.body, new MoreDelegate(), [new HeaderRenderer(), new ActionRenderer()], {
+	// Each group's actions are a group of segments under the group's name.
+	page.body.classList.add(VOLT_SEGMENT_LIST_CLASS);
+	let segments: ReadonlyMap<string, VoltSegmentPosition> = new Map();
+	const list = store.add(instantiationService.createInstance(WorkbenchList<MoreRow>, 'VoltMobileMore', page.body, new MoreDelegate(), [new HeaderRenderer(), new ActionRenderer(row => segments.get(row.id))], {
 		identityProvider: { getId: row => row.id },
 		multipleSelectionSupport: false,
 		horizontalScrolling: false,
@@ -120,7 +126,12 @@ export function showMobileMorePage(accessor: ServicesAccessor): void {
 		}
 		return result;
 	};
-	const refresh = () => list.splice(0, list.length, rows());
+	const refresh = () => {
+		const next = rows();
+		// Before the rows are set: a row reads where it stands as it renders.
+		segments = segmentPositionsById(next, row => row.id, row => row.kind === 'action' ? 'actions' : undefined);
+		list.splice(0, list.length, next);
+	};
 	store.add(menu.onDidChange(refresh));
 	store.add(page.onDidResize(size => list.layout(size.height, size.width)));
 	store.add(list.onDidOpen(e => {
@@ -180,6 +191,7 @@ interface IActionTemplate {
 
 class ActionRenderer implements IListRenderer<MoreRow, IActionTemplate> {
 	readonly templateId = 'action';
+	constructor(private readonly segmentOf: (row: MoreRow) => VoltSegmentPosition | undefined) { }
 	renderTemplate(container: HTMLElement): IActionTemplate {
 		const row = append(container, $('.volt-mobile-more-row'));
 		const icon = append(row, $('span.volt-mobile-more-icon'));
@@ -191,6 +203,7 @@ class ActionRenderer implements IListRenderer<MoreRow, IActionTemplate> {
 		if (row.kind !== 'action') {
 			return;
 		}
+		setVoltSegment(template.row, this.segmentOf(row));
 		const icon = row.action.item.icon;
 		template.icon.replaceChildren(...(ThemeIcon.isThemeIcon(icon) ? [renderIcon(icon)] : []));
 		template.label.textContent = row.action.label;

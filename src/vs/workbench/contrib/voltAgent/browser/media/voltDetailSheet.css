@@ -5,9 +5,10 @@
 
 /*
  * A detail view in a phone's bottom sheet (voltDetailSheet.ts): one big figure and the line under
- * it, a thin bar of what makes it up, a row of equal action tiles, then label and value rows under
- * full-width hairlines. The sheet's own surface is the background; tiles are the theme's foreground
- * at a low share, like the phone's chips. Opaque throughout (see volt-transparent-window).
+ * it, a thin bar of what makes it up, a row of equal action tiles, then label and value rows. On a
+ * phone a section's rows are the segments of one group (base/browser/ui/voltMobile/voltMobile.css,
+ * "Segmented lists"); elsewhere they sit under full-width hairlines. The sheet's own surface is the
+ * background; tiles are the theme's foreground at a low share, like the phone's chips.
  */
 
 .volt-detail {
@@ -286,6 +287,40 @@
 	white-space: nowrap;
 }
 
+/*
+ * On a phone a section's rows are the segments of one group (`.volt-seg-group` on the list gives
+ * them the surface, the gap, the inset and the corners, and takes the hairlines away). The
+ * section's title is a quiet label over the group.
+ */
+.volt-mobile-phone .volt-detail-rows > .volt-detail-row {
+	padding-top: 8px;
+	padding-bottom: 8px;
+	font-size: 16px;
+}
+
+.volt-mobile-phone .volt-detail-row > dd {
+	font-weight: 500;
+}
+
+.volt-mobile-phone .volt-detail-section-title {
+	padding: 16px var(--volt-seg-inset) 8px;
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 20px;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+/* The tiles and the bar keep the groups' edge. */
+.volt-mobile-phone .volt-detail-tiles {
+	padding: 0 var(--volt-seg-inset);
+}
+
+.volt-mobile-phone .volt-detail-bar {
+	margin-left: var(--volt-seg-inset);
+	margin-right: var(--volt-seg-inset);
+}
+
 .volt-detail-swatch {
 	flex: none;
 	width: 8px;
@@ -310,6 +345,11 @@
 }
 
 /* ---- A list of rows inside a detail sheet (turns): edge to edge, square, the theme's colours -- */
+
+/* On a phone its rows are the segments of one group instead (agentUsageSheets.ts says where each stands). */
+.volt-mobile-phone .volt-detail-list-row.volt-seg-row {
+	padding: 0 var(--volt-seg-pad);
+}
 
 .volt-detail-list .monaco-list-row {
 	border-radius: 0;
