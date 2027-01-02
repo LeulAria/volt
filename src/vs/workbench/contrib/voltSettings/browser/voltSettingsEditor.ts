@@ -15,7 +15,6 @@ import { $, addDisposableListener, append, Dimension, getWindow, scheduleAtNextA
 import { InputBox } from '../../../../base/browser/ui/inputbox/inputBox.js';
 import { renderIcon } from '../../../../base/browser/ui/iconLabel/iconLabels.js';
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
-import { openVoltSurface } from '../../../../base/browser/ui/voltMobile/voltSurfaces.js';
 import { getVoltViewport, isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { CancellationToken } from '../../../../base/common/cancellation.js';
 import { Codicon } from '../../../../base/common/codicons.js';
@@ -67,6 +66,7 @@ const APPEARANCE_PAGE_SETTINGS = [ThemeSettings.DETECT_COLOR_SCHEME, ThemeSettin
 const COMPOSER_PAGE_SETTINGS = [AGENT_PROMPT_HISTORY_SETTING, AGENT_NEW_CHAT_DRAFT_SETTING, AGENT_KEEP_WORKING_SETTING, AGENT_RESUME_AFTER_RESTART_SETTING, AGENT_AUTO_RESUME_AFTER_LIMIT_SETTING, AGENT_COMPACT_OLD_THREADS_SETTING, AGENT_HOME_WORKING_SECTION_SETTING, AGENT_HOME_AUTO_SETTLE_DAYS_SETTING];
 import { AgentModelPicker, type IModelOption, type IProviderGroup } from '../../voltAgent/browser/picker/agentModelPicker.js';
 import { onDidChangeSettingsPhoneHeader, settingsPhoneHeader } from './settingsPhoneHeader.js';
+import { SETTINGS_PHONE_DETAIL_PAGE, SETTINGS_PHONE_SECTION_PAGE, SettingsPhoneStack } from './settingsPhoneStack.js';
 import { appendSettingsBlock, SettingsStickyHeads } from './settingsStickyHeads.js';
 import { openVoltSettingsEditor, VoltSettingsEditorInput } from './voltSettingsEditorInput.js';
 import { renderProjectsSection, renderStorageSection } from '../../voltSetup/browser/settingsSections.js';
@@ -180,6 +180,10 @@ function isVoltPage(section: string): boolean {
 function navSection(section: string): string {
 	return isVoltPage(section) ? 'cat:volt' : section;
 }
+
+/** A phone's pages over the list of sections (settingsPhoneStack.ts): the section, then what a row of its list opens. */
+const PHONE_SECTION_PAGE = SETTINGS_PHONE_SECTION_PAGE;
+const PHONE_SUB_PAGE = SETTINGS_PHONE_DETAIL_PAGE;
 
 /** Bounds for dragging the nav's edge. */
 const SIDEBAR_MIN_WIDTH = 200;
@@ -300,8 +304,14 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 	private revealedAgentSidebar = false;
 	private readonly renderStore = this._register(new DisposableStore());
 	private readonly scrollSync = this._register(new MutableDisposable());
-	/** A phone's Back while a page is open over the list (setPhoneDetail). */
-	private readonly phoneDetail = this._register(new MutableDisposable());
+	/**
+	 * A phone's pages over the list of sections: the section's page, then what a row of that page's own
+	 * list opens (an extension's settings, a provider, one of Volt's pages). The top bar's Back and the
+	 * system's pop it (settingsPhoneStack.ts).
+	 */
+	private phoneStack!: SettingsPhoneStack;
+	private phoneTitle!: HTMLElement;
+	private phoneBack!: HTMLButtonElement;
 	/** Lid-Closed Mode lives in the main process; absent in the web build. */
 	private readonly awake: IVoltAwakeService | undefined;
 	private awakeState: IAwakeState | undefined;
@@ -445,6 +455,12 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 				if (phone !== isVoltCompact()) {
 					phone = !phone;
 					this.renderNav();
+					// List then detail is a phone's; a wider window shows both panes again.
+					const detail = this.container.classList.contains('volt-settings-detail');
+					this.phoneStack.reset();
+					this.setPhoneDetail(detail);
+					this.inspector?.relayout();
+					this.renderContent();
 				}
 			}));
 		}
@@ -473,12 +489,23 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 		// Where the page is, as the title bar puts it over a chat ("Settings / Usage"); the overlay covers that bar.
 		const main = append(this.container, $('.volt-settings-main'));
 		const topbar = append(main, $('.volt-settings-topbar'));
-		// A phone shows the list or a page: back to the list (voltMobileWorkbench.css shows it there only).
-		const detailBack = append(topbar, $('button.volt-settings-detail-back.volt-touch-icon')) as HTMLButtonElement;
+		// A phone shows the list or a page: Back, then the page's name (voltMobileWorkbench.css shows both
+		// there only). Back returns to what the page was opened from: a page's own list, then the sections.
+		const detailBack = this.phoneBack = append(topbar, $('button.volt-settings-detail-back.volt-touch-icon')) as HTMLButtonElement;
 		detailBack.type = 'button';
 		detailBack.appendChild(renderIcon(Codicon.chevronLeft));
-		detailBack.setAttribute('aria-label', localize('voltSettings.allSettings', "All Settings"));
-		this._register(addDisposableListener(detailBack, 'click', () => this.setPhoneDetail(false)));
+		this.phoneTitle = append(topbar, $('h2.volt-settings-phone-page-title'));
+		this.phoneStack = this._register(new SettingsPhoneStack({
+			// Between the sections and a page the whole page column slides; inside a page, what is under its header.
+			surface: change => Math.min(change.depth, change.previousDepth) === 0 ? (change.depth === 0 ? this.sidebar : main) : this.body,
+		}));
+		this._register(this.phoneStack.onDidChange(() => this.syncPhoneHeader()));
+		this._register(addDisposableListener(detailBack, 'click', () => {
+			if (!this.phoneStack.back()) {
+				this.setPhoneDetail(false);
+			}
+		}));
+		this.syncPhoneHeader();
 		// The overlay covers the title bar, so it draws the same breadcrumbs (Settings > section, each with its picker).
 		const root = append(topbar, $('span.volt-settings-crumb.root'));
 		root.textContent = localize('voltSettings.title', "Settings");
@@ -544,6 +571,14 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 			rerender: () => this.renderContent(),
 			isCurrent: () => this.section === 'providers',
 			scrollToTop: () => { this.renderedSection = undefined; },
+			phone: {
+				isOpen: id => this.phoneStack.has(id),
+				open: (id, title, onLeave) => this.openPhoneSub(title, id, onLeave),
+				close: id => {
+					this.phoneStack.drop(id);
+					this.syncPhoneSub();
+				},
+			},
 			revealWorkbench: () => {
 				if (this.container.classList.contains('volt-settings-overlay')) {
 					void this.close();
@@ -824,12 +859,64 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 		}
 		this.container.classList.toggle('volt-settings-detail', detail);
 		if (detail && isVoltCompact()) {
-			this.phoneDetail.value ??= openVoltSurface({ dismiss: () => this.setPhoneDetail(false), dismissible: true });
+			// Already open, the section's page comes back on top: what one of its rows opened leaves.
+			this.phoneStack.push({ id: PHONE_SECTION_PAGE, title: this.phoneSectionTitle(), onLeave: () => this.setPhoneDetail(false) });
 			this.scheduleScrollSync();
 			this.layoutCustomize();
 		} else {
-			this.phoneDetail.clear();
+			this.phoneStack.reset();
 		}
+		this.syncPhoneSub();
+	}
+
+	/**
+	 * A page with a list of its own (a settings category, Volt's pages, Providers & Models) shows only
+	 * that list on a phone; what a row opens is the next page, named after the row, and Back returns to
+	 * the list. False where there is no phone's page to open it over.
+	 */
+	private openPhoneSub(title: string, id = PHONE_SUB_PAGE, onLeave?: () => void): boolean {
+		if (!isVoltCompact() || !this.phoneStack.has(PHONE_SECTION_PAGE)) {
+			return false;
+		}
+		this.phoneStack.push({
+			id,
+			title,
+			onLeave: () => {
+				this.syncPhoneSub();
+				if (onLeave) {
+					onLeave();
+				} else {
+					this.scheduleScrollSync();
+				}
+			},
+		});
+		this.syncPhoneSub();
+		this.contentScroll.setScrollPosition({ scrollTop: 0 });
+		this.scheduleScrollSync();
+		return true;
+	}
+
+	/** Which pane of a page with its own list a phone shows (media/settingsPhone.css), and the inspector's one subsection. */
+	private syncPhoneSub(): void {
+		const open = this.phoneStack.has(PHONE_SUB_PAGE);
+		this.container.classList.toggle('volt-settings-phone-sub', open);
+		this.inspector?.setSingleGroup(open && isCatalogSection(this.section));
+	}
+
+	/** The section's name in a phone's header: Volt for its pages, which open from Volt's list. */
+	private phoneSectionTitle(): string {
+		if (isVoltPage(this.section)) {
+			return this.catalog.find(entry => entry.id === 'cat:volt')?.label ?? localize('voltSettings.crumbVolt', "Volt");
+		}
+		return this.shownSectionLabel();
+	}
+
+	/** A phone's header: Back to what the page was opened from, and the page's name. */
+	private syncPhoneHeader(): void {
+		const root = localize('voltSettings.title', "Settings");
+		this.phoneTitle.textContent = this.phoneStack.title(root);
+		const back = this.phoneStack.backTitle(root) ?? root;
+		this.phoneBack.setAttribute('aria-label', localize('voltSettings.backTo', "Back to {0}", back));
 	}
 
 	/** Opens a page by id, e.g. `storage` from Volt: Manage Storage. */
@@ -872,12 +959,17 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 		const known = SECTIONS.find(candidate => candidate.id === id);
 		if (known) {
 			this.setSection(known.id);
+			// One of Volt's pages asked for by name is the page itself on a phone, over Volt's list.
+			if (this.section === known.id && isVoltPage(known.id)) {
+				this.openPhoneSub(known.label);
+			}
 		}
 	}
 
 	/** The top bar's section name, and which footer icon is lit (Usage on Usage, else Settings). */
 	private syncCrumb(): void {
 		this.crumb.textContent = this.shownSectionLabel();
+		this.phoneStack?.setTitle(PHONE_SECTION_PAGE, this.phoneSectionTitle());
 		this.footerActions.settings.classList.toggle('active', this.section !== 'usage' && this.section !== 'customize' && this.section !== 'automations');
 		this.footerActions.usage.classList.toggle('active', this.section === 'usage');
 		this.footerActions.automations.classList.toggle('active', this.section === 'automations');
@@ -971,7 +1063,10 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 		if (section === 'cat:volt') {
 			section = SECTIONS.find(entry => entry.group > 0)?.id ?? section;
 		}
+		// What a row of the page before opened goes with that page: a section starts on its own list.
+		this.phoneStack.drop(PHONE_SUB_PAGE);
 		this.section = section;
+		this.syncPhoneSub();
 		if (section === 'providers') {
 			void this.providers.checkSetup(true);
 		}
@@ -1035,7 +1130,13 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 		if (category) {
 			const group = this.pendingGroup;
 			this.pendingGroup = undefined;
-			this.ensureInspector().show(category, this.search, category.id === 'cat:volt' ? this.voltPages : undefined, voltPage ? this.section : undefined, group);
+			const inspector = this.ensureInspector();
+			inspector.show(category, this.search, category.id === 'cat:volt' ? this.voltPages : undefined, voltPage ? this.section : undefined, group);
+			// A subsection asked for by name (an extension's settings) is the page a phone shows, over the list.
+			const groupLabel = group ? inspector.groupLabel(group) : undefined;
+			if (groupLabel) {
+				this.openPhoneSub(groupLabel);
+			}
 		}
 		if (this.section === 'pluginLayout' || isPluginSection(this.section)) {
 			this.renderPluginPage(this.section);
@@ -1185,8 +1286,24 @@ export class VoltSettingsEditor extends EditorPane implements IVoltCrumbSource {
 	private ensureInspector(): SettingsInspectorPage {
 		if (!this.inspector) {
 			const inspector = this.inspector = this._register(this.instantiationService.createInstance(SettingsInspectorPage, this.body, () => this.inputBoxStyles()));
-			this._register(inspector.onDidOpenPage(id => this.showSection(id)));
+			this._register(inspector.onDidOpenPage(id => {
+				// A phone opens the page from a tap on its row (onDidOpenRow), not from the row lit as the list draws.
+				if (!isVoltCompact()) {
+					this.showSection(id);
+				}
+			}));
 			this._register(inspector.onDidPickGroup(() => this.setSection('cat:volt')));
+			// A phone: the row's page or subsection is the next page, under the row's name.
+			this._register(inspector.onDidOpenRow(row => {
+				if (!isVoltCompact()) {
+					return;
+				}
+				if (row.kind === 'page') {
+					this.showSection(row.id);
+				} else {
+					this.openPhoneSub(row.label);
+				}
+			}));
 		}
 		return this.inspector;
 	}

@@ -10374,6 +10374,11 @@ pre.volt-agent-searchable {
 	display: none;
 }
 
+/* Back for the tabs a phone shows as a page over the chat (voltMobileWorkbench.css shows it there). */
+.volt-agent-tools-phone-back {
+	display: none;
+}
+
 .volt-agent-tools-area.fullscreen .volt-agent-tools-lead {
 	display: flex;
 	align-items: center;

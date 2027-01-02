@@ -348,8 +348,8 @@ export class AgentFilesSidebar extends Disposable {
 		setAgentTooltip(hide, hideLabel);
 		// The title bar's sidebar glyph (thin frame, filled bar), mirrored by CSS to sit on the right.
 		hide.appendChild(createPrimarySidebarToggleIcon(hide, 'closed'));
-		// A phone shows the sidebar as a screen of its own: there it closes with an X (voltMobileWorkbench.css).
-		hide.appendChild(renderIcon(Codicon.close)).classList.add('volt-agent-files-sidebar-close-glyph');
+		// A phone shows the sidebar as a page of its own: there this is Back, first in the header (voltMobileWorkbench.css).
+		hide.appendChild(renderIcon(Codicon.chevronLeft)).classList.add('volt-agent-files-sidebar-close-glyph');
 		this._register(addDisposableListener(hide, 'click', () => AgentFilesSidebar.setOpen(this.storageService, false)));
 		this.body = append(this.element, $('.volt-agent-files-sidebar-body.volt-agent-changes-scm'));
 		const unavailable = append(this.body, $('.volt-agent-changes-scm-unavailable'));

@@ -259,6 +259,13 @@ function notifyAgentToolEditors(): void {
 	toolEditorsEmitter.fire();
 }
 
+const toolsBackEmitter = new Emitter<void>();
+/**
+ * Back was pressed on the tabs a phone shows over a chat (voltMobilePanels.ts decides what shows
+ * next: the Explorer a file was opened from, or the chat).
+ */
+export const onDidRequestAgentToolsBack = toolsBackEmitter.event;
+
 /** Tabs showing in a tools area on screen: the right-side browser, terminal, files, and changes. */
 export function shownAgentToolEditors(): EditorInput[] {
 	const editors: EditorInput[] = [];
@@ -707,6 +714,12 @@ export class AgentSurfaceHost extends Disposable {
 		this.leadTitle = append(leadChat, $('span.volt-agent-tools-lead-title'));
 		setAgentTooltip(leadChat, localize('voltAgent.tools.backToChat', "Back to Chat"));
 		this._register(addDisposableListener(leadChat, 'click', () => this.setPresentation('split')));
+		// A phone shows the tabs as a page over the chat: Back leads their row (voltMobileWorkbench.css shows it there only).
+		const phoneBack = append(this.area, $('button.volt-agent-tools-phone-back.volt-touch-icon')) as HTMLButtonElement;
+		phoneBack.type = 'button';
+		phoneBack.setAttribute('aria-label', localize('voltAgent.tools.phoneBack', "Back"));
+		phoneBack.appendChild(renderIcon(Codicon.chevronLeft));
+		this._register(addDisposableListener(phoneBack, 'click', () => toolsBackEmitter.fire()));
 		this.createFloatChrome();
 		this._register(addDisposableListener(this.area, BROWSER_PRESENT_EVENT, e => {
 			const mode = (e as CustomEvent<{ mode?: BrowserPresentation }>).detail?.mode;
@@ -1514,7 +1527,8 @@ export class AgentSurfaceHost extends Disposable {
 		if (!this.open || this.presentation !== 'split' || !entry || !this.filesSidebarOpen() || this.vertical()) {
 			return { mode: 'none', width: 0 };
 		}
-		const fills = !this.showsTabs(entry);
+		// A phone has no room for the sidebar beside the tabs: open, it is the page on screen.
+		const fills = isVoltCompact() || !this.showsTabs(entry);
 		return { mode: fills ? 'fills' : 'beside', width: AgentFilesSidebar.preferredWidth(this.storageService) };
 	}
 
@@ -1794,7 +1808,8 @@ export class AgentSurfaceHost extends Disposable {
 	private layoutFilesSidebar(entry: IToolsPart, available: number, height: number): number {
 		const open = this.presentation !== 'floating' && this.filesSidebarOpen();
 		// No tab beside it: the sidebar is the whole tools area, without an empty editor group next to it.
-		const fills = open && !this.showsTabs(entry);
+		// On a phone it always is: the tabs are a page of their own, never a column squeezed beside it.
+		const fills = open && (isVoltCompact() || !this.showsTabs(entry));
 		const width = fills ? available : open ? this.filesSidebar.widthFor(available) : 0;
 		this.partsHost.classList.toggle('hidden', fills);
 		// The sidebar is see-through like the chat; only the tabs keep the area's solid fill (agentEditor.css).
@@ -1810,8 +1825,8 @@ export class AgentSurfaceHost extends Disposable {
 		// The tabs' first row only, not the breadcrumbs under it, so the icons center on the editor actions.
 		const title = entry.element.querySelector<HTMLElement>('.editor-group-container > .title');
 		const row = title?.querySelector<HTMLElement>(':scope > .tabs-and-actions-container') ?? title;
-		// With no tabs on screen the row is the sidebar's own: a phone's is finger-sized (voltMobileWorkbench.css).
-		this.filesSidebar.layout(entry.sessionId, width, height, row?.offsetHeight || (isVoltCompact() ? 48 : 35), fills);
+		// With no tabs on screen the row is the sidebar's own: a phone's is a page's header (voltMobileWorkbench.css).
+		this.filesSidebar.layout(entry.sessionId, width, height, row?.offsetHeight || (isVoltCompact() ? 52 : 35), fills);
 		return width;
 	}
 
@@ -2093,6 +2108,8 @@ export class AgentSurfaceHost extends Disposable {
 		this.mountTitleButtons(entry);
 		this.partsHost.style.removeProperty('top');
 		this.partsHost.style.left = '0px';
+		// The top-left group's tab row makes room for a phone's Back (voltMobileWorkbench.css).
+		this.markLeadingGroup(entry);
 		this.announceVisibility();
 		const width = Math.round(root.width - insets.left - insets.right);
 		const partWidth = width - this.layoutFilesSidebar(entry, width, height);

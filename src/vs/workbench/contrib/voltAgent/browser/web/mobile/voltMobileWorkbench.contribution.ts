@@ -58,7 +58,7 @@ import { IEditorService } from '../../../../../services/editor/common/editorServ
 import { EditorsOrder } from '../../../../../common/editor.js';
 import { AgentEditorInput, NEW_AGENT_COMMAND_ID } from '../../editor/agentEditorInput.js';
 import { IWorkbenchLayoutService, Parts } from '../../../../../services/layout/browser/layoutService.js';
-import { agentSessionToolTabs, closeAgentFilesSidebar, onDidChangeAgentToolEditors, openAgentToolsPanel, SHOW_AGENT_FILES_COMMAND_ID, shownAgentToolEditors, toggleAgentToolsPanel, agentToolsSessionOnScreen } from '../../workspace/agentSurfaceHost.js';
+import { agentSessionToolTabs, closeAgentFilesSidebar, onDidChangeAgentToolEditors, openAgentToolsPanel, SHOW_AGENT_FILES_COMMAND_ID, toggleAgentToolsPanel, agentToolsSessionOnScreen } from '../../workspace/agentSurfaceHost.js';
 import { IAgentWorkspaceService } from '../../workspace/agentWorkspace.js';
 import { installMobileContextMenus } from './voltMobileContextMenu.js';
 import { trackPhoneEditorDefaults, VOLT_TABLET_DEFAULTS } from './voltMobileEditor.js';
@@ -68,6 +68,7 @@ import { VoltMobileChatChrome } from './voltMobileChatChrome.js';
 import { CLEAR_MOBILE_SCREEN_COMMAND_ID, MOBILE_CHAT_BACK_COMMAND_ID, SHOW_MOBILE_CHAT_COMMAND_ID, SHOW_MOBILE_EDITOR_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID, VoltMobileChatScreen, VoltMobileDestinations, VoltMobileNavigationBar, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
 import { mobileNavBackTarget } from './voltMobileNavigationModel.js';
 import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_INBOX_ICON_PATHS, AGENT_HOME_PULL_REQUESTS_ICON_PATHS, AGENT_HOME_SETTINGS_ICON_PATHS } from '../../home/agentHomeIcons.js';
+import { VoltMobilePanels } from './voltMobilePanels.js';
 import { OPEN_CHATS_COMMAND_ID, OPEN_INBOX_COMMAND_ID, VOLT_AGENT_PLACE_CONTEXT } from '../../home/agentHomePane.js';
 import { IAgentInboxService } from '../../home/agentInboxService.js';
 import { AUTOMATIONS_EDITOR_INPUT_TYPE_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../../voltAutomations/common/voltAutomations.js';
@@ -191,16 +192,11 @@ class VoltMobileWorkbenchContribution extends Disposable implements IWorkbenchCo
 		this._register(editorService.onDidActiveEditorChange(() => VoltMobileDestinations.notifyActiveChanged()));
 		this._register(layoutService.onDidChangePartVisibility(() => VoltMobileDestinations.notifyActiveChanged()));
 		this._register(instantiationService.createInstance(VoltMobileKeyBar, root, viewport));
-		// A file opened from the Explorer takes the screen: a phone has no room for the two side by side.
-		let tabs = shownAgentToolEditors().length;
-		this._register(onDidChangeAgentToolEditors(() => {
-			const now = shownAgentToolEditors().length;
-			if (now > tabs && viewport.state.formFactor === VoltFormFactor.Phone) {
-				closeAgentFilesSidebar();
-			}
-			tabs = now;
-			VoltMobileDestinations.notifyActiveChanged();
-		}));
+		// What a chat opens is a page over it: a file opened from the Explorer takes the screen as the next
+		// page, and Back returns to the list, then to the chat (voltMobilePanels.ts).
+		this._register(instantiationService.createInstance(VoltMobilePanels));
+		// The bar hides on a chat and comes back over its tools: it follows what they show.
+		this._register(onDidChangeAgentToolEditors(() => VoltMobileDestinations.notifyActiveChanged()));
 		this._register(trackPhoneEditorDefaults(() => viewport.state.formFactor === VoltFormFactor.Phone, listener => viewport.onDidChange(listener)));
 
 		this._register(trackPhoneEditorDefaults(() => viewport.state.formFactor === VoltFormFactor.Tablet, listener => viewport.onDidChange(listener), VOLT_TABLET_DEFAULTS));

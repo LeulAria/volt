@@ -409,7 +409,7 @@
 	z-index: 85 !important;
 	overflow: hidden !important;
 	background: var(--vscode-sideBar-background);
-	animation: volt-mobile-page-in var(--volt-motion, 200ms) cubic-bezier(0.2, 0, 0, 1);
+	animation: volt-mobile-page-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .monaco-workbench.volt-sidebar-page-open .part.sidebar {
@@ -427,11 +427,11 @@
 	top: 0;
 	left: 0;
 	z-index: 2;
-	width: 44px;
-	height: 35px;
+	width: 48px;
+	height: 52px;
 	align-items: center;
 	justify-content: center;
-	padding: 0;
+	padding: 0 0 0 4px;
 	border: 0;
 	background: none;
 	color: var(--vscode-sideBarTitle-foreground, var(--vscode-foreground));
@@ -439,23 +439,25 @@
 }
 
 .monaco-workbench.volt-sidebar-page-open .part.sidebar > .volt-sidebar-page-back .codicon[class*='codicon-'] {
-	font-size: 20px;
+	font-size: 22px;
 }
 
-.monaco-workbench.volt-sidebar-page-open .part.sidebar > .composite.title {
-	padding-left: 40px;
-}
-
-/* The agent layout hides the side bar's title (agentHomePane.css); a page needs it as its header, so
- * Back, the view's name and its actions (commit, refresh, …) sit on one row above the content. */
-.monaco-workbench.volt-layout-agent.volt-sidebar-page-open .part.sidebar:not(.volt-lent-part) > .composite.title {
+/* A page's header, the same on every page a phone opens: 52px, Back, then the name in 17px semibold,
+ * then the view's actions (commit, refresh). The agent layout hides the side bar's title
+ * (agentHomePane.css); a page needs it. layout.ts layoutSideBarPage gives the content the 17px the
+ * taller header takes. A part lent to the chat's files sidebar keeps that sidebar's own header. */
+.monaco-workbench.volt-sidebar-page-open .part.sidebar:not(.volt-lent-part) > .composite.title {
 	display: flex !important;
-	height: 35px !important;
+	height: 52px !important;
+	padding-left: 48px;
+	padding-right: 8px;
+	align-items: center;
+	box-sizing: border-box;
 	border-bottom: 1px solid var(--vscode-sideBarSectionHeader-border, var(--vscode-widget-border, transparent)) !important;
 }
 
-.monaco-workbench.volt-layout-agent.volt-sidebar-page-open .part.sidebar:not(.volt-lent-part) > .content {
-	height: calc(100% - 35px) !important;
+.monaco-workbench.volt-sidebar-page-open .part.sidebar:not(.volt-lent-part) > .content {
+	height: calc(100% - 52px) !important;
 }
 
 .monaco-workbench.volt-layout-agent.volt-sidebar-page-open .part.sidebar:not(.volt-lent-part) {
@@ -464,8 +466,9 @@
 
 /* The view's name is the page's title (Source Control, Search), not the desktop's small-caps label. */
 .monaco-workbench.volt-sidebar-page-open .part.sidebar > .composite.title > .title-label h2 {
-	font-size: 15px;
+	font-size: 17px;
 	font-weight: 600;
+	line-height: 22px;
 	text-transform: none;
 	letter-spacing: 0;
 	color: var(--vscode-foreground);
@@ -473,9 +476,76 @@
 
 @keyframes volt-mobile-page-in {
 	from {
-		transform: translate3d(32px, 0, 0);
-		opacity: 0;
+		transform: translate3d(100%, 0, 0);
 	}
+}
+
+/* ---- What a chat opens, as pages (voltMobilePanels.ts) ----------------------------------- */
+
+/* The files sidebar (Explorer, Search, Source Control) fills the screen over the chat; its header
+ * starts with Back (agentFilesSidebar.ts), then its views. The tabs a file opens in are the next page. */
+.monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar.fills {
+	animation: volt-mobile-page-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The tabs over a chat: Back leads their row (agentSurfaceHost.ts), which starts after it. */
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area.over-chat:not(.floating):not(.with-files-sidebar) > .volt-agent-tools-phone-back {
+	display: inline-flex;
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 12;
+	width: 44px;
+	height: 35px;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area > .volt-agent-tools-phone-back .codicon[class*='codicon-'] {
+	font-size: 22px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-agent-tools-area.over-chat:not(.floating):not(.with-files-sidebar) .editor-group-container.volt-tools-leading-group > .title > .tabs-and-actions-container {
+	padding-left: 44px;
+}
+
+/* The terminal fills the screen: Back leads its bar too. */
+.volt-mobile-panel-back {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .part.panel > .volt-mobile-panel-back {
+	display: inline-flex;
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 2;
+	width: 44px;
+	height: 35px;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--vscode-foreground);
+	cursor: pointer;
+}
+
+.monaco-workbench.volt-mobile-phone .part.panel > .volt-mobile-panel-back .codicon[class*='codicon-'] {
+	font-size: 22px;
+}
+
+.monaco-workbench.volt-mobile-phone .part.panel > .composite.title {
+	padding-left: 44px;
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-agent-files-sidebar.fills {
+	animation: none;
 }
 
 .monaco-workbench.volt-mobile-reduced-motion .split-view-view.volt-grid-sidebar,
@@ -1242,9 +1312,9 @@
 	display: none;
 }
 
+/* Each move between the list and a page slides in (voltSettings/browser/media/settingsPhone.css). */
 .monaco-workbench.volt-mobile-phone > .volt-settings-overlay.volt-settings-detail > .volt-settings-main {
 	display: flex;
-	animation: volt-mobile-push-in var(--volt-motion, 200ms) cubic-bezier(0.2, 0, 0, 1);
 }
 
 @keyframes volt-mobile-push-in {
@@ -1254,17 +1324,15 @@
 	}
 }
 
-.monaco-workbench.volt-mobile-reduced-motion > .volt-settings-overlay.volt-settings-detail > .volt-settings-main {
-	animation: none;
-}
-
 .volt-settings-detail-back {
 	display: none;
 }
 
+/* A page's header: Back, then its name (settingsPhone.css), 52px tall. */
 .monaco-workbench.volt-mobile-phone .volt-settings-topbar {
-	height: 48px;
-	padding: 0 12px 0 4px;
+	height: 52px;
+	padding: 0 16px 0 4px;
+	gap: 0;
 	font-size: 16px;
 }
 
@@ -1295,7 +1363,7 @@
 	font-size: 22px;
 }
 
-/* The list screen: a compact Back, a filled search field, and 40px rows, all on 3px corners. */
+/* The list screen: a compact Back, a filled search field, and 44px rows, all on 3px corners. */
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-sidebar-head {
 	margin: 0 12px 6px;
 }
@@ -1334,7 +1402,7 @@
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search .monaco-inputbox > .ibwrapper > .input,
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-search .monaco-inputbox input {
 	padding-left: 36px !important;
-	font-size: 14px;
+	font-size: 16px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-content-inner {
@@ -1362,7 +1430,7 @@
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-row {
 	gap: 12px;
 	padding-right: 16px;
-	font-size: 14px;
+	font-size: 16px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-settings-sidebar .volt-settings-nav-row.heading {
@@ -1411,7 +1479,7 @@
 }
 
 /* Providers & Models (providersPage.ts): the list fills the screen; an opened provider, model or the
- * overview takes it over with a Back row. The list's title is the top bar's already. */
+ * overview is the next page, which the header's Back leaves. The list's title is the top bar's already. */
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-settings-body.volt-pm-phone-list > .volt-settings-side {
 	flex: 1 1 auto;
 	max-height: none;
@@ -1430,21 +1498,6 @@
 /* Like Settings' own list screen: a list to tap through, no row lit for the page last opened. */
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-settings-body.volt-pm-phone-list .monaco-list-row:is(.selected, .focused) {
 	background: transparent !important;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-pm-phone-back {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	height: 40px;
-	margin: 0 -4px 4px;
-	padding: 0 4px;
-	border: 0;
-	background: transparent;
-	color: var(--vscode-textLink-foreground, var(--vscode-foreground));
-	font: inherit;
-	font-size: 14px;
-	cursor: pointer;
 }
 
 /* ---- Usage (agentUsagePage.ts): one column a phone wide ----------------------------------- */
@@ -2326,7 +2379,7 @@
  * any of them, like the bottom navigation. */
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header {
 	gap: 2px;
-	padding: 0 8px;
+	padding: 0 8px 0 4px;
 }
 
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header .volt-agent-files-sidebar-tab {
@@ -2354,20 +2407,24 @@
 	color: #fff;
 }
 
-/* The explorer sidebar is a screen of its own on a phone: it closes with an X, and the right panel's
- * toggle beside it is the title bar Editor button's job. */
+/* The explorer sidebar is a page of its own on a phone: Back comes first in its header, as on every
+ * page, and the right panel's toggle beside it is the title bar Editor button's job. */
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-tab.hide > svg,
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-tab.show-tabs {
 	display: none;
 }
 
-.monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-tab.hide {
-	margin-left: auto;
+.monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-header .volt-agent-files-sidebar-tab.hide {
+	order: -1;
+	width: 44px;
+	height: 44px;
+	margin-right: 2px;
+	color: var(--vscode-foreground);
 }
 
 .monaco-workbench.volt-mobile-phone .volt-agent-files-sidebar-tab.hide > .volt-agent-files-sidebar-close-glyph {
 	display: inline-block;
-	font-size: 18px;
+	font-size: 22px;
 }
 
 /* A tab's own screen (More) is a root: nothing to go back to. */
@@ -2382,8 +2439,9 @@
 }
 
 /* The terminal on a phone always fills the screen and has no room for a second pane beside it: its
- * bar keeps the terminals, New, Kill, its menu and Close, not Maximize or Split. */
-.monaco-workbench.volt-mobile-phone .part.panel > .composite.title .action-item:has(> .action-label:is(.codicon-panel-maximize, .codicon-panel-restore, .codicon-screen-full, .codicon-screen-normal, .codicon-split-horizontal, .codicon-split-vertical)) {
+ * bar keeps the terminals, New, Kill and its menu, not Maximize or Split. Back at the bar's start
+ * closes it (voltMobilePanels.ts), so the X at its end goes too. */
+.monaco-workbench.volt-mobile-phone .part.panel > .composite.title .action-item:has(> .action-label:is(.codicon-panel-maximize, .codicon-panel-restore, .codicon-screen-full, .codicon-screen-normal, .codicon-split-horizontal, .codicon-split-vertical, .codicon-panel-close)) {
 	display: none;
 }
 
@@ -3022,7 +3080,7 @@
 
 .monaco-workbench.volt-mobile-phone .volt-ares.volt-ares-phone-detail > .volt-ares-content {
 	display: flex;
-	animation: volt-mobile-push-in var(--volt-motion, 200ms) cubic-bezier(0.2, 0, 0, 1);
+	animation: volt-mobile-page-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .monaco-workbench.volt-mobile-reduced-motion .volt-ares.volt-ares-phone-detail > .volt-ares-content {

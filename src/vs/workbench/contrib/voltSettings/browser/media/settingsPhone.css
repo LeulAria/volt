@@ -1,0 +1,291 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (c) Volt ADK. All rights reserved.
+ *  Licensed under the MIT License. See License.txt in the project root for license information.
+ *--------------------------------------------------------------------------------------------*/
+
+/* Settings on a phone: a list, then the page a row opens, then what a row of that page's own list
+ * opens, one screen at a time (settingsPhoneStack.ts). A page's header is Back and its name. Rows are
+ * 44px tall with 16px text; secondary text is 14px; content keeps 16px from the screen's edges. */
+
+/* ---- The header: Back (voltMobileWorkbench.css), then the page's name ---------------------- */
+
+.volt-settings-phone-page-title {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-topbar > .volt-settings-phone-page-title {
+	display: block;
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 17px;
+	font-weight: 600;
+	line-height: 22px;
+}
+
+/* Where you are is the header's name, and Back is the way out: the trail of pickers is a wide window's. */
+.monaco-workbench.volt-mobile-phone .volt-settings-topbar > .volt-breadcrumbs {
+	display: none;
+}
+
+/* ---- Each move slides the incoming screen in ------------------------------------------------ */
+
+/* The screen that slides in starts outside the window. */
+.monaco-workbench.volt-mobile-phone > .volt-settings.volt-settings-overlay {
+	overflow: hidden;
+}
+
+@keyframes volt-settings-stack-push {
+	from {
+		transform: translate3d(100%, 0, 0);
+	}
+}
+
+@keyframes volt-settings-stack-pop {
+	from {
+		transform: translate3d(-30%, 0, 0);
+		opacity: 0.4;
+	}
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-stack-push {
+	animation: volt-settings-stack-push 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-stack-pop {
+	animation: volt-settings-stack-pop 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.monaco-workbench.volt-mobile-reduced-motion .volt-settings .volt-settings-stack-push,
+.monaco-workbench.volt-mobile-reduced-motion .volt-settings .volt-settings-stack-pop {
+	animation: none;
+}
+
+/* ---- A settings category (settingsInspectorPage.ts): its list, then one subsection ---------- */
+
+/* The list takes the screen; nothing sits beside it. */
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-open .volt-settings-inspect,
+.monaco-workbench.volt-mobile-phone .volt-settings-volt-page .volt-settings-inspect {
+	flex: 1 1 auto;
+	order: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-inspect-list-pane {
+	flex: 1 1 auto;
+	width: auto !important;
+	border-right: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect > .monaco-sash {
+	display: none;
+}
+
+/* The list screen: no page under or beside the list. */
+.monaco-workbench.volt-mobile-phone .volt-settings:not(.volt-settings-phone-sub) .volt-settings-inspect-detail-host,
+.monaco-workbench.volt-mobile-phone .volt-settings-volt-page:not(.volt-settings-phone-sub) .volt-settings-content-scroll {
+	display: none;
+}
+
+/* The page a row opened: the list is behind Back. */
+.monaco-workbench.volt-mobile-phone .volt-settings-phone-sub .volt-settings-inspect-list-pane,
+.monaco-workbench.volt-mobile-phone .volt-settings-volt-page.volt-settings-phone-sub .volt-settings-inspect {
+	display: none;
+}
+
+/* The search comes first, right under the header; the count and Modified only are a quiet line under it. */
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-list-pane > .volt-settings-inspect-search {
+	order: -1;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-head {
+	height: 44px;
+	padding: 0 8px 0 16px;
+	border-bottom: 0;
+	font-size: 14px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-title .count {
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-filter {
+	height: 44px;
+	padding: 0 8px;
+	font-size: 14px;
+}
+
+/* A search field of a list screen: filled, 36px, 16px from the edges, as the sections' own is. */
+.monaco-workbench.volt-mobile-phone .volt-settings-search.volt-settings-inspect-search {
+	margin: 8px 16px 0;
+	border: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .volt-settings-search-icon {
+	left: 10px;
+	z-index: 1;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .monaco-inputbox,
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox {
+	height: 36px;
+	min-height: 36px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--vscode-foreground) 7%, transparent) !important;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .monaco-inputbox > .ibwrapper > .input,
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-search .monaco-inputbox input,
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox > .ibwrapper > .input,
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter .monaco-inputbox input {
+	padding-left: 36px !important;
+	font-size: 16px;
+}
+
+/* Rows a finger tall (settingsInspectorPage.ts PHONE_ROW_HEIGHT), edge to edge. */
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-label {
+	gap: 12px;
+	font-size: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-label .count {
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* A list to tap through: no row stays lit or boxed for the page last opened. */
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-list .monaco-list-row.selected,
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-list .monaco-list-row.focused {
+	background: transparent !important;
+}
+
+/* One subsection as a page: the header names it, so the page starts with its settings. */
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect-detail {
+	max-width: none;
+	padding: 8px 16px 48px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect.single-group .volt-settings-inspect-page-title {
+	display: none;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-inspect.single-group .volt-settings-inspect-page-head {
+	justify-content: flex-end;
+	margin-bottom: 8px;
+}
+
+/* ---- Providers & Models (providersPage.ts): search, when they were checked, then the list ---- */
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter {
+	padding: 8px 16px 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter-icon {
+	left: 26px;
+	top: 18px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter-icon .codicon[class*='codicon-'] {
+	font-size: 16px;
+}
+
+/* "Checked 23 mins ago" and the button that checks again: a quiet line under the search. */
+.volt-pm-phone-status {
+	display: flex;
+	flex: none;
+	align-items: center;
+	min-height: 36px;
+	padding: 0 4px 0 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench .volt-settings-providers .volt-pm-phone-status .volt-settings-page-actions {
+	flex: 1 1 auto;
+	justify-content: space-between;
+	min-width: 0;
+	margin-top: 0;
+}
+
+.monaco-workbench .volt-settings-providers .volt-pm-phone-status .volt-settings-checked {
+	display: inline;
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 14px;
+	opacity: 1;
+}
+
+/* A finger's target around the 16px glyph, without making the line taller. */
+.monaco-workbench .volt-settings-providers .volt-pm-phone-status .volt-settings-icon-btn {
+	width: 44px;
+	height: 44px;
+	margin: -4px 0;
+	border-radius: 50%;
+}
+
+/* The list runs edge to edge; rows are a finger tall (providersPage.ts ProviderRowDelegate). */
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-scroll {
+	margin: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-scroll .monaco-list-row {
+	border-radius: 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item {
+	gap: 12px;
+	padding: 0 16px;
+	font-size: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item.group {
+	padding: 0 16px 6px;
+	font-size: 13px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item.add,
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item.none {
+	font-size: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item .volt-pm-count {
+	font-size: 12px;
+	line-height: 18px;
+}
+
+/* ---- Touch: a finger has its own feedback, so no focus box on a row or a search field ------- */
+
+.monaco-workbench.volt-mobile-touch .volt-settings .monaco-list .monaco-list-row.focused,
+.monaco-workbench.volt-mobile-touch .volt-settings .monaco-list .monaco-list-row.selected {
+	outline: none !important;
+}
+
+.monaco-workbench.volt-mobile-touch .volt-settings .volt-settings-search .monaco-inputbox.synthetic-focus,
+.monaco-workbench.volt-mobile-touch .volt-settings .volt-pm-filter .monaco-inputbox.synthetic-focus {
+	outline: none !important;
+}
+
+/* ---- Cards size to their content --------------------------------------------------------- */
+
+/* A stacked row's parts are as tall as what is in them (appearancePage.css has the slider rows' own
+ * fix, where their widths are set). A slider is a finger's target here, its value or swatch at the end. */
+.monaco-workbench.volt-mobile-phone .volt-settings-row-control.volt-appearance-slider-row .volt-appearance-slider,
+.monaco-workbench.volt-mobile-phone .volt-settings-row-control.volt-appearance-density .volt-appearance-slider {
+	height: 28px;
+}
+
+/* Text reads at a phone's sizes: 16px for a row's title, 14px for what explains it. */
+.monaco-workbench.volt-mobile-phone .volt-settings-row label,
+.monaco-workbench.volt-mobile-phone .volt-settings-card-copy .title {
+	font-size: 16px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings-row .desc,
+.monaco-workbench.volt-mobile-phone .volt-settings-card-copy .meta,
+.monaco-workbench.volt-mobile-phone > .volt-settings-overlay .volt-settings-lead {
+	font-size: 14px;
+}

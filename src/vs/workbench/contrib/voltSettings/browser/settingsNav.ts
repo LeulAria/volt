@@ -34,7 +34,7 @@ export interface ISettingsNavNode {
 
 const ROW_HEIGHT = 28;
 /** A phone's rows are a finger tall (voltMobileWorkbench.css sizes their text to match). */
-const PHONE_ROW_HEIGHT = 40;
+const PHONE_ROW_HEIGHT = 44;
 /** How far a child row steps in from its parent. */
 const NAV_INDENT = 12;
 

@@ -165,6 +165,8 @@ export const TITLE_BAR_SETTINGS = [
 /** Set once the agent list's saved width gave way to the narrower default (see primeLayoutMode). */
 const AGENT_SIDEBAR_NARROW_DEFAULT_KEY = 'volt.agent.sidebar.narrowDefault';
 const AGENT_SIDEBAR_PHONE_WIDTH_FIXED_KEY = 'volt.agent.sidebar.phoneWidthFixed';
+/** A phone's page header (52px) less the 35px title a part lays its content out under. */
+const SIDE_BAR_PAGE_HEADER_EXTRA = 17;
 
 const DEFAULT_EMPTY_WINDOW_DIMENSIONS = new Dimension(DEFAULT_EMPTY_WINDOW_SIZE.width, DEFAULT_EMPTY_WINDOW_SIZE.height);
 const DEFAULT_WORKSPACE_WINDOW_DIMENSIONS = new Dimension(DEFAULT_WORKSPACE_WINDOW_SIZE.width, DEFAULT_WORKSPACE_WINDOW_SIZE.height);
@@ -2872,7 +2874,9 @@ export abstract class Layout extends Disposable implements IWorkbenchLayoutServi
 		const insets = getVoltLayoutInsets();
 		const width = Math.max(0, this._mainContainerDimension.width - insets.left - insets.right);
 		const height = Math.max(0, this._mainContainerDimension.height - insets.top - insets.bottom);
-		this.sideBarPartView.layout(width, height, insets.top, insets.left);
+		// A page's header is 52px (voltMobileWorkbench.css), 17px more than the title the part lays its
+		// content out under: the part is told it is that much shorter, so its views end at the screen's.
+		this.sideBarPartView.layout(width, Math.max(0, height - SIDE_BAR_PAGE_HEADER_EXTRA), insets.top, insets.left);
 	}
 
 	//#endregion

@@ -43,6 +43,7 @@ import { createMessageCopyIcon } from '../../voltAgent/browser/blocks/agentCodeB
 import { IVoltFeatureService } from '../../voltCustomize/common/voltFeatures.js';
 import { IVoltFeatureModule, IVoltFeatureModuleService } from '../../voltCustomize/browser/voltFeatureModules.js';
 import { CLAUDE_ACCOUNTS_FEATURE_ID, IClaudeAccountsSection, IClaudeAccountsSectionHost, IVoltClaudeAccountsModule } from '../../voltClaudeAccounts/common/voltClaudeAccounts.js';
+import { ISettingsPhonePages, SETTINGS_PHONE_DETAIL_PAGE, SETTINGS_PHONE_NESTED_PAGE } from './settingsPhoneStack.js';
 import './media/providersPage.css';
 
 /** How long a background install may run before it is called failed. */
@@ -148,6 +149,10 @@ function listRowLabel(row: ListRow): string {
 
 class ProviderRowDelegate implements IListVirtualDelegate<ListRow> {
 	getHeight(row: ListRow): number {
+		// A phone's rows are a finger tall (media/settingsPhone.css sizes their text to match).
+		if (isVoltCompact()) {
+			return row.kind === 'group' ? 40 : 44;
+		}
 		return row.kind === 'group' ? 34 : row.kind === 'none' ? 44 : 32;
 	}
 	getTemplateId(): string {
@@ -284,6 +289,8 @@ export interface IProvidersPageHost {
 	isCurrent(): boolean;
 	/** The next render starts the page at the top (a new provider or model was picked). */
 	scrollToTop(): void;
+	/** A phone's pages: the list, then the provider a row opens, then one of its models (settingsPhoneStack.ts). */
+	readonly phone: ISettingsPhonePages;
 	/** Shows the window under the settings overlay, so a terminal the page opened can be used. */
 	revealWorkbench(): void;
 	switch(parent: HTMLElement, on: boolean, label: string, onClick: () => void): HTMLButtonElement;
@@ -350,8 +357,6 @@ export class ProvidersPage {
 	private refreshing = false;
 
 	private selection: Selection = { kind: 'overview' };
-	/** A phone shows one pane at a time: the list until a row is opened, then that page with a Back row. */
-	private phoneShowsList = true;
 	private listFilter = '';
 	/** The model the models list had focus on, given back after a re-render. */
 	private modelsFocusRef: string | undefined;
@@ -488,9 +493,14 @@ export class ProvidersPage {
 	 * under a head with the title and Check now) and the selection in `detailPane`, the page.
 	 */
 	render(listPane: HTMLElement, detailPane: HTMLElement): void {
-		const head = append(listPane, $('.volt-settings-side-head'));
-		append(head, $('span.volt-settings-side-title')).textContent = localize('voltSettings.providers', "Providers & Models");
-		this.renderHeadActions(head);
+		// A phone shows one pane at a time: the list until a row is opened, then that page, which the
+		// header's Back leaves. Its header already names the page, and the search comes first (renderList).
+		const phone = isVoltCompact();
+		if (!phone) {
+			const head = append(listPane, $('.volt-settings-side-head'));
+			append(head, $('span.volt-settings-side-title')).textContent = localize('voltSettings.providers', "Providers & Models");
+			this.renderHeadActions(head);
+		}
 		const all = this.statuses();
 		this.validateSelection(all);
 		const needle = this.host.search().trim().toLowerCase();
@@ -503,24 +513,14 @@ export class ProvidersPage {
 		this.host.store.add(addDisposableListener(doc, 'pointerdown', () => this.pointerDown = true, true));
 		this.host.store.add(addDisposableListener(doc, 'pointerup', () => this.pointerDown = false, true));
 		this.host.store.add(addDisposableListener(doc, 'pointercancel', () => this.pointerDown = false, true));
-		this.renderList(append(listPane, $('.volt-pm-list')), statuses);
+		this.renderList(append(listPane, $('.volt-pm-list')), statuses, phone);
 		// A phone: the list fills the screen, or the opened page does (the body's class picks the pane).
-		const phone = isVoltCompact();
+		const showsList = phone && !this.host.phone.isOpen(SETTINGS_PHONE_DETAIL_PAGE);
 		const body = listPane.parentElement;
-		body?.classList.toggle('volt-pm-phone-list', phone && this.phoneShowsList);
-		body?.classList.toggle('volt-pm-phone-page', phone && !this.phoneShowsList);
+		body?.classList.toggle('volt-pm-phone-list', showsList);
+		body?.classList.toggle('volt-pm-phone-page', phone && !showsList);
 		if (phone) {
 			this.host.store.add(toDisposable(() => body?.classList.remove('volt-pm-phone-list', 'volt-pm-phone-page')));
-			if (!this.phoneShowsList) {
-				const back = append(detailPane, $('button.volt-pm-phone-back')) as HTMLButtonElement;
-				back.type = 'button';
-				back.appendChild(renderIcon(Codicon.chevronLeft));
-				append(back, $('span')).textContent = localize('voltSettings.providers', "Providers & Models");
-				this.host.store.add(addDisposableListener(back, 'click', () => {
-					this.phoneShowsList = true;
-					this.host.rerender();
-				}));
-			}
 		}
 		this.renderDetail(append(detailPane, $('.volt-pm-detail')), all);
 		this.restoreFocus(listPane);
@@ -533,8 +533,8 @@ export class ProvidersPage {
 	}
 
 	private select(selection: Selection): void {
+		this.openPhonePage(selection, this.selection);
 		this.selection = selection;
-		this.phoneShowsList = false;
 		this.detailScrollTop = 0;
 		this.host.scrollToTop();
 		this.drafts.clear();
@@ -543,14 +543,76 @@ export class ProvidersPage {
 		this.host.rerender();
 	}
 
+	/**
+	 * On a phone what a row opens is the next page, named after the row: a provider (or the overview,
+	 * or a form to add one) over the list, and a model over its provider. Back returns one page.
+	 */
+	private openPhonePage(selection: Selection, previous: Selection): void {
+		if (!isVoltCompact()) {
+			return;
+		}
+		const phone = this.host.phone;
+		const title = this.selectionTitle(selection);
+		if (selection.kind === 'model' && previous.kind === 'provider' && phone.isOpen(SETTINGS_PHONE_DETAIL_PAGE)) {
+			phone.open(SETTINGS_PHONE_NESTED_PAGE, title, () => {
+				this.selection = previous;
+				this.detailScrollTop = 0;
+				this.host.scrollToTop();
+				this.host.rerender();
+			});
+			return;
+		}
+		// Not a model of the provider on screen: the model's page, if one is open, goes without a word.
+		phone.close(SETTINGS_PHONE_NESTED_PAGE);
+		phone.open(SETTINGS_PHONE_DETAIL_PAGE, title, () => this.host.rerender());
+	}
+
+	private selectionTitle(selection: Selection): string {
+		switch (selection.kind) {
+			case 'overview':
+				return localize('voltSettings.overview', "Overview");
+			case 'provider':
+				return this.statuses().find(status => status.profileId === selection.profileId)?.label ?? localize('voltSettings.providers', "Providers & Models");
+			case 'model': {
+				for (const status of this.statuses()) {
+					const model = status.models.find(candidate => candidate.ref === selection.ref);
+					if (model) {
+						return model.label;
+					}
+				}
+				return localize('voltSettings.providers', "Providers & Models");
+			}
+			case 'add':
+				return selection.what === 'api' ? localize('voltSettings.addApiProvider', "Add API provider") : localize('voltSettings.addCustomAgentShort', "Add custom agent");
+		}
+	}
+
 	/** A provider removed, or a model gone from its catalog, falls back to the overview. */
 	private validateSelection(all: IVoltProviderStatus[]): void {
 		const selection = this.selection;
 		if (selection.kind === 'provider' && !all.some(status => status.profileId === selection.profileId)) {
-			this.selection = { kind: 'overview' };
+			this.leaveSelection();
 		} else if (selection.kind === 'model' && !all.some(status => status.models.some(model => model.ref === selection.ref))) {
-			this.selection = { kind: 'overview' };
+			this.leaveSelection();
 		}
+	}
+
+	/** Nothing is open anymore (a provider removed, a form cancelled): the overview, and a phone's list again. */
+	private leaveSelection(): void {
+		this.selection = { kind: 'overview' };
+		this.host.phone.close(SETTINGS_PHONE_DETAIL_PAGE);
+	}
+
+	/** Cancel in a form: back to the overview beside the list, or to a phone's list. */
+	private cancelForm(): void {
+		if (!isVoltCompact()) {
+			this.select({ kind: 'overview' });
+			return;
+		}
+		this.leaveSelection();
+		this.drafts.clear();
+		this.focusKey = undefined;
+		this.host.rerender();
 	}
 
 	private renderHeadActions(head: HTMLElement): void {
@@ -579,7 +641,7 @@ export class ProvidersPage {
 	 * opens it on the right, models included, so the list does not repeat them. The filter narrows
 	 * the rows in place (by provider or model name), so typing never loses focus to a re-render.
 	 */
-	private renderList(pane: HTMLElement, statuses: IVoltProviderStatus[]): void {
+	private renderList(pane: HTMLElement, statuses: IVoltProviderStatus[], phone: boolean): void {
 		const filterHost = append(pane, $('.volt-pm-filter'));
 		append(filterHost, $('span.volt-pm-filter-icon')).appendChild(renderIcon(Codicon.search));
 		const filter = this.host.store.add(new InputBox(filterHost, this.contextViewService, {
@@ -589,6 +651,11 @@ export class ProvidersPage {
 		}));
 		filter.value = this.listFilter;
 		this.trackFocus(filter.inputElement, 'list-filter');
+		// A phone: the search is the first thing under the header, and when the providers were last
+		// checked is a quiet line under it, with the button that checks them again.
+		if (phone) {
+			this.renderHeadActions(append(pane, $('.volt-pm-phone-status')));
+		}
 
 		const scroller = append(pane, $('.volt-pm-scroll'));
 		const attention = this.statuses().filter(status => this.needsAction(status)).length;
@@ -635,7 +702,8 @@ export class ProvidersPage {
 		// The list keeps keyboard focus across the re-render that opening a row causes.
 		this.trackFocus(list.getHTMLElement(), 'list');
 		let rows = rowsFor(this.listFilter);
-		const selectedIndex = () => rows.findIndex(row => this.isSelectedRow(row));
+		// A phone's list is a screen to tap through: no row is lit or boxed for the page last opened.
+		const selectedIndex = () => phone ? -1 : rows.findIndex(row => this.isSelectedRow(row));
 		const show = (next: ListRow[]) => {
 			rows = next;
 			list.splice(0, list.length, rows);
@@ -1188,7 +1256,7 @@ export class ProvidersPage {
 		}
 		if (profile && !profile.id.startsWith('seed-')) {
 			this.link(footer, localize('voltSettings.removeProvider', "Remove provider"), Codicon.trash, () => {
-				this.selection = { kind: 'overview' };
+				this.leaveSelection();
 				void this.runtime.deleteProfile(profile.id);
 			}, 'danger');
 		}
@@ -2049,7 +2117,7 @@ export class ProvidersPage {
 				return this.runtime.refreshProviders();
 			});
 		});
-		this.button(actions, localize('voltSettings.cancel', "Cancel"), 'secondary', localize('voltSettings.cancel', "Cancel"), () => this.select({ kind: 'overview' }));
+		this.button(actions, localize('voltSettings.cancel', "Cancel"), 'secondary', localize('voltSettings.cancel', "Cancel"), () => this.cancelForm());
 	}
 
 	private renderAddAgent(parent: HTMLElement): void {
@@ -2084,7 +2152,7 @@ export class ProvidersPage {
 				return this.runtime.refreshProviders();
 			});
 		});
-		this.button(actions, localize('voltSettings.cancel', "Cancel"), 'secondary', localize('voltSettings.cancel', "Cancel"), () => this.select({ kind: 'overview' }));
+		this.button(actions, localize('voltSettings.cancel', "Cancel"), 'secondary', localize('voltSettings.cancel', "Cancel"), () => this.cancelForm());
 	}
 
 	private field<T>(parent: HTMLElement, title: string, render: (host: HTMLElement) => T): T {

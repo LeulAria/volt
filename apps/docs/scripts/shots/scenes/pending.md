@@ -692,3 +692,14 @@ that chat screen. None of these has a scene; each needs a phone-sized browser wi
 | `<Screenshot src="/docs/shots/remote/web-and-phone-14.webp" alt="Volt on a phone: Home with the bottom bar across the bottom edge, its five tabs Home, Inbox, PRs, Automations and Settings as an icon over a name, Home bright and a count on the Inbox icon" caption="Home, with the bottom bar." />` | `remote/web-and-phone.mdx`, The bottom bar | Several chats, one of them waiting on an approval so the Inbox has a count. |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-15.webp" alt="Volt on a phone: a chat on the whole screen, with the back button at the left of the title bar, the chat's title and its buttons, the transcript, the composer at the bottom edge and no bottom bar" caption="A chat has the whole screen and a back button." />` | `remote/web-and-phone.mdx`, A chat has the whole screen | A chat with a few turns, opened from Home. |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-16.webp" alt="getvolt.dev loading on a phone: the new chat screen with the back button and New Agent in the title bar, the row of chips, the composer, no bottom bar, and a pill at the bottom that reads Connecting to Work Mac… on one line" caption="getvolt.dev while it connects to your computer." />` | `remote/web-and-phone.mdx`, A chat has the whole screen (after the paragraph on what getvolt.dev draws while it connects) | getvolt.dev reloaded on a paired phone, caught while it connects (throttle the network). |
+
+## List then detail
+
+Settings on a phone shows a list, then the page a row opens, with a back arrow and the page's name at the top
+(`remote/web-and-phone.mdx`, Settings, "A list, then the page"). Neither shot has a scene; each needs a phone-sized
+browser window (390 wide) on a seeded profile. Add the tags to the page once the shots exist.
+
+| Tag | Page and heading | Needs |
+| --- | --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-20.webp" alt="Volt on a phone: Settings, Extensions as a list of extensions with the number of settings of each, and one extension's settings as the next page with a back arrow and its name at the top" caption="Extensions as a list, then one extension's settings." />` | `remote/web-and-phone.mdx`, A list, then the page | Two or more extensions that add settings. Take the list, tap a row, take the page, and put the two side by side. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-21.webp" alt="Volt on a phone: Providers & Models with the search field right under the header, the line that says when the providers were checked with its refresh button, then Overview and the providers as plain rows" caption="Providers & Models, with the search on top." />` | `remote/web-and-phone.mdx`, A list, then the page | A few providers signed in, so the list has rows with status dots and model counts. |

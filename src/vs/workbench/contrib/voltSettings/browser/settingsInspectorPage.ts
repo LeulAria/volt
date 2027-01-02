@@ -10,6 +10,7 @@ import { IInputBoxStyles, InputBox } from '../../../../base/browser/ui/inputbox/
 import { IListRenderer, IListVirtualDelegate } from '../../../../base/browser/ui/list/list.js';
 import { Orientation, Sash, SashState } from '../../../../base/browser/ui/sash/sash.js';
 import { DomScrollableElement } from '../../../../base/browser/ui/scrollbar/scrollableElement.js';
+import { isVoltCompact } from '../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { Codicon } from '../../../../base/common/codicons.js';
 import { Emitter } from '../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
@@ -29,6 +30,15 @@ import { catalogSettings, ISettingsCatalogCategory, ISettingsCatalogGroup, ISett
 import { createSettingsIcon } from './settingsIcons.js';
 
 const ROW_HEIGHT = 30;
+/** A phone's rows are a finger tall (media/settingsPhone.css sizes their text to match). */
+const PHONE_ROW_HEIGHT = 44;
+
+/** A row of the list that was opened (a tap, a click, Enter): one of the category's pages, or a subsection. */
+export interface IInspectorOpenedRow {
+	readonly kind: 'page' | 'group';
+	readonly id: string;
+	readonly label: string;
+}
 
 /** Scopes that only user settings can hold. */
 const USER_ONLY_SCOPES = new Set<ConfigurationScope | undefined>([ConfigurationScope.APPLICATION, ConfigurationScope.MACHINE, ConfigurationScope.APPLICATION_MACHINE]);
@@ -53,7 +63,7 @@ interface IRowTemplate {
 
 class RowDelegate implements IListVirtualDelegate<ListRow> {
 	getHeight(): number {
-		return ROW_HEIGHT;
+		return isVoltCompact() ? PHONE_ROW_HEIGHT : ROW_HEIGHT;
 	}
 	getTemplateId(): string {
 		return RowRenderer.ID;
@@ -108,6 +118,11 @@ export class SettingsInspectorPage extends Disposable {
 	private readonly onDidPickGroupEmitter = this._register(new Emitter<void>());
 	/** A subsection was picked while a page was open, so the settings should come back. */
 	readonly onDidPickGroup = this.onDidPickGroupEmitter.event;
+	private readonly onDidOpenRowEmitter = this._register(new Emitter<IInspectorOpenedRow>());
+	/** A row was opened. A phone shows what it opens as the next page, named after the row. */
+	readonly onDidOpenRow = this.onDidOpenRowEmitter.event;
+	/** A phone's page of one subsection: the page draws only the picked one, not all of them in a run. */
+	private singleGroup = false;
 	private category: ISettingsCatalogCategory | undefined;
 	private pages: readonly IInspectorPageLink[] = [];
 	private activePage: string | undefined;
@@ -178,6 +193,14 @@ export class SettingsInspectorPage extends Disposable {
 		}));
 		this._register(this.list.onDidChangeFocus(e => this.pick(e.elements[0])));
 		this._register(this.list.onDidChangeSelection(e => this.pick(e.elements[0])));
+		this._register(this.list.onDidOpen(e => {
+			const row = e.element;
+			if (row && !this.updating) {
+				// The row may already be the lit one, which is no pick: it is opened all the same.
+				this.pick(row);
+				this.onDidOpenRowEmitter.fire({ kind: row.kind, id: row.id, label: row.kind === 'page' ? row.page.label : row.group.label });
+			}
+		}));
 		const resize = new (getWindow(parent).ResizeObserver)(() => this.list.layout(listHost.clientHeight, listHost.clientWidth));
 		resize.observe(listHost);
 		this._register(toDisposable(() => resize.disconnect()));
@@ -243,6 +266,34 @@ export class SettingsInspectorPage extends Disposable {
 
 	focus(): void {
 		this.list.domFocus();
+	}
+
+	/** A listed subsection's name, by row id. */
+	groupLabel(id: string): string | undefined {
+		const row = this.rows.find(candidate => candidate.kind === 'group' && candidate.id === id);
+		return row?.kind === 'group' ? row.group.label : undefined;
+	}
+
+	/**
+	 * A phone shows the list, then the picked subsection as a page of its own: with `single` the page
+	 * draws that subsection only, under the header that names it.
+	 */
+	setSingleGroup(single: boolean): void {
+		if (this.singleGroup === single) {
+			return;
+		}
+		this.singleGroup = single;
+		this.element.classList.toggle('single-group', single);
+		if (this.category) {
+			this.renderDetail(false);
+		}
+	}
+
+	/** Rows change height between a phone and a wider window: the list takes them in again. */
+	relayout(): void {
+		if (this.category) {
+			this.refresh(true);
+		}
 	}
 
 	/** A category's subsections: General (the settings on the category itself) first, then the rest. */
@@ -356,8 +407,11 @@ export class SettingsInspectorPage extends Disposable {
 		this.detailStore.clear();
 		this.detail.replaceChildren();
 		this.groupBlocks = [];
-		const rows = this.rows.filter((candidate): candidate is Extract<ListRow, { kind: 'group' }> => candidate.kind === 'group');
-		if (!rows.length || this.activePage !== undefined) {
+		const listed = this.rows.filter((candidate): candidate is Extract<ListRow, { kind: 'group' }> => candidate.kind === 'group');
+		const picked = this.category && this.pickedGroup.get(this.category.id);
+		const rows = this.singleGroup ? listed.filter(candidate => candidate.id === picked) : listed;
+		// A phone's list screen has no page beside it: nothing is drawn until a row opens one.
+		if (!rows.length || this.activePage !== undefined || (isVoltCompact() && !this.singleGroup)) {
 			this.detailScroll.scanDomNode();
 			return;
 		}
@@ -419,7 +473,6 @@ export class SettingsInspectorPage extends Disposable {
 		if (keepScroll) {
 			this.withoutFollowing(() => this.detailScroll.setScrollPosition({ scrollTop }));
 		} else {
-			const picked = this.category && this.pickedGroup.get(this.category.id);
 			this.scrollToGroup(picked ?? rows[0].id);
 		}
 	}
