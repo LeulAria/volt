@@ -499,7 +499,10 @@ export function createP2pHandler(options: P2pOptions) {
   function untilNextLook(deviceId: string, ms: number, gone?: AbortSignal) {
     return new Promise<void>((resolve) => {
       let set = pollWaiters.get(deviceId);
-      if (!set) pollWaiters.set(deviceId, (set = new Set()));
+      if (!set) {
+        set = new Set();
+        pollWaiters.set(deviceId, set);
+      }
       const waiters = set;
       const done = () => {
         clearTimeout(timer);

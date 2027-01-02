@@ -128,6 +128,13 @@ export interface ScrollableElementCreationOptions {
 	 * Defaults to false.
 	 */
 	scrollByPage?: boolean;
+	/**
+	 * Volt: a DomScrollableElement follows its element's own scroll position when the browser or a
+	 * finger scrolls it, read once per frame after the scroll event. Off for an owner that adopts
+	 * native scrolls itself.
+	 * Defaults to true.
+	 */
+	followNativeScroll?: boolean;
 }
 
 export interface ScrollableElementChangeOptions {

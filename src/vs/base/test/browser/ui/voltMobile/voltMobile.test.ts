@@ -525,15 +525,19 @@ suite('Volt mobile primitives', () => {
 			}
 		});
 
-		test('the scroll position follows the element when the browser scrolls it', () => {
+		test('the scroll position follows the element when the browser scrolls it', async () => {
 			const { element, scroll } = scrollable({ vertical: ScrollbarVisibility.Auto, horizontal: ScrollbarVisibility.Hidden });
 			try {
 				const seen: number[] = [];
-				const listener = scroll.onScroll(e => seen.push(e.scrollTop));
+				// Position changes only: a size the element reports first is not a scroll.
+				const listener = scroll.onScroll(e => { if (e.scrollTopChanged) { seen.push(e.scrollTop); } });
+				// The element is looked at in the frame after its scroll event.
+				const nextFrame = () => new Promise<void>(resolve => mainWindow.requestAnimationFrame(() => setTimeout(resolve, 0)));
 				// What voltMobile.css does on a touch screen, and a finger after it.
 				element.style.overflowY = 'auto';
 				element.scrollTop = 120;
 				element.dispatchEvent(new Event('scroll'));
+				await nextFrame();
 				assert.strictEqual(scroll.getScrollPosition().scrollTop, 120);
 				assert.deepStrictEqual(seen, [120]);
 				assert.strictEqual(element.scrollTop, 120, 'the element is left where the finger put it');
@@ -541,6 +545,7 @@ suite('Volt mobile primitives', () => {
 				// The model still drives the element, and hearing of its own change is not a new one.
 				scroll.setScrollPosition({ scrollTop: 40 });
 				element.dispatchEvent(new Event('scroll'));
+				await nextFrame();
 				assert.strictEqual(element.scrollTop, 40);
 				assert.deepStrictEqual(seen, [120, 40]);
 				listener.dispose();

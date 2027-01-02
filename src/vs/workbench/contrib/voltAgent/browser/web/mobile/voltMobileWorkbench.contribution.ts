@@ -523,7 +523,7 @@ function registerDefaultDestinations(): IDisposable {
 	}));
 
 	// Settings' tools open a side bar view, which Settings would otherwise keep covering.
-	store.add(CommandsRegistry.registerCommand(CLEAR_MOBILE_SCREEN_COMMAND_ID, accessor => clearPhoneScreen(accessor)));
+	store.add(CommandsRegistry.registerCommand({ id: CLEAR_MOBILE_SCREEN_COMMAND_ID, handler: accessor => clearPhoneScreen(accessor), visibility: 'internal' }));
 
 	// The terminal is a tool of Settings and of the title bar's "…", not a tab: a phone opens it now and then.
 	store.add(CommandsRegistry.registerCommand(TOGGLE_MOBILE_TERMINAL_COMMAND_ID, async accessor => {
