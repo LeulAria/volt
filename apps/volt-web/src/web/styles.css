@@ -400,7 +400,10 @@ html.site-doc body { background: #141414; }
 .site.quiet .boot-bar { opacity: 1; }
 .site .boot-bar::before, .link-bar::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: linear-gradient(90deg, transparent, #e7e7e7, transparent); animation: boot-bar 1.1s ease-in-out infinite; }
 @keyframes boot-bar { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
-.site .boot, .link-pill { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; border-radius: 999px; background: #1c1c1c; border: 1px solid #2e2e2e; color: var(--s-text, #ccc); font-size: 12.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
+/* One line in a pill, centered by its margins: its box is as wide as its text up to the screen less 16px a side (at `left: 50%` it had
+   half the screen and wrapped), and a long name ends in an ellipsis (`.link-text`). Concentric: the spinner stands (h - spinner) / 2
+   off its round end, the text that plus 0.21 of the radius; the 1px border is part of both. */
+.site .boot, .link-pill { position: absolute; left: 0; right: 0; bottom: 44px; z-index: 3; display: flex; align-items: center; gap: 8px; width: fit-content; max-width: calc(100% - 32px); height: 30px; margin: 0 auto; padding: 0 11px 0 8px; border-radius: 999px; background: #1c1c1c; border: 1px solid #2e2e2e; color: var(--s-text, #ccc); font-size: 12.5px; white-space: nowrap; box-shadow: 0 6px 20px rgba(0, 0, 0, .45); }
 .site .boot[hidden], .link-bar[hidden], .link-pill[hidden], .link-try[hidden] { display: none; }
 .site .boot-spin, .link-spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #444; border-top-color: #e7e7e7; animation: spin .8s linear infinite; }
 
@@ -408,10 +411,10 @@ html.site-doc body { background: #141414; }
    The same bar and the same pill as a reload's (workbench.ts, reconnect.mjs `linkStatus`), inside
    the workbench's own box, so the Volt Web server's page has them too. The pill sits at the top,
    clear of the composer, and lets every click through to the workbench but "Try now"'s. */
-.link-pill { top: 10px; bottom: auto; max-width: calc(100% - 24px); white-space: nowrap; pointer-events: none; }
+.link-pill { top: 10px; bottom: auto; pointer-events: none; }
 .site.edge .link-pill { top: calc(10px + env(safe-area-inset-top, 0px)); }
 .link-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.link-try { flex: none; height: 22px; margin: 0 -7px 0 2px; padding: 0 10px; border: 0; border-radius: 999px; background: #2e2e2e; color: #e7e7e7; font: inherit; cursor: pointer; pointer-events: auto; }
+.link-try { flex: none; height: 22px; margin: 0 -8px 0 2px; padding: 0 10px; border: 0; border-radius: 999px; background: #2e2e2e; color: #e7e7e7; font: inherit; cursor: pointer; pointer-events: auto; }
 
 /* ---- A button at work: disabled, with a spinner ---- */
 .site .btn.loading { position: relative; color: transparent !important; pointer-events: none; }
@@ -448,10 +451,11 @@ html.site-doc body { background: #141414; }
 }
 
 /* ---- Phones, tablets and fingers ----
- * The same page, arranged for a hand: Volt's phone screen with its bar behind, and the card and the
+ * The same page, arranged for a hand: Volt's first screen on a phone behind (a new chat on the whole
+ * screen: Back, its title, the chips and the composer, and no bottom bar), and the card and the
  * account menu as sheets at the bottom edge. Sizes are fluid; the breakpoint is the workbench's. */
 .site { --gutter: clamp(14px, 4.4vw, 22px); --ease: cubic-bezier(.32, .72, 0, 1); --s-bottom: env(safe-area-inset-bottom, 0px); }
-.site .wb-tabs { display: none; }
+.site .wb-back { display: none; }
 /* Over the card's scrim: signing out must work without a computer too. */
 .site .rail-avatar { position: relative; z-index: 2; }
 .site .scrim { bottom: var(--keyboard, 0px); }
@@ -487,24 +491,26 @@ html.site-doc body { background: #141414; }
 }
 
 @media (max-width: 600px), (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-	.site .wb { grid-template-columns: 1fr; grid-template-rows: 1fr auto; grid-template-areas: "main" "tabs"; inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
-	.site .sb, .site .rail, .site .sb-head { display: none; }
+	/* The chat alone, down to the home indicator: no rail, no sidebar, no status bar and no bottom bar. */
+	.site .wb { grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: "main"; }
+	.site .sb, .site .rail, .site .sb-head, .site .wb-title-tools, .site .wb-title-ico, .site .wb-status { display: none; }
 	/* No rail: the picture sits at the end of the title bar. */
 	.site .rail-col { display: contents; }
 	.site .rail-avatar { position: absolute; top: 6px; right: var(--gutter); }
-	.site .wb-title { height: 44px; padding: 0 var(--gutter); font-size: 15px; color: var(--s-strong); }
-	.site .wb-title-tools, .site .wb-status { display: none; }
-	/* As on the phone workbench: the composer centered, its chips running off the edge. */
+	/* Back leads the title bar: a 24px chevron in a 44px target, as the workbench's own. */
+	.site .wb-title { height: 44px; padding: 0 var(--gutter) 0 0; font-size: 16px; color: var(--s-strong); }
+	.site .wb-back { display: grid; width: 44px; height: 44px; }
+	.site .wb-back svg { width: 24px; height: 24px; }
+	/* As on the phone workbench: the composer centered, its chips running off the edge. The chips are
+	   28px pills and the composer's corners follow its 36px buttons (their radius plus the 8px around them). */
 	.site .sk-center { width: calc(100% - 2 * var(--gutter)); }
-	.site .sk-chips { padding-left: 0; }
-	.site .wb-tabs { grid-area: tabs; display: grid; grid-template-columns: repeat(5, 1fr); place-items: center; height: 48px; padding-bottom: var(--s-bottom); box-sizing: content-box; border-top: 1px solid var(--s-line); }
-	.site .wb-tabs .rail-ico { width: clamp(40px, 12vw, 52px); height: 36px; border-radius: 9px; color: #7a7a7a; }
-.site .wb-tabs .rail-ico svg { width: 22px; height: 22px; }
-.site .wb-tabs .rail-ico svg path { stroke-width: 1.5px; }
-.site .wb-tabs .rail-ico.active { color: var(--s-strong); background: #262626; }
-.site .tab-ico { display: grid; place-items: center; width: clamp(40px, 12vw, 52px); height: 36px; border-radius: 9px; color: #7a7a7a; }
-	.site .tab-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-	.site .tab-ico.active { color: var(--s-strong); background: #262626; }
+	.site .sk-chips { height: 28px; gap: 8px; padding-left: 0; }
+	.site .sk-chip { height: 28px; padding: 0 6px 0 9px; border-radius: 14px; background: rgb(255 255 255 / .07); font-size: 13px; }
+	.site .sk-chip.ico { padding-left: 7.5px; }
+	.site .sk-composer { height: 116px; border-radius: 26px; }
+	.site .sk-placeholder { padding: 16px 18px 0; font-size: 16px; }
+	.site .sk-composer-row { left: 8px; right: 8px; bottom: 8px; height: 36px; }
+	.site .sk-round, .site .sk-send { width: 36px; height: 36px; }
 
 	.site .scrim { padding: 0; place-items: end center; }
 	.site .connect-card { max-width: 640px; max-height: 92%; overflow-y: auto; overscroll-behavior: contain; padding: 22px var(--gutter) calc(18px + var(--s-bottom)); border-width: 1px 0 0; border-radius: 16px 16px 0 0; }
@@ -520,10 +526,13 @@ html.site-doc body { background: #141414; }
 	.site .acct-menu::before, .site .install-card::before { content: ""; position: absolute; top: 8px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(128, 128, 128, .4); }	.site .acct-who { padding: 6px 12px 12px; }
 	.site .acct-who strong { font-size: 16px; line-height: 22px; }
 	.site .acct-kept { max-width: none; padding: 10px 12px; }
-	.site .boot { bottom: calc(64px + var(--s-bottom)); height: 36px; font-size: 13.5px; }
-	.link-pill { height: 36px; font-size: 13.5px; }
-	.link-try { height: 28px; }
-	.site .toast { left: 12px; right: 12px; max-width: none; bottom: calc(60px + var(--s-bottom)); border-radius: 12px; }
+	/* 36px tall with a 14px spinner: 11px off the round end for the spinner, 0.21 of the 18px radius more for the text. */
+	.site .boot, .link-pill { height: 36px; padding: 0 calc(10px + .21 * 18px) 0 10px; font-size: 13.5px; }
+	.site .boot { bottom: calc(16px + var(--s-bottom)); }
+	.site .boot-spin, .link-spin { width: 14px; height: 14px; }
+	.link-try { height: 28px; margin-right: -10.8px; }
+	/* Clear of the workbench's 56px bottom bar. */
+	.site .toast { left: 12px; right: 12px; max-width: none; bottom: calc(72px + var(--s-bottom)); border-radius: 12px; }
 	.site .toast > span:first-child { flex: 1; }
 }
 

@@ -126,6 +126,8 @@ const WB_ICONS = {
 	toggle: filled('0 0 16 16', 'M14 2a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM2 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2z', 'M3 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'),
 	back: stroked('0 0 16 16', 1, paths('M12.5 8H4', 'M7 4.5L3.5 8L7 11.5')),
 	forward: stroked('0 0 16 16', 1, paths('M3.5 8H12', 'M9 4.5L12.5 8L9 11.5')),
+	/** A phone's chat leads its title bar with Back (voltMobileChatChrome.ts). */
+	chevronLeft: stroked('0 0 24 24', 1.5, paths('m15 18-6-6 6-6')),
 	search: stroked('0 0 24 24', 1.5, paths('m21 21l-4.343-4.343m0 0A8 8 0 1 0 5.343 5.343a8 8 0 0 0 11.314 11.314')),
 	filter: stroked('0 0 24 24', 1.5, paths('M2 5.5h20M5.333 12h13.334m-9.334 6.5h5.334')),
 	collapse: stroked('0 0 24 24', 1, paths('M5 8h11a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z', 'M7 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2', 'M7.5 14.5h6')),
@@ -199,7 +201,9 @@ interface IFrame {
 /**
  * Volt's agent window, drawn in CSS: the header with the sidebar toggle, the rail, the sidebar with a
  * draft, the empty chat with its watermark and composer, the status bar. It copies the workbench's own
- * icons and sizes and stands where the computer's workbench will be until it loads.
+ * icons and sizes and stands where the computer's workbench will be until it loads. On a phone it is
+ * Volt's first screen there: a new chat on the whole screen, with Back leading its title bar, the
+ * chips and the composer, and no bottom bar (a chat has none).
  */
 function frame(): IFrame {
 	const card = h('section', { class: 'connect-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'connect-title' });
@@ -219,7 +223,7 @@ function frame(): IFrame {
 			h('span', { class: 'sb-chip' }, wbIcon('edit'), 'Draft')),
 		sidebarStatus);
 	const chip = (text: string, before?: keyof typeof WB_ICONS, after?: keyof typeof WB_ICONS) =>
-		h('span', { class: 'sk-chip' }, before ? wbIcon(before, 'sk-chip-ico') : null, text, after ? wbIcon(after, 'sk-chip-ico') : null, wbIcon('chevronDown', 'sk-caret'));
+		h('span', { class: before ? 'sk-chip ico' : 'sk-chip' }, before ? wbIcon(before, 'sk-chip-ico') : null, text, after ? wbIcon(after, 'sk-chip-ico') : null, wbIcon('chevronDown', 'sk-caret'));
 	const composer = h('div', { class: 'sk-composer' },
 		h('div', { class: 'sk-placeholder' }, 'Plan, Build, / for skills, @ for context'),
 		h('div', { class: 'sk-composer-row' },
@@ -232,6 +236,7 @@ function frame(): IFrame {
 	const main = h('main', { class: 'wb-main', 'aria-hidden': 'true' },
 		h('div', { class: 'wb-watermark' }, wbIcon('watermark', 'wb-bolt')),
 		h('div', { class: 'wb-title' },
+			wbIcon('chevronLeft', 'wb-back'),
 			h('span', { class: 'wb-title-name' }, 'New Agent'), wbIcon('laptopTitle', 'wb-title-ico'),
 			h('span', { class: 'wb-title-tools' },
 				h('span', { class: 'wb-ide' }, 'IDE', wbIcon('ide')), wbIcon('sideToolbar'), wbIcon('panelBottom'), wbIcon('explorer'), wbIcon('panelRight'))),
@@ -244,13 +249,11 @@ function frame(): IFrame {
 		h('span', { class: 'st-item' }, wbIcon('problems'), '0', wbIcon('warning', 'st-gap'), '0'),
 		h('span', { class: 'st-item st-end' }, 'Ln 1, Col 1'), h('span', { class: 'st-item' }, 'Spaces: 4'), h('span', { class: 'st-item' }, 'LF'),
 		h('span', { class: 'st-item st-icon' }, wbIcon('bell')));
-	// A phone's Volt has its places along the bottom (the workbench's own bar stands here once it is up).
-	const tabs = h('nav', { class: 'wb-tabs', 'aria-hidden': 'true' }, railIcon('fleet'), railIcon('tasks', true), railIcon('pullRequests'), railIcon('automations'), railIcon('settings'));
 	const boot = h('div', { class: 'boot', role: 'status', hidden: true });
 	const toast = h('div', { class: 'toast', role: 'status', hidden: true });
 	const stage = h('div', { class: 'stage' });
 	const root = h('div', { class: 'site' },
-		h('div', { class: 'wb' }, head, h('div', { class: 'rail-col' }, rail, avatar), sidebar, main, status, tabs),
+		h('div', { class: 'wb' }, head, h('div', { class: 'rail-col' }, rail, avatar), sidebar, main, status),
 		h('div', { class: 'boot-bar', 'aria-hidden': 'true' }),
 		boot,
 		h('div', { class: 'scrim' }, card),
@@ -742,11 +745,11 @@ export async function startSite(root: HTMLElement): Promise<void> {
 		? 'This browser does not let getvolt.dev run Volt (service workers are off, as in some private windows and in-app browsers). Open getvolt.dev in Safari, Chrome or Edge.'
 		: message;
 
-	/** The quiet status of a reload: a line under the frame and the thin bar on top, no card. */
+	/** The quiet status of a reload: one line in a pill under the frame (a long name ends in an ellipsis) and the thin bar on top, no card. */
 	const bootStatus = (text: string | undefined) => {
 		ui.boot.hidden = !text;
 		if (text) {
-			replace(ui.boot, h('span', { class: 'boot-spin' }), h('span', null, text));
+			replace(ui.boot, h('span', { class: 'boot-spin' }), h('span', { class: 'link-text' }, text));
 		}
 	};
 	/**
