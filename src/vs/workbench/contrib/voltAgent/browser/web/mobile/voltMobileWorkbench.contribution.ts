@@ -12,8 +12,9 @@
 // - presentation: menus and context menus rise as bottom sheets (voltMenu.ts, voltMobileContextMenu.ts),
 //   pickers as a sheet (quickInputController.ts), the side bar's views as full-screen pages
 //   (layout.ts), the rest of the workbench behind Settings' tools (voltMobileProfile.ts, voltMobileMore.ts);
-// - navigation: a floating bottom bar of destinations (voltMobileNavigation.ts), and the system Back
-//   closing whatever is on top (voltSurfaces.ts);
+// - navigation: a bottom bar of destinations (voltMobileNavigation.ts), a chat on the whole screen
+//   with Back in its title bar and a swipe from the left edge (voltMobileChatChrome.ts), and the
+//   system Back closing whatever is on top (voltSurfaces.ts);
 // - the chats that are not on screen: a status pill over the bar, a banner from the top, and a rail
 //   of other active chats in an open chat (voltMobilePresence.ts);
 // - code: the keys a phone keyboard lacks on a bar above it (voltMobileKeyBar.ts), and editor
@@ -63,8 +64,10 @@ import { installMobileContextMenus } from './voltMobileContextMenu.js';
 import { trackPhoneEditorDefaults, VOLT_TABLET_DEFAULTS } from './voltMobileEditor.js';
 import { VoltMobileKeyBar } from './voltMobileKeyBar.js';
 import { isMobileMorePageOpen } from './voltMobileMore.js';
-import { CLEAR_MOBILE_SCREEN_COMMAND_ID, SHOW_MOBILE_EDITOR_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID, VoltMobileDestinations, VoltMobileNavigationBar, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
-import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_INBOX_ICON_PATHS, AGENT_HOME_NEW_CHAT_ICON_PATH, AGENT_HOME_PULL_REQUESTS_ICON_PATHS, AGENT_HOME_SETTINGS_ICON_PATHS } from '../../home/agentHomeIcons.js';
+import { VoltMobileChatChrome } from './voltMobileChatChrome.js';
+import { CLEAR_MOBILE_SCREEN_COMMAND_ID, MOBILE_CHAT_BACK_COMMAND_ID, SHOW_MOBILE_CHAT_COMMAND_ID, SHOW_MOBILE_EDITOR_COMMAND_ID, TOGGLE_MOBILE_TERMINAL_COMMAND_ID, VoltMobileChatScreen, VoltMobileDestinations, VoltMobileNavigationBar, VoltMobileStrokeIcon } from './voltMobileNavigation.js';
+import { mobileNavBackTarget } from './voltMobileNavigationModel.js';
+import { AGENT_HOME_AUTOMATIONS_ICON_PATH, AGENT_HOME_INBOX_ICON_PATHS, AGENT_HOME_PULL_REQUESTS_ICON_PATHS, AGENT_HOME_SETTINGS_ICON_PATHS } from '../../home/agentHomeIcons.js';
 import { OPEN_CHATS_COMMAND_ID, OPEN_INBOX_COMMAND_ID, VOLT_AGENT_PLACE_CONTEXT } from '../../home/agentHomePane.js';
 import { IAgentInboxService } from '../../home/agentInboxService.js';
 import { AUTOMATIONS_EDITOR_INPUT_TYPE_ID, OPEN_AUTOMATIONS_COMMAND_ID } from '../../../../voltAutomations/common/voltAutomations.js';
@@ -80,9 +83,13 @@ export const VoltMobileContext = new RawContextKey<boolean>('voltMobile', false,
 export const VoltMobileFormFactorContext = new RawContextKey<string>('voltMobileFormFactor', VoltFormFactor.Desktop, localize('voltMobile.formFactor', "The browser window's form factor: 'phone', 'tablet' or 'desktop'."));
 
 // The navigation's icons are the rail's own (agentHomeIcons.ts), so both read as the same places.
+// Home has no place on the rail: a house (Lucide's).
 const stroke = (paths: readonly string[]): VoltMobileStrokeIcon => paths.map(d => ['path', { d }] as const);
+const HOME_ICON = stroke([
+	'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8',
+	'M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+]);
 const INBOX_ICON = stroke(AGENT_HOME_INBOX_ICON_PATHS);
-const CHATS_ICON = stroke([AGENT_HOME_NEW_CHAT_ICON_PATH]);
 const PULL_REQUESTS_ICON = stroke(AGENT_HOME_PULL_REQUESTS_ICON_PATHS);
 const AUTOMATIONS_ICON = stroke([AGENT_HOME_AUTOMATIONS_ICON_PATH]);
 const SETTINGS_ICON = stroke(AGENT_HOME_SETTINGS_ICON_PATHS);
@@ -105,6 +112,7 @@ class VoltMobileWorkbenchContribution extends Disposable implements IWorkbenchCo
 		@INotificationService notificationService: INotificationService,
 		@IQuickInputService quickInputService: IQuickInputService,
 		@ICommandService commandService: ICommandService,
+		@IEditorService editorService: IEditorService,
 	) {
 		super();
 		const root = layoutService.mainContainer;
@@ -176,6 +184,12 @@ class VoltMobileWorkbenchContribution extends Disposable implements IWorkbenchCo
 			}
 		}));
 		this._register(instantiationService.createInstance(VoltMobileNavigationBar, root, viewport));
+		// A chat has the screen without the bar: Back in its title bar, and a swipe from the left edge.
+		this._register(instantiationService.createInstance(VoltMobileChatChrome, root, viewport));
+		// Whether a chat has the screen follows the editor, the panel and the chat's tools, not only the
+		// workbench's classes: the bar reads it again when any of them changes.
+		this._register(editorService.onDidActiveEditorChange(() => VoltMobileDestinations.notifyActiveChanged()));
+		this._register(layoutService.onDidChangePartVisibility(() => VoltMobileDestinations.notifyActiveChanged()));
 		this._register(instantiationService.createInstance(VoltMobileKeyBar, root, viewport));
 		// A file opened from the Explorer takes the screen: a phone has no room for the two side by side.
 		let tabs = shownAgentToolEditors().length;
@@ -185,6 +199,7 @@ class VoltMobileWorkbenchContribution extends Disposable implements IWorkbenchCo
 				closeAgentFilesSidebar();
 			}
 			tabs = now;
+			VoltMobileDestinations.notifyActiveChanged();
 		}));
 		this._register(trackPhoneEditorDefaults(() => viewport.state.formFactor === VoltFormFactor.Phone, listener => viewport.onDidChange(listener)));
 
@@ -376,10 +391,22 @@ const inInbox = (accessor: ServicesAccessor) => accessor.get(IContextKeyService)
 const automationsOnScreen = (editors: IEditorService) => editors.activeEditor?.typeId === AUTOMATIONS_EDITOR_INPUT_TYPE_ID;
 
 /**
- * Inbox, Chats, Pull Requests, Automations and Settings: the rail's places, in the rail's order. Each
- * clears what lies over the window (pages, sheets, the drawer, the panel, the tools) before it shows
- * its own surface, and reads its active state from the workbench, so the bar is right however the
- * surface was opened.
+ * What a chat has of the screen: all of it (its transcript or a new chat, with no page or list over
+ * it), or it is the page under its own terminal or tools.
+ */
+function chatScreen(accessor: ServicesAccessor): VoltMobileChatScreen {
+	const layout = accessor.get(IWorkbenchLayoutService);
+	if (!isAgent(layout) || covered(layout) || !(accessor.get(IEditorService).activeEditor instanceof AgentEditorInput)) {
+		return undefined;
+	}
+	return toolsOpen(layout) || panelOpen(layout) ? 'under' : 'alone';
+}
+
+/**
+ * Home, Inbox, Pull Requests, Automations and Settings. Each clears what lies over the window (pages,
+ * sheets, the drawer, the panel, the tools) before it shows its own surface, and reads its active
+ * state from the workbench, so the bar is right however the surface was opened. A chat is not one of
+ * them: it is opened from a list and takes the whole screen, without the bar.
  */
 function registerDefaultDestinations(): IDisposable {
 	const store = new DisposableStore();
@@ -394,12 +421,30 @@ function registerDefaultDestinations(): IDisposable {
 		await commands.executeCommand(command);
 	};
 
+	// Home: the overview of every chat (the agent list on its Chats place), over the whole screen.
+	store.add(VoltMobileDestinations.register({
+		id: 'home',
+		strokeIcon: HOME_ICON,
+		label: localize('voltMobile.nav.home', "Home"),
+		icon: Codicon.home,
+		order: 10,
+		open: async accessor => {
+			const instantiationService = accessor.get(IInstantiationService);
+			await clear(accessor, { drawer: true });
+			await instantiationService.invokeFunction(a => openList(a, OPEN_CHATS_COMMAND_ID));
+		},
+		isActive: accessor => {
+			const layout = accessor.get(IWorkbenchLayoutService);
+			return isAgent(layout) && !isMobileMorePageOpen() && !settingsOpen(layout) && !sideBarPage(layout) && drawerOpen(layout) && !inInbox(accessor);
+		},
+	}));
+
 	store.add(VoltMobileDestinations.register({
 		id: 'inbox',
 		strokeIcon: INBOX_ICON,
 		label: localize('voltMobile.nav.inbox', "Inbox"),
 		icon: Codicon.inbox,
-		order: 10,
+		order: 20,
 		badge: accessor => accessor.getIfExists(IAgentInboxService)?.model.needsYou.length ?? 0,
 		open: async accessor => {
 			const instantiationService = accessor.get(IInstantiationService);
@@ -412,40 +457,41 @@ function registerDefaultDestinations(): IDisposable {
 		},
 	}));
 
-	// The chat on screen; tapped again there, every chat (as a tap on the tab you are on goes back to
-	// its start in YouTube or Spotify). New Agent is in the title bar and over the list.
-	store.add(VoltMobileDestinations.register({
-		id: 'chat',
-		strokeIcon: CHATS_ICON,
-		label: localize('voltMobile.nav.chats', "Chats"),
-		icon: Codicon.commentDiscussion,
-		order: 20,
-		open: async accessor => {
+	// A chat is not a tab: it has the whole screen, and the bar steps away while it does.
+	store.add(VoltMobileDestinations.setChatScreen(chatScreen));
+
+	// The last chat back on screen, clear of whatever lies over it (a new chat when there is none).
+	store.add(CommandsRegistry.registerCommand({
+		id: SHOW_MOBILE_CHAT_COMMAND_ID,
+		visibility: 'internal',
+		handler: async accessor => {
 			const layout = accessor.get(IWorkbenchLayoutService);
 			const commands = accessor.get(ICommandService);
 			const editors = accessor.get(IEditorService);
-			const instantiationService = accessor.get(IInstantiationService);
-			const onChat = isAgent(layout) && !covered(layout) && !toolsOpen(layout) && !panelOpen(layout) && (!editors.activeEditor || editors.activeEditor instanceof AgentEditorInput);
-			if (onChat) {
-				await instantiationService.invokeFunction(a => openList(a, OPEN_CHATS_COMMAND_ID));
-				return;
-			}
 			await clear(accessor);
 			if (!isAgent(layout)) {
 				await commands.executeCommand(SET_AGENT_LAYOUT_MODE_COMMAND_ID);
 			}
 			await showChatOverPages(editors, commands);
+			VoltMobileDestinations.notifyActiveChanged();
 		},
-		isActive: accessor => {
-			const layout = accessor.get(IWorkbenchLayoutService);
-			const editors = accessor.get(IEditorService);
-			if (!isAgent(layout) || isMobileMorePageOpen() || settingsOpen(layout) || sideBarPage(layout) || panelOpen(layout)) {
-				return false;
+	}));
+
+	// Back from a chat (its title bar's button, a swipe from the left edge): the tab it was opened
+	// from, while the bar still lists it; Home otherwise.
+	store.add(CommandsRegistry.registerCommand({
+		id: MOBILE_CHAT_BACK_COMMAND_ID,
+		visibility: 'internal',
+		handler: async accessor => {
+			const instantiationService = accessor.get(IInstantiationService);
+			const contextKeys = accessor.get(IContextKeyService);
+			const listed = VoltMobileDestinations.getAll().filter(d => !d.when || contextKeys.contextMatchesRules(d.when));
+			const target = mobileNavBackTarget(VoltMobileDestinations.lastActive, listed.map(d => ({ id: d.id, label: d.label, primary: d.primary })));
+			const destination = listed.find(d => d.id === target);
+			if (destination) {
+				await instantiationService.invokeFunction(a => destination.open(a));
+				VoltMobileDestinations.notifyActiveChanged();
 			}
-			if (drawerOpen(layout)) {
-				return !inInbox(accessor);
-			}
-			return !pullRequestsOnScreen(editors) && !automationsOnScreen(editors) && !morePageOnScreen(editors);
 		},
 	}));
 
@@ -484,6 +530,8 @@ function registerDefaultDestinations(): IDisposable {
 		id: 'pullRequests',
 		strokeIcon: PULL_REQUESTS_ICON,
 		label: localize('voltMobile.nav.pullRequests', "Pull Requests"),
+		// A fifth of a phone's width has no room for the whole name under the icon.
+		shortLabel: localize('voltMobile.nav.pullRequests.short', "PRs"),
 		icon: Codicon.gitPullRequest,
 		order: 30,
 		open: async accessor => {

@@ -679,3 +679,16 @@ rows (Explorer, Terminal, Browser, Related Chats, Agent Resources, Run Script), 
 | Tag | Page and heading | Needs |
 | --- | --- | --- |
 | `<Screenshot src="/docs/shots/remote/web-and-phone-19.webp" alt="Volt on a phone: the chat's side toolbar as a bottom sheet, with On this window, Ticket, Pull requests and Context as headed groups of rows of one height, each with its icon and label in the same columns" caption="The chat's side toolbar as a sheet." />` | `remote/web-and-phone.mdx`, Chips and cards as sheets | A chat with a turn, in a project with a git repository. |
+
+## Bottom bar and chat chrome
+
+The phone's bottom bar is now a bar across the bottom edge with five labelled tabs (Home, Inbox, PRs, Automations,
+Settings), a chat has the whole screen with a back button and no bar, and getvolt.dev's loading screen on a phone is
+that chat screen. None of these has a scene; each needs a phone-sized browser window (390 wide) on a seeded profile.
+`remote/web-and-phone-2` and `-6` still show the floating pill: retake both in the same session and update their `alt`.
+
+| Tag | Page and heading | Needs |
+| --- | --- | --- |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-14.webp" alt="Volt on a phone: Home with the bottom bar across the bottom edge, its five tabs Home, Inbox, PRs, Automations and Settings as an icon over a name, Home bright and a count on the Inbox icon" caption="Home, with the bottom bar." />` | `remote/web-and-phone.mdx`, The bottom bar | Several chats, one of them waiting on an approval so the Inbox has a count. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-15.webp" alt="Volt on a phone: a chat on the whole screen, with the back button at the left of the title bar, the chat's title and its buttons, the transcript, the composer at the bottom edge and no bottom bar" caption="A chat has the whole screen and a back button." />` | `remote/web-and-phone.mdx`, A chat has the whole screen | A chat with a few turns, opened from Home. |
+| `<Screenshot src="/docs/shots/remote/web-and-phone-16.webp" alt="getvolt.dev loading on a phone: the new chat screen with the back button and New Agent in the title bar, the row of chips, the composer, no bottom bar, and a pill at the bottom that reads Connecting to Work Mac… on one line" caption="getvolt.dev while it connects to your computer." />` | `remote/web-and-phone.mdx`, A chat has the whole screen (after the paragraph on what getvolt.dev draws while it connects) | getvolt.dev reloaded on a paired phone, caught while it connects (throttle the network). |

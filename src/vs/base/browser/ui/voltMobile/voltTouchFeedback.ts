@@ -9,10 +9,14 @@
 // `contextmenu`). One listener on the workbench covers every control, existing ones included: no
 // widget is changed to get it. The ripple is drawn in a layer over the control, so the control's
 // own layout, overflow and positioning are never touched.
+//
+// A control that wants the ripple Android draws on a navigation bar (a circle that grows from the
+// finger inside a round clip, whatever the control's own shape) asks for it with `attachVoltRipple`
+// and opts out of the shared one with `.volt-no-ripple`.
 
 import './voltMobile.css';
 import { $, addDisposableListener, getWindow, isHTMLElement } from '../../dom.js';
-import { Disposable, toDisposable } from '../../../common/lifecycle.js';
+import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../common/lifecycle.js';
 import { isIOS } from '../../../common/platform.js';
 
 /** What answers a touch: buttons, menu items, list rows, tabs, toggles, and cards marked for it. */
@@ -176,7 +180,7 @@ export class VoltTouchFeedback extends Disposable {
 		}
 		press.shown = true;
 		const target = press.target;
-		// A control can confine its ripple to a part of itself (the navigation bar's icon).
+		// A control can confine its ripple to a part of itself (`.volt-ripple-host`).
 		const host = target.querySelector<HTMLElement>('.volt-ripple-host') ?? target;
 		const rect = host.getBoundingClientRect();
 		const icon = host === target ? isIconButton(target, rect) : host.classList.contains('volt-ripple-round');
@@ -266,6 +270,133 @@ export class VoltTouchFeedback extends Disposable {
 			this.cancel();
 		}
 	}
+}
+
+export interface IVoltRippleOptions {
+	/** The diameter of the round clip the ripple grows in, centered on the element. 64 by default. */
+	readonly size?: number;
+	/** Reduced motion: a highlight that fades in and out, and nothing that grows. */
+	readonly reducedMotion?: () => boolean;
+	/** A mouse gets the ripple too (a phone-sized window on a desktop). A finger and a pen always do. */
+	readonly acceptMouse?: () => boolean;
+}
+
+const RIPPLE_SIZE = 64;
+/** As long as the fades in voltMobile.css (`.volt-touch-ripple`), and a little more. */
+const RIPPLE_FADE_MS = 260;
+const RIPPLE_CANCEL_MS = 140;
+
+/**
+ * The ripple of Android's navigation bar, on one control: on a press a circle grows from where the
+ * finger landed, inside a round clip centered on the element, and fades when the finger lifts or
+ * the press is cancelled. Only transform and opacity change. The element must be positioned (the
+ * clip is its first child, under its content), and carries `volt-pressed` while it is held; mark
+ * it `.volt-no-ripple` so the workbench's shared ripple leaves it alone.
+ */
+export function attachVoltRipple(element: HTMLElement, options: IVoltRippleOptions = {}): IDisposable {
+	const store = new DisposableStore();
+	const win = getWindow(element);
+	const radius = (options.size ?? RIPPLE_SIZE) / 2;
+	const clips = new Set<HTMLElement>();
+	const timers = new Set<ReturnType<typeof setTimeout>>();
+	let press: { readonly pointerId: number; readonly x: number; readonly y: number; readonly start: number; readonly clip: HTMLElement } | undefined;
+
+	const later = (run: () => void, ms: number) => {
+		const timer = setTimeout(() => {
+			timers.delete(timer);
+			run();
+		}, ms);
+		timers.add(timer);
+	};
+
+	const end = (cancelled: boolean) => {
+		const ended = press;
+		if (!ended) {
+			return;
+		}
+		press = undefined;
+		element.classList.remove('volt-pressed');
+		const fade = () => {
+			ended.clip.classList.add(cancelled ? 'cancelled' : 'fading');
+			later(() => {
+				ended.clip.remove();
+				clips.delete(ended.clip);
+			}, cancelled ? RIPPLE_CANCEL_MS : RIPPLE_FADE_MS);
+		};
+		// A quick tap still shows its ripple.
+		const remaining = cancelled ? 0 : Math.max(0, MIN_PRESS_MS - (Date.now() - ended.start));
+		if (remaining > 0) {
+			later(fade, remaining);
+		} else {
+			fade();
+		}
+	};
+
+	store.add(addDisposableListener(element, 'pointerdown', (e: PointerEvent) => {
+		if (!e.isPrimary || (e.pointerType === 'mouse' && (e.button !== 0 || !options.acceptMouse?.())) || isDisabled(element)) {
+			return;
+		}
+		end(true);
+		const rect = element.getBoundingClientRect();
+		if (rect.width <= 0 || rect.height <= 0) {
+			return;
+		}
+		const reduced = options.reducedMotion?.() ?? false;
+		const clip = $('span.volt-touch-ripple');
+		clip.setAttribute('aria-hidden', 'true');
+		clip.classList.toggle('reduced', reduced);
+		clip.style.width = clip.style.height = `${radius * 2}px`;
+		clip.style.marginLeft = clip.style.marginTop = `${-radius}px`;
+		// Where the finger is, from the clip's center (the element's own); a touch outside the clip starts on its rim.
+		let dx = reduced ? 0 : e.clientX - (rect.left + rect.width / 2);
+		let dy = reduced ? 0 : e.clientY - (rect.top + rect.height / 2);
+		const distance = Math.hypot(dx, dy);
+		if (distance > radius) {
+			dx *= radius / distance;
+			dy *= radius / distance;
+		}
+		// Big enough to reach the clip's far rim from where it starts.
+		const reach = radius + Math.min(distance, radius);
+		const wave = clip.appendChild($('span.volt-touch-ripple-wave'));
+		wave.style.width = wave.style.height = `${reach * 2}px`;
+		wave.style.left = `${radius + dx - reach}px`;
+		wave.style.top = `${radius + dy - reach}px`;
+		element.prepend(clip);
+		clips.add(clip);
+		element.classList.add('volt-pressed');
+		// The small circle is laid out before the class that grows it, so the transition runs.
+		void wave.offsetWidth;
+		clip.classList.add('spreading');
+		press = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, start: Date.now(), clip };
+	}, { passive: true }));
+	store.add(addDisposableListener(win, 'pointermove', (e: PointerEvent) => {
+		if (press && e.pointerId === press.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > MOVE_SLOP) {
+			end(true);
+		}
+	}, { capture: true, passive: true }));
+	store.add(addDisposableListener(win, 'pointerup', (e: PointerEvent) => {
+		if (press && e.pointerId === press.pointerId) {
+			end(false);
+		}
+	}, { capture: true, passive: true }));
+	store.add(addDisposableListener(win, 'pointercancel', (e: PointerEvent) => {
+		if (press && e.pointerId === press.pointerId) {
+			end(true);
+		}
+	}, { capture: true, passive: true }));
+	store.add(toDisposable(() => {
+		press = undefined;
+		for (const timer of timers) {
+			clearTimeout(timer);
+		}
+		timers.clear();
+		for (const clip of clips) {
+			clip.remove();
+		}
+		clips.clear();
+		element.classList.remove('volt-pressed');
+	}));
+	return store;
 }
 
 /** The control a touch on `origin` lands on, or undefined (text, code, disabled controls, nothing). */

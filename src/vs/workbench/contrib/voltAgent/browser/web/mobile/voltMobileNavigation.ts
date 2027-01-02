@@ -3,14 +3,16 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-// The phone's bottom navigation: a floating pill of destinations (Inbox, Chats, Pull Requests,
-// Automations, Settings) under the workbench, above the home indicator. Features add destinations through
+// The phone's bottom navigation: a bar across the bottom edge with a tab per destination (Home, Inbox,
+// Pull Requests, Automations, Settings), an icon over its name. Features add destinations through
 // `VoltMobileDestinations.register`; each says how to open itself and when it is the one on screen,
-// so the bar never needs to know about a feature to show it.
+// so the bar never needs to know about a feature to show it. A chat is not a tab: it takes the whole
+// screen, the bar leaves, and the chat's Back button (voltMobileChatChrome.ts) returns to the tab it
+// was opened from.
 
 import { $, addDisposableListener, append, getWindow } from '../../../../../../base/browser/dom.js';
 import { renderIcon } from '../../../../../../base/browser/ui/iconLabel/iconLabels.js';
-import { voltHaptic } from '../../../../../../base/browser/ui/voltMobile/voltTouchFeedback.js';
+import { attachVoltRipple, voltHaptic } from '../../../../../../base/browser/ui/voltMobile/voltTouchFeedback.js';
 import { VoltFormFactor, VoltViewport } from '../../../../../../base/browser/ui/voltMobile/voltViewport.js';
 import { Emitter, Event } from '../../../../../../base/common/event.js';
 import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../../../base/common/lifecycle.js';
@@ -19,6 +21,7 @@ import { localize } from '../../../../../../nls.js';
 import { ContextKeyExpression, IContextKeyService } from '../../../../../../platform/contextkey/common/contextkey.js';
 import { IInstantiationService, ServicesAccessor } from '../../../../../../platform/instantiation/common/instantiation.js';
 import { ILogService } from '../../../../../../platform/log/common/log.js';
+import { IWorkbenchLayoutService } from '../../../../../services/layout/browser/layoutService.js';
 import { mobileNavMetrics, mobileNavState } from './voltMobileNavigationModel.js';
 
 /** Shows the chat's editor on a phone: its open tabs, or the Explorer when it has none (the title bar's Editor button). */
@@ -27,6 +30,19 @@ export const SHOW_MOBILE_EDITOR_COMMAND_ID = 'volt.mobile.showEditor';
 export const TOGGLE_MOBILE_TERMINAL_COMMAND_ID = 'volt.mobile.toggleTerminal';
 /** Takes Settings, sheets and pages off a phone's screen, as a tab of the bar does; resolves once Settings has closed. */
 export const CLEAR_MOBILE_SCREEN_COMMAND_ID = 'volt.mobile.clearScreen';
+/** Brings the last chat back on a phone's screen, clear of pages and sheets; a new chat when there is none. */
+export const SHOW_MOBILE_CHAT_COMMAND_ID = 'volt.mobile.showChat';
+/** Leaves the chat on a phone's screen for the tab it was opened from (the title bar's Back, a swipe from the left edge). */
+export const MOBILE_CHAT_BACK_COMMAND_ID = 'volt.mobile.chatBack';
+
+/** On the workbench while a chat has a phone's whole screen: the bar is gone and the title bar leads with Back. */
+export const VOLT_MOBILE_CHAT_SCREEN_CLASS = 'volt-mobile-chat-screen';
+
+/**
+ * What a chat has of a phone's screen: all of it (`alone`: its transcript or a new chat, nothing over
+ * it), or it is the page `under` its own terminal or tools. Undefined while no chat is the page on screen.
+ */
+export type VoltMobileChatScreen = 'alone' | 'under' | undefined;
 
 /** An outline icon on a 24px grid: each shape is an SVG element name and its attributes (Lucide's paths). */
 export type VoltMobileStrokeIcon = readonly (readonly [tag: 'path' | 'rect' | 'circle', attributes: Readonly<Record<string, string>>])[];
@@ -34,7 +50,9 @@ export type VoltMobileStrokeIcon = readonly (readonly [tag: 'path' | 'rect' | 'c
 export interface IVoltMobileDestination {
 	readonly id: string;
 	readonly label: string;
-	/** Drawn with a 1px stroke; `icon` where there is none. */
+	/** The name under the icon where `label` is too long for a fifth of a phone ("PRs"); `label` is still what is read out. */
+	readonly shortLabel?: string;
+	/** Drawn with a 1.5px stroke; `icon` where there is none. */
 	readonly strokeIcon?: VoltMobileStrokeIcon;
 	readonly icon: ThemeIcon;
 	/** Left to right. */
@@ -43,7 +61,7 @@ export interface IVoltMobileDestination {
 	readonly when?: ContextKeyExpression;
 	/** How many things wait there: a count on the icon, none for 0. */
 	badge?(accessor: ServicesAccessor): number;
-	/** An action in the bar's middle rather than a place (New Chat): always bright, never the active tab. */
+	/** An action in the bar rather than a place (New Chat): always bright, never the active tab. */
 	readonly primary?: boolean;
 	/** Brings the destination on screen. */
 	open(accessor: ServicesAccessor): void | Promise<void>;
@@ -59,6 +77,8 @@ class VoltMobileDestinationRegistry {
 	private readonly _onDidChangeActive = new Emitter<void>();
 	/** A destination's surface opened or closed in a way the bar cannot observe (a page of its own). */
 	readonly onDidChangeActive: Event<void> = this._onDidChangeActive.event;
+	private readChatScreen: ((accessor: ServicesAccessor) => VoltMobileChatScreen) | undefined;
+	private last: string | undefined;
 
 	register(destination: IVoltMobileDestination): IDisposable {
 		this.destinations.set(destination.id, destination);
@@ -79,43 +99,65 @@ class VoltMobileDestinationRegistry {
 	notifyActiveChanged(): void {
 		this._onDidChangeActive.fire();
 	}
+
+	/** Says what a chat has of the screen. The bar leaves while one has it all. */
+	setChatScreen(read: (accessor: ServicesAccessor) => VoltMobileChatScreen): IDisposable {
+		this.readChatScreen = read;
+		this._onDidChangeActive.fire();
+		return toDisposable(() => {
+			if (this.readChatScreen === read) {
+				this.readChatScreen = undefined;
+				this._onDidChangeActive.fire();
+			}
+		});
+	}
+
+	chatScreen(accessor: ServicesAccessor): VoltMobileChatScreen {
+		try {
+			return this.readChatScreen?.(accessor);
+		} catch {
+			return undefined;
+		}
+	}
+
+	/** The tab a chat was opened from: where its Back button leads. */
+	get lastActive(): string | undefined {
+		return this.last;
+	}
+
+	/** A tab was tapped, or is the one on screen with no chat under it. */
+	noteActive(id: string): void {
+		this.last = id;
+	}
 }
 
 export const VoltMobileDestinations = new VoltMobileDestinationRegistry();
 
-/** A label the bar could not measure yet (it was not on screen) opens this wide at most. */
-const LABEL_FALLBACK_WIDTH = 120;
+/** The round clip a tab's ripple grows in, centered on the tab (Material's navigation bar). */
+const RIPPLE_SIZE = 64;
 
 /**
- * The name's own width, rounded up. Not `scrollWidth`: that rounds down, and "Settings" 52.2px wide
- * in a 52px box loses its last letters to an ellipsis. 0 while it is not laid out.
- */
-function labelTextWidth(label: HTMLElement): number {
-	const range = label.ownerDocument.createRange();
-	range.selectNodeContents(label);
-	return Math.ceil(range.getBoundingClientRect().width);
-}
-
-/**
- * The bar: a pill that floats over the bottom edge, clear of the home indicator. Every place is an
- * icon; the one on screen opens into a lighter pill with its name beside the icon. The workbench
- * leaves the bar's strip free (voltViewport.ts `setBottomBar`), so no page ends up under it.
+ * The bar: the window's own background across the bottom edge, under a hairline, down to the screen's
+ * end (it paints the home indicator's strip). Every place is an icon over its name; the one on screen
+ * is bright, the others dimmed. The workbench leaves the bar's strip free (voltViewport.ts
+ * `setBottomBar`), so no page ends up under it. It is gone while a chat has the screen or the keyboard is up.
  */
 export class VoltMobileNavigationBar extends Disposable {
 
 	private readonly element: HTMLElement;
-	private readonly pill: HTMLElement;
 	private readonly rendered = this._register(new DisposableStore());
 	private readonly buttons = new Map<string, HTMLButtonElement>();
-	private readonly labels = new Map<string, HTMLElement>();
 	private readonly badges = new Map<string, HTMLElement>();
 	private readonly counts = new Map<string, number>();
 	private shown: IVoltMobileDestination[] = [];
 	private active: string | undefined;
 	/** A tap shows its destination as active at once; reads wait until its open has run. */
 	private pending: string | undefined;
+	/** A chat has the screen to itself. */
+	private chatScreen = false;
+	/** The workbench has its first screen up. Until then the bar waits: most starts land in a chat, which has none. */
+	private restored: boolean;
 	private frame: number | undefined;
-	private visible = false;
 
 	constructor(
 		private readonly root: HTMLElement,
@@ -123,12 +165,24 @@ export class VoltMobileNavigationBar extends Disposable {
 		@IInstantiationService private readonly instantiationService: IInstantiationService,
 		@IContextKeyService private readonly contextKeyService: IContextKeyService,
 		@ILogService private readonly logService: ILogService,
+		@IWorkbenchLayoutService layoutService: IWorkbenchLayoutService,
 	) {
 		super();
 		this.element = append(root, $('nav.volt-mobile-nav'));
 		this.element.setAttribute('aria-label', localize('voltMobile.nav', "Primary Navigation"));
-		this.pill = append(this.element, $('.volt-mobile-nav-pill'));
-		this._register(toDisposable(() => this.element.remove()));
+		this._register(toDisposable(() => {
+			this.element.remove();
+			this.root.classList.remove(VOLT_MOBILE_CHAT_SCREEN_CLASS);
+		}));
+		this.restored = layoutService.isRestored();
+		if (!this.restored) {
+			layoutService.whenRestored.then(() => {
+				this.restored = true;
+				if (!this._store.isDisposed) {
+					this.updateActive();
+				}
+			});
+		}
 
 		this._register(VoltMobileDestinations.onDidChange(() => this.render()));
 		this._register(VoltMobileDestinations.onDidChangeActive(() => this.scheduleActive()));
@@ -155,7 +209,6 @@ export class VoltMobileNavigationBar extends Disposable {
 		}));
 
 		this.render();
-		this.syncHeight();
 	}
 
 	/** Reads which destination is on screen again on the next frame. */
@@ -171,30 +224,33 @@ export class VoltMobileNavigationBar extends Disposable {
 	private render(): void {
 		this.rendered.clear();
 		this.buttons.clear();
-		this.labels.clear();
 		this.badges.clear();
-		this.pill.replaceChildren();
+		this.element.replaceChildren();
 		this.shown = VoltMobileDestinations.getAll().filter(d => !d.when || this.contextKeyService.contextMatchesRules(d.when));
 		for (const destination of this.shown) {
-			const button = append(this.pill, $('button.volt-mobile-nav-item')) as HTMLButtonElement;
+			// Its own ripple (below), not the workbench's shared one.
+			const button = append(this.element, $('button.volt-mobile-nav-item.volt-no-ripple')) as HTMLButtonElement;
 			button.type = 'button';
 			button.dataset.destination = destination.id;
 			button.classList.toggle('primary', !!destination.primary);
 			button.setAttribute('aria-label', destination.label);
-			// The ripple swells from the icon, round and wider than it.
-			const indicator = append(button, $('span.volt-mobile-nav-indicator.volt-ripple-host.volt-ripple-round'));
-			indicator.dataset.rippleSize = '48';
+			const indicator = append(button, $('span.volt-mobile-nav-indicator'));
 			indicator.appendChild(destination.strokeIcon ? renderStrokeIcon(button.ownerDocument, destination.strokeIcon) : renderIcon(destination.icon));
 			if (destination.badge) {
 				const badge = append(indicator, $('span.volt-mobile-nav-badge'));
 				badge.hidden = true;
 				this.badges.set(destination.id, badge);
 			}
-			// The name shows only on the tab on screen; the button's label reads it out everywhere.
+			// The button's own label reads the place out (with its count); this is the same name for the eye.
 			const label = append(button, $('span.volt-mobile-nav-label'));
-			label.textContent = destination.label;
+			label.textContent = destination.shortLabel ?? destination.label;
 			label.setAttribute('aria-hidden', 'true');
-			this.labels.set(destination.id, label);
+			this.rendered.add(attachVoltRipple(button, {
+				size: RIPPLE_SIZE,
+				reducedMotion: () => this.viewport.state.reducedMotion,
+				// A phone-sized window on a desktop: the bar only shows there.
+				acceptMouse: () => true,
+			}));
 			this.rendered.add(addDisposableListener(button, 'click', () => this.open(destination)));
 			this.buttons.set(destination.id, button);
 		}
@@ -206,6 +262,7 @@ export class VoltMobileNavigationBar extends Disposable {
 		// An action (New Chat) lights nothing: the place it opens lights its own tab once it is up.
 		if (!destination.primary) {
 			this.pending = destination.id;
+			VoltMobileDestinations.noteActive(destination.id);
 			this.draw();
 		}
 		try {
@@ -238,7 +295,15 @@ export class VoltMobileNavigationBar extends Disposable {
 				}
 			}))?.id;
 		}
+		const chat = this.instantiationService.invokeFunction(accessor => VoltMobileDestinations.chatScreen(accessor));
+		// Where a chat opened from here goes back to. Not a tab lit only by what lies over a chat (its
+		// terminal lights Settings): closing that must not change where the chat's Back leads.
+		if (this.active && !this.pending && !chat) {
+			VoltMobileDestinations.noteActive(this.active);
+		}
+		this.chatScreen = chat === 'alone';
 		this.draw();
+		this.syncHeight();
 	}
 
 	/** Puts the bar's state (voltMobileNavigationModel.ts `mobileNavState`) on its buttons. */
@@ -257,7 +322,6 @@ export class VoltMobileNavigationBar extends Disposable {
 				} else {
 					button.removeAttribute('aria-current');
 				}
-				this.sizeLabel(state.id, state.active);
 			}
 			const badge = this.badges.get(state.id);
 			if (badge) {
@@ -267,40 +331,28 @@ export class VoltMobileNavigationBar extends Disposable {
 		}
 	}
 
-	/** The open tab's name is as wide as its text, so the pill opens and closes to the pixel. */
-	private sizeLabel(id: string, open: boolean): void {
-		const label = this.labels.get(id);
-		if (label) {
-			label.style.maxWidth = open ? `${labelTextWidth(label) || LABEL_FALLBACK_WIDTH}px` : '';
-		}
-	}
-
+	/** Shows or hides the bar and tells the workbench how much of its bottom edge the bar takes. */
 	private syncHeight(): void {
 		const s = this.viewport.state;
-		const visible = s.formFactor === VoltFormFactor.Phone && !s.keyboardOpen && this.shown.length > 0;
+		const phone = s.formFactor === VoltFormFactor.Phone;
+		// A chat has the screen down to its composer: no bar under it, and Back in its title bar instead.
+		const chat = phone && this.chatScreen;
+		this.root.classList.toggle(VOLT_MOBILE_CHAT_SCREEN_CLASS, chat);
+		const visible = phone && this.restored && !chat && !s.keyboardOpen && this.shown.length > 0;
 		this.element.classList.toggle('hidden', !visible);
 		const metrics = mobileNavMetrics(s.landscape, s.safe.bottom);
-		this.root.style.setProperty('--volt-mobile-nav-height', `${metrics.pill}px`);
 		this.element.style.height = `${metrics.total}px`;
-		this.pill.style.marginBottom = `${metrics.lift}px`;
+		this.element.style.paddingBottom = `${metrics.safe}px`;
 		this.viewport.setBottomBar(visible ? metrics.total : 0);
-		if (visible && !this.visible) {
-			// Out of sight the name had no width to measure.
-			for (const [id, button] of this.buttons) {
-				if (button.classList.contains('active')) {
-					this.sizeLabel(id, true);
-				}
-			}
-		}
-		this.visible = visible;
 	}
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function renderStrokeIcon(doc: Document, shapes: VoltMobileStrokeIcon): SVGSVGElement {
+/** A stroke icon as an SVG on the 24px grid; its stroke is the class's (the bar's icons by default). */
+export function renderStrokeIcon(doc: Document, shapes: VoltMobileStrokeIcon, className = 'volt-mobile-nav-icon'): SVGSVGElement {
 	const svg = doc.createElementNS(SVG_NS, 'svg');
-	svg.classList.add('volt-mobile-nav-icon');
+	svg.classList.add(className);
 	svg.setAttribute('viewBox', '0 0 24 24');
 	svg.setAttribute('aria-hidden', 'true');
 	for (const [tag, attributes] of shapes) {

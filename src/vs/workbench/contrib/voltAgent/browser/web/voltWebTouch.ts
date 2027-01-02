@@ -6,7 +6,7 @@
 // Volt's workbench on phones and touch screens (the browser only). The window takes two classes
 // the web stylesheet keys on: `volt-web-phone` below a phone's width and `volt-web-touch` without
 // hover. On a phone the title bar keeps the chat's own controls and moves the rest into a "…"
-// menu, and the agents drawer opens and closes with a swipe.
+// menu; on a tablet the agents drawer opens and closes with a swipe.
 
 import './mobile/voltMobileWorkbench.contribution.js';
 import { $, addDisposableListener, getWindow } from '../../../../../base/browser/dom.js';
@@ -131,14 +131,15 @@ class VoltWebTouchContribution extends Disposable implements IWorkbenchContribut
 	/**
 	 * The agents list as a drawer: a swipe to the right over the chat opens it, one to the left over
 	 * the list closes it, as the scrim's tap does. Whatever scrolls sideways, and text being edited or
-	 * selected, keeps its own drag.
+	 * selected, keeps its own drag. A phone has no drawer: its lists are tabs of the bottom bar (Home,
+	 * Inbox), and a swipe from the left edge over a chat goes back to them (voltMobileChatChrome.ts).
 	 */
 	private installDrawerSwipe(root: HTMLElement): void {
 		let start: { readonly x: number; readonly y: number; readonly open: boolean } | undefined;
 		this._register(addDisposableListener(root, 'touchstart', (e: TouchEvent) => {
 			start = undefined;
 			const target = e.target as HTMLElement | null;
-			if (e.touches.length !== 1 || !target) {
+			if (e.touches.length !== 1 || !target || root.classList.contains('volt-mobile-phone')) {
 				return;
 			}
 			const open = root.classList.contains('volt-agent-drawer-open');

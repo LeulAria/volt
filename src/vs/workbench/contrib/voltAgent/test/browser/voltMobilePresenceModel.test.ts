@@ -8,7 +8,7 @@ import { ensureNoDisposablesAreLeakedInTestSuite } from '../../../../../base/tes
 import { IAgentSessionMeta } from '../../../../services/voltRuntime/common/history/agentHistory.js';
 import { AgentHomeWorkState } from '../../browser/home/agentHomeModel.js';
 import { IVoltMobileHomeContext, mobileAvatar } from '../../browser/web/mobile/voltMobileHomeModel.js';
-import { mobileNavBadgeText, mobileNavMetrics, mobileNavState } from '../../browser/web/mobile/voltMobileNavigationModel.js';
+import { mobileNavBackTarget, mobileNavBadgeText, mobileNavMetrics, mobileNavState } from '../../browser/web/mobile/voltMobileNavigationModel.js';
 import {
 	activeChatLine, activeChats, agentNameOf, bannerGesture, bannerKindFor, bannerSnapshot, IVoltMobileActiveChat, IVoltMobileBanner, railChats, railPeekAfter, railTap, statusPill,
 	VOLT_MOBILE_BANNER_WAITING, VoltMobileBannerKind, VoltMobileBannerQueue,
@@ -42,31 +42,32 @@ suite('Volt mobile presence: the bar, the status pill, banners and the rail', ()
 
 	ensureNoDisposablesAreLeakedInTestSuite();
 
-	test('the bottom bar: one item is open, a tap lights its tab at once, an action never lights', () => {
+	test('the bottom bar: one item is lit, a tap lights its tab at once, an action never lights', () => {
 		const entries = [
+			{ id: 'home', label: 'Home' },
 			{ id: 'inbox', label: 'Inbox', badge: 3 },
-			{ id: 'chat', label: 'Chats' },
 			{ id: 'new', label: 'New Chat', primary: true },
 			{ id: 'settings', label: 'Settings', badge: 0 },
 		];
 		const lit = (states: ReturnType<typeof mobileNavState>) => states.filter(state => state.active).map(state => state.id);
 
-		const atChats = mobileNavState(entries, 'chat');
-		assert.deepStrictEqual(lit(atChats), ['chat']);
-		assert.deepStrictEqual(atChats.map(state => state.badge), ['3', undefined, undefined, undefined]);
-		assert.strictEqual(atChats[0].ariaLabel, 'Inbox, 3 waiting on you');
-		assert.strictEqual(atChats[1].ariaLabel, 'Chats');
+		const atHome = mobileNavState(entries, 'home');
+		assert.deepStrictEqual(lit(atHome), ['home']);
+		assert.deepStrictEqual(atHome.map(state => state.badge), [undefined, '3', undefined, undefined]);
+		assert.strictEqual(atHome[0].ariaLabel, 'Home');
+		assert.strictEqual(atHome[1].ariaLabel, 'Inbox, 3 waiting on you');
 
 		// The tapped tab, before the workbench says its place is on screen.
-		assert.deepStrictEqual(lit(mobileNavState(entries, 'chat', 'settings')), ['settings']);
+		assert.deepStrictEqual(lit(mobileNavState(entries, 'home', 'settings')), ['settings']);
 		// An action lights nothing, tapped or not; nor does a place the bar does not list.
 		assert.deepStrictEqual(lit(mobileNavState(entries, 'new')), []);
-		assert.deepStrictEqual(lit(mobileNavState(entries, 'chat', 'new')), []);
+		assert.deepStrictEqual(lit(mobileNavState(entries, 'home', 'new')), []);
 		assert.deepStrictEqual(lit(mobileNavState(entries, 'gone')), []);
+		// A chat is no tab: while one has the screen nothing is lit.
 		assert.deepStrictEqual(lit(mobileNavState(entries, undefined)), []);
 	});
 
-	test('the bottom bar: badges and the room the floating pill takes', () => {
+	test('the bottom bar: badges and the room the bar takes', () => {
 		assert.strictEqual(mobileNavBadgeText(0), undefined);
 		assert.strictEqual(mobileNavBadgeText(undefined), undefined);
 		assert.strictEqual(mobileNavBadgeText(-2), undefined);
@@ -74,17 +75,36 @@ suite('Volt mobile presence: the bar, the status pill, banners and the rail', ()
 		assert.strictEqual(mobileNavBadgeText(99), '99');
 		assert.strictEqual(mobileNavBadgeText(140), '99+');
 
-		// No safe area: the pill with a small gap over and under it.
-		const flat = mobileNavMetrics(false, 0);
-		assert.deepStrictEqual(flat, { pill: 48, gap: 6, lift: 6, total: 60 });
-		// A home indicator: the pill sits above it, and the strip covers the whole safe area.
-		const notched = mobileNavMetrics(false, 34);
-		assert.strictEqual(notched.lift, 22);
-		assert.strictEqual(notched.total, notched.gap + notched.pill + notched.lift);
-		assert.ok(notched.total >= 34, 'the strip is never shorter than the safe area');
-		// On its side the pill is lower.
-		assert.ok(mobileNavMetrics(true, 0).pill < flat.pill);
-		assert.ok(mobileNavMetrics(true, 21).total >= 21);
+		// No safe area: the row of tabs alone.
+		assert.deepStrictEqual(mobileNavMetrics(false, 0), { bar: 56, safe: 0, total: 56 });
+		// A home indicator: the bar fills the safe area under its tabs.
+		assert.deepStrictEqual(mobileNavMetrics(false, 34), { bar: 56, safe: 34, total: 90 });
+		// Part of a pixel (a zoomed page) becomes a whole one, and an inset is never negative.
+		assert.deepStrictEqual(mobileNavMetrics(false, 33.6), { bar: 56, safe: 34, total: 90 });
+		assert.deepStrictEqual(mobileNavMetrics(false, -3), { bar: 56, safe: 0, total: 56 });
+		// On its side the row is lower, and still as tall as a finger needs.
+		const sideways = mobileNavMetrics(true, 21);
+		assert.deepStrictEqual(sideways, { bar: 48, safe: 21, total: 69 });
+		assert.ok(sideways.bar >= 44);
+	});
+
+	test('a chat\'s Back: the tab the chat was opened from, Home when there is none', () => {
+		const entries = [
+			{ id: 'home', label: 'Home' },
+			{ id: 'inbox', label: 'Inbox' },
+			{ id: 'new', label: 'New Chat', primary: true },
+			{ id: 'pullRequests', label: 'Pull Requests' },
+		];
+		assert.strictEqual(mobileNavBackTarget('inbox', entries), 'inbox');
+		assert.strictEqual(mobileNavBackTarget('pullRequests', entries), 'pullRequests');
+		// No tab was on screen before the chat (a reload that lands in one).
+		assert.strictEqual(mobileNavBackTarget(undefined, entries), 'home');
+		// A tab the bar no longer lists, and an action, are nowhere to go back to.
+		assert.strictEqual(mobileNavBackTarget('automations', entries), 'home');
+		assert.strictEqual(mobileNavBackTarget('new', entries), 'home');
+		// A bar without Home: its first place. An empty bar: nowhere.
+		assert.strictEqual(mobileNavBackTarget(undefined, entries.slice(1)), 'inbox');
+		assert.strictEqual(mobileNavBackTarget('inbox', []), undefined);
 	});
 
 	test('who works: the agent\'s name from the model a chat runs on', () => {

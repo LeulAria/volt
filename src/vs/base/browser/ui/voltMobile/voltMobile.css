@@ -515,7 +515,7 @@
 	transition: transform 240ms cubic-bezier(0.2, 0, 0, 1), opacity 180ms ease-out;
 }
 
-/* Round (icon buttons, the navigation's icons): a disc that swells out from the icon's center and fades as it goes. */
+/* Round (icon buttons): a disc that swells out from the icon's center and fades as it goes. */
 .volt-ripple.round .volt-ripple-wave {
 	opacity: 0.18;
 	transform: scale(0.35);
@@ -545,6 +545,58 @@
 .volt-ripple.reduced .volt-ripple-wave {
 	transform: scale(1);
 	transition: opacity 150ms linear;
+}
+
+/*
+ * A control's own ripple (voltTouchFeedback.ts attachVoltRipple), as Android draws it on a navigation
+ * bar: a round clip centered on the control, and in it a circle that grows from the finger. The
+ * helper sizes and places both; only transform and opacity change here.
+ */
+.volt-touch-ripple {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	/* Not overflow and a radius: a clip path also cuts a child that is being scaled. */
+	clip-path: circle(50%);
+	pointer-events: none;
+}
+
+.volt-touch-ripple-wave {
+	position: absolute;
+	border-radius: 50%;
+	background: currentColor;
+	opacity: 0.12;
+	transform: scale(0.08);
+	transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 200ms linear;
+}
+
+.volt-touch-ripple.spreading .volt-touch-ripple-wave {
+	transform: scale(1);
+}
+
+.volt-touch-ripple.fading .volt-touch-ripple-wave {
+	opacity: 0;
+}
+
+.volt-touch-ripple.cancelled .volt-touch-ripple-wave {
+	opacity: 0;
+	transition: opacity 100ms linear;
+}
+
+/* Reduced motion: the whole clip lights and dims, nothing grows. */
+.volt-touch-ripple.reduced .volt-touch-ripple-wave {
+	opacity: 0;
+	transform: none;
+	transition: opacity 100ms linear;
+}
+
+.volt-touch-ripple.reduced.spreading .volt-touch-ripple-wave {
+	opacity: 0.12;
+}
+
+.volt-touch-ripple.reduced.fading .volt-touch-ripple-wave,
+.volt-touch-ripple.reduced.cancelled .volt-touch-ripple-wave {
+	opacity: 0;
 }
 
 /* Icon buttons dip under the finger; cards sink a little. Individual `scale`, so a control's own transform stays. */
