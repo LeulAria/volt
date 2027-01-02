@@ -120,7 +120,60 @@
 	font-size: 14px;
 }
 
-/* A list screen's search field is the sections' own pill (voltMobileWorkbench.css, Settings' search). */
+/* ---- A list screen's search (a category's list, Providers & Models) -------------------------- */
+
+/*
+ * The pill of Settings' own search (voltMobileWorkbench.css has its 44px height and 16px type), with
+ * air around it: 12px under the header's line, 8px before what follows, on the page line at both
+ * sides. The space is margin and the host has no padding or lines of its own, so the host's box is
+ * the pill's box and the magnifier below centres on the pill itself.
+ */
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-inspect-list-pane > .volt-settings-search.volt-settings-inspect-search,
+.monaco-workbench.volt-mobile-phone .volt-settings.volt-settings-providers .volt-pm-filter {
+	position: relative;
+	margin: 12px var(--volt-seg-inset, 16px) 8px;
+	padding: 0;
+	border-top: 0;
+	border-bottom: 0;
+}
+
+/* A soft outline and no fill, round at both ends. */
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-inspect-list-pane > .volt-settings-inspect-search .monaco-inputbox,
+.monaco-workbench.volt-mobile-phone .volt-settings.volt-settings-providers .volt-pm-filter .monaco-inputbox {
+	height: 44px;
+	min-height: 44px;
+	box-sizing: border-box;
+	border: 1px solid color-mix(in srgb, var(--vscode-foreground) 14%, transparent) !important;
+	border-radius: 22px;
+	background: transparent !important;
+}
+
+/* The magnifier starts 18px inside the pill and stands on its centre line, whatever is above the
+ * pill. The wide window centres it with a transform; only one of the two may move it. */
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-inspect-list-pane > .volt-settings-inspect-search .volt-settings-search-icon,
+.monaco-workbench.volt-mobile-phone .volt-settings.volt-settings-providers .volt-pm-filter .volt-pm-filter-icon {
+	z-index: 1;
+	left: 18px;
+	top: 50%;
+	transform: none;
+	translate: 0 -50%;
+	opacity: 1;
+	color: var(--vscode-descriptionForeground);
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings.volt-settings-providers .volt-pm-filter .volt-pm-filter-icon .codicon[class*='codicon-'] {
+	font-size: 18px;
+}
+
+/* The text starts 10px after the 18px magnifier (the pill's 1px outline is the 46th pixel) and ends
+ * before the round end. No padding above or under it: the line is as tall as the pill's inside. */
+.monaco-workbench.volt-mobile-phone .volt-settings .volt-settings-inspect-list-pane > .volt-settings-inspect-search .monaco-inputbox > .ibwrapper > .input,
+.monaco-workbench.volt-mobile-phone .volt-settings.volt-settings-providers .volt-pm-filter .monaco-inputbox > .ibwrapper > .input {
+	height: 42px;
+	padding: 0 16px 0 45px !important;
+	font-size: 16px;
+	line-height: 42px;
+}
 
 /* The rows are the segments of one group (settingsInspectorPage.ts says where each stands): a page
  * link leads with its icon, a subsection ends with how many of its settings show. */
@@ -167,20 +220,7 @@
 
 /* ---- Providers & Models (providersPage.ts): search, when they were checked, then the list ---- */
 
-.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter {
-	padding: 8px 16px 0;
-}
-
-.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter-icon {
-	z-index: 1;
-	left: 32px;
-	top: 21px;
-	color: var(--vscode-descriptionForeground);
-}
-
-.monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-filter-icon .codicon[class*='codicon-'] {
-	font-size: 18px;
-}
+/* Its search is a list screen's search, above ("A list screen's search"). */
 
 /* "Checked 23 mins ago" and the button that checks again: a quiet line under the search. */
 .volt-pm-phone-status {
@@ -254,6 +294,73 @@
 .monaco-workbench.volt-mobile-phone .volt-settings-providers .volt-pm-item .volt-pm-count {
 	font-size: 12px;
 	line-height: 18px;
+}
+
+/* ---- Text and number fields (an InputBox in a row's control or under a form's label) -------- */
+
+/* A finger's height. 16px type: iOS zooms the page for smaller when the keyboard comes. */
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox {
+	height: 44px;
+	box-sizing: border-box;
+	border-radius: 10px;
+	font-size: 16px;
+}
+
+/* The wrapper had no height, so the input kept its own and stood at the top of a taller field. */
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox > .ibwrapper {
+	height: 100%;
+}
+
+/* One line: it fills the field's inside (42px between the 1px outlines) and its line is that tall,
+ * so the value stands on the field's centre line, 12px in from each end. */
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox > .ibwrapper > input.input {
+	display: block;
+	height: 100%;
+	padding: 0 12px;
+	font-size: 16px;
+	line-height: 42px;
+}
+
+/* Several lines: the field grows from the same 44px, and the hidden mirror that measures its height
+ * has the text's own type and padding, or the two would disagree about where a line breaks. */
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox:has(> .ibwrapper > textarea.input) {
+	height: auto;
+	min-height: 44px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox > .ibwrapper > :is(textarea.input, .mirror) {
+	padding: 11px 12px;
+	font-size: 16px;
+	line-height: 20px;
+}
+
+/* A number's steps: the two arrows share the field's whole height, each on the centre of its half,
+ * in a column a finger can find, inside the field's round corners. The value ends before them. */
+.monaco-workbench.volt-mobile-phone .volt-settings .monaco-inputbox.volt-settings-number > .volt-settings-number-stepper {
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 28px;
+	overflow: hidden;
+	border-radius: 0 9px 9px 0;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings .monaco-inputbox.volt-settings-number .volt-settings-number-step .codicon.codicon {
+	font-size: 14px;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox.volt-settings-number > .ibwrapper > input.input {
+	padding-right: 36px;
+}
+
+/* Focus: no ring and never the accent; the field's own outline reads a little stronger. A field
+ * that reports a problem keeps that problem's colour. */
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox.synthetic-focus {
+	outline: none !important;
+}
+
+.monaco-workbench.volt-mobile-phone .volt-settings :is(.volt-settings-input, .volt-settings-control) .monaco-inputbox.synthetic-focus:not(.info, .warning, .error) {
+	border-color: color-mix(in srgb, var(--vscode-foreground) 28%, transparent) !important;
 }
 
 /* ---- Touch: a finger has its own feedback, so no focus box on a row or a search field ------- */
