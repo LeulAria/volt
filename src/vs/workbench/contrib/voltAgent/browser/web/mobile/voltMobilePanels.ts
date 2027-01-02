@@ -59,7 +59,7 @@ export class VoltMobilePanels extends Disposable {
 	}
 
 	private toolsOpen(): boolean {
-		// eslint-disable-next-line no-restricted-syntax -- the tools area is the chat view's own element under the workbench; its class is the only sign it shows
+		// eslint-disable-next-line eslint-js/no-restricted-syntax -- the tools area is the chat view's own element under the workbench; its class is the only sign it shows
 		return !!this.layoutService.mainContainer.querySelector(':scope > .volt-agent-tools-area:not(.hidden):not(.floating)');
 	}
 
